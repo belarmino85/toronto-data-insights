@@ -1,0 +1,32 @@
+name: building_permits_active
+title_pt: Alvarás de construção ativos
+description_pt: Alvarás de construção em andamento na cidade de Toronto, com tipo de obra, uso, valor declarado e datas de pedido e emissão.
+role: fact
+source: hf://datasets/belarminodrive/toronto-infrastructure-lakehouse/silver/building_permits_active.parquet
+grain: um alvará (revisão mais recente, após limpeza)
+id: permit_num
+cleaning_sql: db/clean/building_permits_active.sql
+space:
+  strategy: geo_id_lookup
+  key: geo_id
+  lookups: [address_points.address_point_id]
+  min_coverage: 0.90
+time:
+  start: issued_date
+  granularity: day
+  valid_range: ["2000-01-01", "today"]
+dimensions:
+  permit_type: permit_type
+  work: work
+  structure_type: structure_type
+  status: status
+metrics:
+  permits: count(*)
+  declared_value: sum(est_const_cost_num)
+  dwelling_units_created: sum(try_cast(dwelling_units_created AS INTEGER))
+coverage_notes:
+  - "185.222 linhas na fonte, 164.331 alvarás distintos: cada revisão é uma linha; a limpeza mantém só a revisão mais recente."
+  - "est_const_cost é valor declarado pelo requerente (texto, com valores inválidos e muitos zeros), não custo real."
+  - "builder_name preenchido em apenas 5,7% dos alvarás: rankings de construtoras não são representativos."
+  - "94% dos alvarás localizados por ponto de endereço."
+refresh: diária (observada entre 10:18 e 11:42 UTC)

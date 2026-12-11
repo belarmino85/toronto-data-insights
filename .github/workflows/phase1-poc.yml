@@ -1,0 +1,101 @@
+name: Fase 1 - prova de conceito do banco (ADR-001)
+
+# Gera data/toronto.duckdb no Linux (com spatial + h3), roda os testes de limites do banco
+# e mede o tamanho do pacote da função. Resultado no resumo da execução e como artefato.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "catalog/**"
+      - "db/**"
+      - "ingestion/**"
+      - "lib/db/**"
+      - "tests/**"
+      - "next.config.ts"
+      - "package.json"
+      - ".github/workflows/phase1-poc.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase1-poc
+  cancel-in-progress: true
+
+jobs:
+  poc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Ingestao - testes e validacao dos manifestos
+        run: |
+          uv sync
+          uv run python -m pytest -q
+          uv run python -m ingestion.validate --remote
+
+      - name: Ingestao - gerar banco (com spatial e h3)
+        run: uv run python -m ingestion.build_db --require-geo
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Testes dos limites do banco
+        run: npm run test:db
+
+      - name: Lint e build (standalone, para medir o pacote)
+        env:
+          MEASURE_BUNDLE: "1"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm run lint
+          npm run build
+
+      - name: Medicoes
+        run: |
+          {
+            echo "## Medicoes do ADR-001"
+            echo
+            echo '```json'
+            cat data/build_report.json
+            echo '```'
+            echo
+            echo "| Item | Tamanho |"
+            echo "| :--- | ---: |"
+            echo "| Pacote standalone total | $(du -sh .next/standalone | cut -f1) |"
+            echo "| node_modules no pacote | $(du -sh .next/standalone/node_modules | cut -f1) |"
+            echo "| Binario DuckDB (linux-x64) | $(du -sh .next/standalone/node_modules/@duckdb/node-bindings-linux-x64 2>/dev/null | cut -f1) |"
+            echo "| Banco incluido no pacote | $(du -sh .next/standalone/data/toronto.duckdb 2>/dev/null | cut -f1) |"
+            echo "| Next.js no pacote | $(du -sh .next/standalone/node_modules/next 2>/dev/null | cut -f1) |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tempo de abertura (aproxima o cold start)
+        run: |
+          cd .next/standalone
+          PORT=3123 node server.js > server.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf localhost:3123/api/health >/dev/null && break; sleep 1; done
+          {
+            echo
+            echo "### /api/health"
+            echo
+            echo '```json'
+            curl -s localhost:3123/api/health | head -c 400; echo
+            curl -s localhost:3123/api/health | head -c 400; echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-report
+          path: data/build_report.json

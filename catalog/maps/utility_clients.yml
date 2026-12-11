@@ -1,0 +1,16 @@
+# Agrupa client_name (311 variações) em organizações.
+# Regras aplicadas em ordem; a primeira expressão regular (sem distinção de maiúsculas) que casar define o grupo.
+# Sem regra correspondente: "Outros".
+default: Outros
+rules:
+  - { group: Toronto Hydro, pattern: '^(toronto hydro)' }
+  - { group: Toronto Water, pattern: '^(toronto water|tw$)' }
+  - { group: Enbridge Gas, pattern: '^enbridge' }
+  - { group: Rogers, pattern: '^rogers' }
+  - { group: Bell, pattern: '^bell canada' }
+  - { group: Engineering and Construction Services (cidade), pattern: '^ecs-' }
+  - { group: Transportation Services (cidade), pattern: '^(transportation services|traffic management centre|city of toronto)' }
+  - { group: TTC e obras de transito, pattern: '^(toronto transit commission|mosaic transit|ontario transit group|scarborough transit connect|trillium guideway)' }
+  - { group: Fibra e telecom (outras), pattern: '^(beanfield|zayo|shared fibre|future systems)' }
+  - { group: Hydro One / Alectra, pattern: '^(hydro one|alectra)' }
+  - { group: Mobiliario urbano e publicidade, pattern: '^astral' }

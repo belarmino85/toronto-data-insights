@@ -1,0 +1,26 @@
+name: road_resurfacing
+title_pt: Programa de recapeamento de vias
+description_pt: Trechos de via com recapeamento planejado ou concluído, com ano de início, situação e prioridade.
+role: fact
+source: hf://datasets/belarminodrive/toronto-infrastructure-lakehouse/silver/road_resurfacing.parquet
+grain: um projeto de recapeamento (um ou mais trechos)
+id: objectid
+drop_columns: [contact_name, contact_email]
+space:
+  strategy: line
+  geometry_column: geometry
+  min_coverage: 0.99
+time:
+  start: start_year
+  granularity: year
+  valid_range: ["2015-01-01", "today+5y"]
+dimensions:
+  status: status
+  priority: inv_priority
+  program: inv_display_program
+metrics:
+  projects: count(*)
+coverage_notes:
+  - "Sem data mensal: só o ano de início (start_year). Não suporta análise mensal."
+  - "Colunas de contato (nome e e-mail) não são carregadas."
+refresh: semanal (observada às quintas, ~14:55 UTC)

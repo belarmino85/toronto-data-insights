@@ -1,0 +1,26 @@
+name: bridge_structures
+title_pt: Pontes e estruturas viárias
+description_pt: Pontes, viadutos e bueiros da cidade, com tipo, uso, condição estrutural e anos da última e da próxima inspeção.
+role: fact
+source: hf://datasets/belarminodrive/toronto-infrastructure-lakehouse/silver/bridge_structures.parquet
+grain: uma estrutura
+id: str_id
+cleaning_sql: db/clean/bridge_structures.sql
+space:
+  strategy: point
+  geometry_column: geometry
+  min_coverage: 0.99
+time:
+  start: last_insp
+  granularity: year
+  valid_range: ["1950-01-01", "today"]
+dimensions:
+  condition_class: condition_class
+  structure_type: str_type
+  structure_use: str_use
+metrics:
+  structures: count(*)
+coverage_notes:
+  - "condition tem 27 variações de texto; condition_class agrupa em Good, Fair, Poor, Closed, Rehabilitation, Unknown."
+  - "Apenas cerca de 12 estruturas em Poor: estatística inferencial não se aplica a esse grupo."
+refresh: conforme disponível

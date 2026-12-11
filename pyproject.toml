@@ -1,0 +1,19 @@
+[project]
+name = "toronto-data-insights-ingestion"
+version = "0.1.0"
+description = "Ingestao: manifestos -> data/toronto.duckdb"
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb>=1.4",
+    "pyyaml>=6",
+    "jsonschema>=4.23",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["ingestion/tests"]

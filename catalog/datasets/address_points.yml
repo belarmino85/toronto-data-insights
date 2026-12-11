@@ -1,0 +1,11 @@
+name: address_points
+title_pt: Pontos de endereço municipais
+description_pt: Repositório oficial de endereços da cidade, com coordenadas, ward e trecho de via. Usado para localizar alvarás e cortes de vala.
+role: reference
+source: hf://datasets/belarminodrive/toronto-infrastructure-lakehouse/silver/address_points.parquet
+grain: um ponto de endereço
+select_columns: [address_point_id, centreline_id, address_full, linear_name_full, ward, ward_name, geometry]
+space:
+  strategy: point
+  geometry_column: geometry
+time: {}

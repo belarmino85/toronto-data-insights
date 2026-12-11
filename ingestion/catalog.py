@@ -1,0 +1,153 @@
+"""Leitura e validação dos manifestos de datasets (catalog/datasets/*.yml)."""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import jsonschema
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+CATALOG_DIR = ROOT / "catalog" / "datasets"
+SCHEMA_PATH = ROOT / "catalog" / "schema.json"
+
+
+@dataclass
+class Manifest:
+    path: Path
+    data: dict[str, Any]
+
+    @property
+    def name(self) -> str:
+        return self.data["name"]
+
+    @property
+    def role(self) -> str:
+        return self.data["role"]
+
+    @property
+    def source(self) -> str:
+        return self.data["source"]
+
+    @property
+    def space(self) -> dict[str, Any]:
+        return self.data.get("space", {})
+
+    @property
+    def time(self) -> dict[str, Any]:
+        return self.data.get("time") or {}
+
+
+@dataclass
+class ValidationReport:
+    errors: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return not self.errors
+
+
+def load_schema() -> dict[str, Any]:
+    return json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))
+
+
+def load_manifests(directory: Path = CATALOG_DIR) -> list[Manifest]:
+    return [
+        Manifest(path=p, data=yaml.safe_load(p.read_text(encoding="utf-8")) or {})
+        for p in sorted(directory.glob("*.yml"))
+    ]
+
+
+def _referenced_columns(m: Manifest) -> set[str]:
+    """Colunas da fonte que o manifesto cita diretamente (para conferir contra o Parquet)."""
+    cols: set[str] = set()
+    space, time = m.space, m.time
+    for key in ("geometry_column", "key"):
+        if key in space:
+            cols.add(space[key])
+    for key in ("start", "end"):
+        if key in time:
+            cols.add(time[key])
+    for dim in (m.data.get("dimensions") or {}).values():
+        cols.add(dim if isinstance(dim, str) else dim["from"])
+    cols.update(m.data.get("select_columns") or [])
+    cols.update(m.data.get("drop_columns") or [])
+    if "id" in m.data:
+        cols.add(m.data["id"])
+    return cols
+
+
+# Colunas criadas pelos SQL de limpeza: existem no banco, mas não no Parquet de origem.
+DERIVED_COLUMNS = {"condition_class", "est_const_cost_num"}
+
+
+def validate(manifests: list[Manifest], schema: dict[str, Any] | None = None) -> ValidationReport:
+    """Validação estática: esquema JSON, nomes, arquivos referenciados e lookups."""
+    schema = schema or load_schema()
+    report = ValidationReport()
+    names = {m.name for m in manifests if isinstance(m.data.get("name"), str)}
+
+    for m in manifests:
+        where = m.path.name
+        try:
+            jsonschema.validate(m.data, schema)
+        except jsonschema.ValidationError as exc:
+            path = "/".join(str(p) for p in exc.absolute_path) or "(raiz)"
+            report.errors.append(f"{where}: {path}: {exc.message}")
+            continue
+
+        if m.path.stem != m.name:
+            report.errors.append(f"{where}: name '{m.name}' difere do nome do arquivo")
+
+        for ref in (m.data.get("cleaning_sql"),):
+            if ref and not (ROOT / ref).is_file():
+                report.errors.append(f"{where}: cleaning_sql não encontrado: {ref}")
+
+        for dim, spec in (m.data.get("dimensions") or {}).items():
+            if isinstance(spec, dict) and "map" in spec and not (ROOT / spec["map"]).is_file():
+                report.errors.append(f"{where}: dimensão '{dim}': mapa não encontrado: {spec['map']}")
+
+        for lookup in m.space.get("lookups", []):
+            table = lookup.split(".")[0]
+            if table not in names:
+                report.errors.append(f"{where}: lookup '{lookup}' aponta para dataset sem manifesto")
+
+        overlap = set(m.data.get("select_columns") or []) & set(m.data.get("drop_columns") or [])
+        if overlap:
+            report.errors.append(f"{where}: colunas em select_columns e drop_columns: {sorted(overlap)}")
+
+    return report
+
+
+def validate_against_source(manifests: list[Manifest], con) -> ValidationReport:
+    """Confere se as colunas citadas existem no Parquet de origem (lê só o schema)."""
+    report = ValidationReport()
+    for m in manifests:
+        try:
+            rows = con.execute(f"DESCRIBE SELECT * FROM read_parquet('{m.source}')").fetchall()
+        except Exception as exc:  # noqa: BLE001 - reportar qualquer falha de leitura
+            report.errors.append(f"{m.path.name}: fonte ilegível: {exc}")
+            continue
+        available = {r[0] for r in rows}
+        missing = sorted(_referenced_columns(m) - available - DERIVED_COLUMNS)
+        if missing:
+            report.errors.append(f"{m.path.name}: colunas ausentes na fonte: {missing}")
+    return report
+
+
+_TODAY = re.compile(r"^today(?:([+-])(\d+)y)?$")
+
+
+def resolve_date_bound(value: str) -> str:
+    """Converte 'today', 'today+5y' etc. em expressão SQL DuckDB; datas ISO viram literais."""
+    match = _TODAY.match(value)
+    if not match:
+        return f"DATE '{value}'"
+    if not match.group(1):
+        return "current_date"
+    sign, years = match.group(1), int(match.group(2))
+    return f"(current_date {sign} INTERVAL {years} YEAR)"

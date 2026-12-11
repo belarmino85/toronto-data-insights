@@ -1,0 +1,11 @@
+name: intersection_file
+title_pt: Interseções viárias
+description_pt: Interseções da malha viária com coordenadas. Usado para localizar cortes de vala registrados em cruzamentos.
+role: reference
+source: hf://datasets/belarminodrive/toronto-infrastructure-lakehouse/silver/intersection_file.parquet
+grain: uma interseção
+select_columns: [intersection_id, intersection_desc, classification_desc, geometry]
+space:
+  strategy: point
+  geometry_column: geometry
+time: {}

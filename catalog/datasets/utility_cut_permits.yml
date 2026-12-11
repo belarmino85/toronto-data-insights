@@ -1,0 +1,30 @@
+name: utility_cut_permits
+title_pt: Licenças de corte de vala (concessionárias)
+description_pt: Licenças para abrir a via pública (corte de vala) concedidas a concessionárias e órgãos, com período previsto, cliente e tipo de instalação.
+role: fact
+source: hf://datasets/belarminodrive/toronto-infrastructure-lakehouse/silver/utility_cut_permits.parquet
+grain: uma licença
+id: permit_number
+cleaning_sql: db/clean/utility_cut_permits.sql
+space:
+  strategy: geo_id_lookup
+  key: geo_id
+  lookups: [address_points.address_point_id, intersection_file.intersection_id]
+  min_coverage: 0.95
+time:
+  start: proposed_from_date
+  end: proposed_to_date
+  granularity: day
+  valid_range: ["2000-01-01", "today+5y"]
+dimensions:
+  client_group: { from: client_name, map: catalog/maps/utility_clients.yml }
+  installation_type: installation_type_desc
+  status: permit_status
+metrics:
+  cuts: count(*)
+  cut_days: sum(greatest(date_diff('day', proposed_from_date, proposed_to_date), 0) + 1)
+coverage_notes:
+  - "~99% das licenças localizadas (65% por ponto de endereço, 34% por interseção)."
+  - "A fonte tem datas até o ano 9960; datas fora do intervalo válido são descartadas."
+  - "client_name tem variações por divisão; client_group agrupa por organização."
+refresh: semanal (observada às sextas, ~03:38 UTC)

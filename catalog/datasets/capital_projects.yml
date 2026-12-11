@@ -1,0 +1,21 @@
+name: capital_projects
+title_pt: Pipeline de projetos de capital
+description_pt: Grandes contratos de obra e engenharia previstos pela cidade, com tipo, divisão responsável, ano previsto de contratação e faixa de valor.
+role: fact
+source: hf://datasets/belarminodrive/toronto-infrastructure-lakehouse/silver/capital_projects.parquet
+grain: um projeto
+id: "no"
+space:
+  strategy: none
+time:
+  start: target_award_year
+  granularity: year
+dimensions:
+  type_of_work: type_of_work
+  delivery_division: delivery_division
+  sourcing_type: sourcing_type
+metrics:
+  projects: count(*)
+coverage_notes:
+  - "Sem localização: só entra em cruzamentos temporais ou textuais, nunca espaciais."
+refresh: conforme disponível
