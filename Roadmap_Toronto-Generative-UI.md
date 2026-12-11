@@ -1,10 +1,21 @@
 # Roadmap — Toronto Generative UI
 
-**Produto:** Interface generativa de consultas cruzadas sobre dados abertos de Toronto  
-**Repositório:** `toronto-generative-ui` (privado)  
-**Duração total:** 8 semanas (part-time, ~6–10 h/semana)  
-**Versão:** 1.1 — Plataforma de cruzamento de fontes  
+**Produto:** Interface generativa de consultas cruzadas sobre dados abertos de Toronto
+**Repositório:** `belarmino85/toronto-data-insights` (privado)
+**Duração total:** 8 semanas (part-time, ~6–10 h/semana)
+**Versão:** 2.0 — alinhado ao PRD v2.0 (padrão "componente por ferramenta", drill-down sem LLM, cruzamentos pré-calculados)
 **Data:** 11 de dezembro de 2026
+
+---
+
+## O que mudou em relação à v1.1
+
+- A Fase 1 começa por uma **prova de conceito do banco** (ADR-001) em vez de escolher o provedor de antemão.
+- Os **cruzamentos entre fontes** saem da Fase 5 e entram na ingestão (Fase 2), porque dependem de junção espacial e de limpeza que precisam existir antes do chat.
+- O "router de visualização" foi substituído por **ferramentas com componente próprio** (Fase 3) e por `run_query` com especificação de gráfico (Fase 4).
+- Entram **drill-down sem LLM**, **avaliação de modelos gratuitos** e **QA de conversas** (Fases 4 e 5).
+- A antiga Fase 7 ("revisão com `belarmino85`") foi removida: `belarmino85` é o dono do repositório. A semana passa a ser de segurança, desempenho e acessibilidade.
+- O desenvolvimento é feito com agentes de código: o repositório ganha um `AGENTS.md`/`CLAUDE.md` com contexto, comandos e regras desde a Fase 1.
 
 ---
 
@@ -12,146 +23,149 @@
 
 | Fase | Semana | Foco | Entregável principal |
 | :--- | :--- | :--- | :--- |
-| **Fase 1** | 1 | Estrutura do repositório + banco na nuvem + semantic layer | Repositório no GitHub + banco provisionado + schema mapeado |
-| **Fase 2** | 2 | Ingestão automática diária (GitHub Actions) | Pipeline 1x/dia, 03:00 UTC, carregando dados do HF no banco |
-| **Fase 3** | 3 | Chat + geração de SQL via LLM | Pergunta em português → SQL → resultado do banco |
-| **Fase 4** | 4 | Router de visualização | Tabela, gráfico de barras e mapa renderizados dinamicamente |
-| **Fase 5** | 5 | Testes com dados reais e cruzamentos | Validação nos 5 datasets; JOIN entre fontes funcionando |
-| **Fase 6** | 6 | Deploy e documentação | Deploy na Vercel + PRD + roadmap + exemplos prontos |
-| **Fase 7** | 7 | Revisão com `belarmino85` | Acesso de leitura concedido; feedback incorporado |
-| **Fase 8** | 8 | Ajustes finais e portfólio | Repositório pronto para apresentação em entrevistas |
+| **Fase 1** | 1 | Fundação + prova de conceito do banco | ADR-001 decidido; esqueleto Next.js + assistant-ui na Vercel |
+| **Fase 2** | 2 | Ingestão ELT + marts de cruzamento | Workflow `ingest` carregando 11 tabelas e 4 marts testados |
+| **Fase 3** | 3 | Agente + ferramentas semânticas | `rank_by`, `trend_over_time`, `kpi_summary` com componentes |
+| **Fase 4** | 4 | Mapa, cruzamentos, SQL livre e drill-down | `show_on_map`, `find_conflicts`, `run_query`, `/api/drilldown` |
+| **Fase 5** | 5 | Qualidade da IA | `npm test`, `npm run eval`, `npm run qa`; 11 perguntas de referência passando |
+| **Fase 6** | 6 | Segurança, desempenho e acessibilidade | Guardrails testados; metas de latência medidas; WCAG 2.2 AA |
+| **Fase 7** | 7 | Automação ponta a ponta e documentação | Disparo pelo lakehouse; README, ADRs e diagrama finais |
+| **Fase 8** | 8 | Demo e portfólio | Vídeo de 2–3 min; vínculo com o portfólio e LinkedIn |
 
 ---
 
 ## Detalhamento por Semana
 
-### Fase 1 — Semana 1: Fundação, Banco e Semantic Layer
+### Fase 1 — Semana 1: Fundação e Prova de Conceito do Banco
 
-**Objetivo:** Colocar o repositório no ar, provisionar o banco na nuvem e definir o mapeamento semântico em português.
+**Objetivo:** Decidir o banco com números reais e colocar o esqueleto do app no ar.
 
 **Tarefas:**
-- Criar repositório privado `toronto-generative-ui` no GitHub (org/master-dev0000 ou pessoal)
-- Adicionar `belarmino85` como colaborador com permissão de leitura (*read*)
-- Estruturar pastas: `src/app`, `src/lib`, `src/components`, `docs`, `ingestion`
-- Configurar Next.js + TypeScript + Tailwind
-- Provisionar banco na nuvem (Supabase free tier ou MotherDuck free)
-- Criar arquivo `semantic_layer/schema.yml` mapeando tabelas e colunas dos 5 datasets para português (sinônimos, tipos, descrições de negócio)
-- Carregar os 5 datasets iniciais no banco (manual ou script único)
-- Commit inicial com README básico
+- Estruturar o repositório: `app/`, `components/tools/`, `lib/tools/`, `lib/queries/`, `db/` (SQL versionado), `ingestion/`, `docs/adr/`, `tests/`
+- Criar `AGENTS.md`/`CLAUDE.md` com objetivo, comandos, convenções e a regra "o banco impõe os limites"
+- Next.js (App Router) + TypeScript + Tailwind + shadcn/ui + assistant-ui + AI SDK
+- `.env.example` (`OPENROUTER_API_KEY`, variáveis do banco) e validação das variáveis na inicialização
+- **Prova de conceito da opção A (ADR-001):** script que gera um arquivo DuckDB com as tabelas da seção 9 do PRD, lendo `hf://datasets/belarminodrive/toronto-infrastructure-lakehouse/...`; medir tamanho do arquivo, tamanho do pacote da função e tempo de cold start numa rota de teste na Vercel
+- Se a opção A falhar nos limites (pacote > 250 MB ou cold start > 3 s), repetir a medição com MotherDuck (opção B)
+- Registrar a decisão em `docs/adr/001-banco-analitico.md`
+- Primeiro deploy na Vercel (página vazia + rota de saúde que consulta o banco)
 
-**Critério de saída:** Banco na nuvem acessível com as 5 tabelas populadas; `semantic_layer/schema.yml` commitado; `npm run dev` roda localmente.
+**Critério de saída:** ADR-001 commitado com as medições; rota de saúde na Vercel respondendo com a contagem de linhas de uma tabela.
 
 ---
 
-### Fase 2 — Semana 2: Ingestão Automática Diária
+### Fase 2 — Semana 2: Ingestão ELT e Marts de Cruzamento
 
-**Objetivo:** Automatizar a atualização dos dados sem intervenção manual.
+**Objetivo:** Ter a base limpa, georreferenciada e cruzada, atualizada sem intervenção.
 
 **Tarefas:**
-- Criar workflow do GitHub Actions (`.github/workflows/daily_ingestion.yml`)
-- Agendamento: `cron: '0 3 * * *'` (03:00 UTC, horário de baixa demanda)
-- Script de ingestão: baixa Parquet/CSV do Hugging Face → faz upsert no banco na nuvem
-- Tratamento de erro: log claro no GitHub Actions; não derruba o pipeline se um dataset falhar
-- Testar a execução manual do workflow (workflow_dispatch) para validar o fluxo
-- Documentar no README como a ingestão funciona e onde consultar os logs
+- `db/001_tables.sql`: carga das tabelas silver (sem `contact_name` e `contact_email` de `road_resurfacing`)
+- `db/002_clean.sql`: `est_const_cost` numérico; datas de corte válidas; `client_group`; `condition_class` das pontes
+- `db/003_geo.sql`: `permits_geo` e `cuts_geo` (ligação por `address_point_id` e `intersection_id`, ward a partir de `address_points`)
+- `db/004_conflicts.sql`: `resurfacing_cut_conflicts` e `bridges_context` com extensão espacial (distância configurável)
+- `db/005_comments.sql`: comentário em português em toda tabela e coluna, com chaves de JOIN
+- Testes de dados (contagens mínimas, cobertura de georreferência ≥ 90%/95%, marts não vazios, contrato de colunas)
+- Workflow `.github/workflows/ingest.yml`: `repository_dispatch` + cron de segurança `23 14 * * *` + `workflow_dispatch`; pula quando o `status.json` do HF não mudou; abre issue em caso de falha
+- Publicação conforme ADR-001 (deploy hook da Vercel ou troca atômica no MotherDuck)
 
-**Critério de saída:** Workflow executa com sucesso e os dados no banco são atualizados a partir do Hugging Face.
+**Critério de saída:** Execução manual do workflow gera a base completa, passa nos testes e publica; segunda execução sem mudanças termina em segundos.
 
 ---
 
-### Fase 3 — Semana 3: Chat + Geração de SQL via LLM
+### Fase 3 — Semana 3: Agente e Ferramentas Semânticas
 
-**Objetivo:** O usuário digita uma pergunta em português e o sistema gera um SQL válido usando a semantic layer.
+**Objetivo:** Responder às perguntas mais comuns com consultas prontas e componentes próprios.
 
 **Tarefas:**
-- Criar conta e obter chave gratuita na OpenRouter
-- Escrever prompt sistema em PT-BR que inclua o conteúdo do `semantic_layer/schema.yml`
-- Implementar API route `/api/query` que recebe a pergunta, consulta a semantic layer e retorna SQL gerado pelo LLM
-- Validar que o SQL gerado contenha apenas comandos `SELECT` (segurança)
-- Executar o SQL contra o banco na nuvem (incluindo suporte a JOIN entre tabelas)
-- Exibir o resultado bruto (JSON/tabela) no frontend
+- `/api/chat` com `streamText`, lista de modelos `:free` do OpenRouter com fallback e seletor de modelo
+- Prompt de sistema em PT-BR (versionado em `prompts/v1/`), curto, apontando para `describe_schema`
+- Ferramentas com schema zod e enums fechados, consulta pronta e componente de mesmo nome:
+  - `rank_by` (barras / barras horizontais)
+  - `trend_over_time` (linha / área)
+  - `kpi_summary` (cartões)
+  - `describe_schema` (lê os comentários do catálogo)
+  - `suggest_next_steps` (botões; sempre a última ferramenta)
+- Condição de parada: limite de passos ou resposta concluída com sugestões
+- Tela inicial com as perguntas de referência
 
-**Critério de saída:** Pergunta *"Quantos cortes de vala existem na Ward 10?"* retorna um número correto via SQL gerado automaticamente.
+**Critério de saída:** Perguntas #1, #2, #3, #5 e #7 do PRD respondem com o componente certo no modelo principal.
 
 ---
 
-### Fase 4 — Semana 4: Router de Visualização Generativa
+### Fase 4 — Semana 4: Mapa, Cruzamentos, SQL Livre e Drill-down
 
-**Objetivo:** O frontend decide qual componente renderizar com base na intenção da pergunta.
+**Objetivo:** Cobrir geografia, cruzamentos e perguntas abertas, e permitir explorar sem nova chamada à IA.
 
 **Tarefas:**
-- Implementar classificador de intenção (via LLM ou regras simples): tabela, barras, linha, mapa, KPI
-- Integrar Recharts para gráficos de barras e linha
-- Integrar Leaflet (ou Mapbox GL) para mapas geoespaciais (vias, pontes, cortes)
-- Criar componentes genéricos: `<DataTable />`, `<BarChart />`, `<LineChart />`, `<MapView />`, `<KPICards />`
-- Conectar output do SQL aos componentes correspondentes
-- Adicionar exibição do SQL gerado (transparência para avaliadores técnicos)
+- `show_on_map` com MapLibre (ou Leaflet): camadas de pontos (cortes, alvarás, pontes) e linhas (recapeamento, reconstrução)
+- `find_conflicts` sobre `resurfacing_cut_conflicts` e `bridges_context` (mapa + tabela de alertas com distância e datas)
+- `bridge_status` (tabela + mapa)
+- `run_query`: um único `SELECT`, especificação de gráfico (tipo, eixos, série, drill-down), fallback para `table`, autocorreção até 3 tentativas, SQL visível
+- `/api/drilldown`: consultas prontas por ward, concessionária, mês, construtora, ponte e trecho; painel lateral com os registros
+- Cliques recentes enviados como contexto na próxima pergunta
 
-**Critério de saída:** Pelo menos 3 tipos diferentes de componente renderizam corretamente a partir de perguntas distintas.
+**Critério de saída:** As 11 perguntas de referência produzem resposta; drill-down abre em < 500 ms sem chamada à LLM.
 
 ---
 
-### Fase 5 — Semana 5: Validação com Dados Reais e Cruzamentos
+### Fase 5 — Semana 5: Qualidade da IA
 
-**Objetivo:** Confirmar que o sistema funciona com os 5 datasets reais e permite JOIN entre fontes.
+**Objetivo:** Medir e garantir a qualidade das respostas com modelos gratuitos.
 
 **Tarefas:**
-- Testar consultas em `building_permits_active` (195k linhas): custo/m², lead time, construtoras
-- Testar consultas em `utility_cut_permits` (97k linhas): cortes por concessionária, por ward
-- Testar consultas geoespaciais em `road_resurfacing` e `bridge_structures`: mapas com geometrias
-- Testar `capital_projects` (47 linhas): contexto macro, interseção com outras camadas
-- Testar pelo menos 2 consultas de cruzamento (JOIN):
-  - `road_resurfacing` × `utility_cut_permits` (vias com recapeamento e cortes de vala)
-  - `bridge_structures` × `capital_projects` (pontes próximas a macro-obras)
-- Ajustar prompts e schema se o LLM errar nomes de colunas
-- Medir tempo de resposta em cada dataset
+- `npm test`: camada de dados, ferramentas, drill-down e guardrails contra a base real, sem LLM
+- `npm run eval`: envia as perguntas de referência a cada modelo gratuito e confere a ferramenta escolhida; ordena `config.llm.models` pelo resultado
+- `npm run qa`: conversas completas (pergunta inicial + follow-ups), reportando ferramentas usadas, entradas inválidas e falhas de SQL
+- Ajustar descrições das ferramentas, enums e comentários do schema onde o modelo erra
+- Rodar `npm test` no CI a cada push
 
-**Critério de saída:** Todas as consultas de exemplo funcionam com dados reais; consultas de JOIN entre fontes executam com sucesso; tempo de resposta aceitável (< 10 s primeira consulta, < 2 s cache).
+**Critério de saída:** `eval` ≥ 85% de acerto de ferramenta no modelo principal; `qa` sem falhas não tratadas nas 11 perguntas.
 
 ---
 
-### Fase 6 — Semana 6: Deploy e Documentação
+### Fase 6 — Semana 6: Segurança, Desempenho e Acessibilidade
 
-**Objetivo:** Publicar na Vercel e deixar o repositório pronto para portfólio.
+**Objetivo:** Garantir que o app aguenta uso público e é acessível.
 
 **Tarefas:**
-- Conectar repositório GitHub à Vercel
-- Configurar variáveis de ambiente (chave OpenRouter, URL do banco, credenciais do banco)
-- Escrever README completo: o que faz, como usar, exemplos de perguntas (incluindo cruzamentos), link para datasets no HF, stack, roadmap, rotina de ingestão
-- Copiar PRD e ROADMAP para a pasta `docs/`
-- Adicionar `.gitignore` adequado (não commitar `.env`, `node_modules`, etc.)
-- Fazer deploy de produção na Vercel
+- Guardrails do PRD (seção 7) com testes: somente leitura, acesso externo desligado e travado, 5 s, 10.000 linhas, uma instrução, origem, limite por IP
+- Testes negativos com SQL malicioso sintético (`COPY`, `ATTACH`, `read_csv('http...')`, `INSTALL`, múltiplas instruções)
+- Medir latências (p50/p95) de ferramentas prontas, `run_query`, drill-down e cold start; comparar com as metas do PRD
+- Tabela alternativa e rótulos acessíveis em todos os gráficos; navegação por teclado; contraste (WCAG 2.2 AA)
+- Rodapé com a data da última atualização de cada fonte
 
-**Critério de saída:** URL pública da Vercel acessível e funcional; repositório com documentação completa.
+**Critério de saída:** Todos os testes de guardrail passam; metas de latência atingidas ou desvios registrados; checagem de acessibilidade sem erros críticos.
 
 ---
 
-### Fase 7 — Semana 7: Revisão com `belarmino85`
+### Fase 7 — Semana 7: Automação Ponta a Ponta e Documentação
 
-**Objetivo:** Conceder acesso de leitura e incorporar feedback.
+**Objetivo:** Deixar o sistema rodando sozinho e o repositório autoexplicativo.
 
 **Tarefas:**
-- Verificar se `belarmino85` foi adicionado como colaborador com leitura (*read*) no GitHub
-- Enviar link do repositório e da aplicação Vercel
-- Coletar feedback sobre usabilidade, clareza do README e alinhamento com objetivos de portfólio
-- Ajustar pequenos itens com base no feedback
+- No repositório `toronto-infrastructure-lakehouse`: passo final no `daily_pipeline.yml` que envia `repository_dispatch` para este repositório após publicar (token de escopo mínimo em secret)
+- Acompanhar 7 dias de ingestão sem falha
+- README final: o que faz, diagrama, perguntas de exemplo, link do dataset no HF, rotina de ingestão, como rodar localmente, scripts de teste
+- `docs/`: PRD, roadmap, ADRs (banco, padrão de ferramentas, junção espacial) e notas de modelagem dos dados
+- `.gitignore` revisado (`.env`, arquivos DuckDB locais, `node_modules`)
 
-**Critério de saída:** `belarmino85` consegue visualizar o repositório e a aplicação; feedback registrado e aplicado quando relevante.
+**Critério de saída:** 7 dias de ingestão automática sem falha; documentação completa.
 
 ---
 
-### Fase 8 — Semana 8: Ajustes Finais e Portfólio
+### Fase 8 — Semana 8: Demo e Portfólio
 
-**Objetivo:** Deixar o projeto pronto para apresentação em entrevistas e LinkedIn.
+**Objetivo:** Deixar o projeto pronto para entrevistas e LinkedIn.
 
 **Tarefas:**
-- Correções finais de bugs e polimento visual
-- Gravar vídeo curto (2–3 min) demonstrando: pergunta → componente visual, incluindo ao menos 1 cruzamento entre fontes
-- Adicionar link do projeto no `transicao-carreira-data-science/README.md` (vitrine)
-- Atualizar LinkedIn com o repositório como projeto em destaque
-- Arquivar PRD, roadmap e semantic layer como parte da documentação técnica
+- Correções finais e polimento visual
+- Gravar vídeo de 2–3 min: pergunta → componente, um cruzamento no mapa, um drill-down sem LLM e o SQL visível
+- GIF curto da demo no README
+- Adicionar o projeto ao `transicao-carreira-data-science/README.md`
+- Atualizar o LinkedIn com o projeto em destaque
+- Decidir a visibilidade do repositório (manter privado ou tornar público)
 
-**Critério de saída:** Projeto finalizado, documentado e vinculado ao portfólio de transição de carreira.
+**Critério de saída:** Projeto finalizado, documentado e vinculado ao portfólio.
 
 ---
 
@@ -159,24 +173,21 @@
 
 | Risco | Probabilidade | Impacto | Mitigação |
 | :--- | :--- | :--- | :--- |
-| LLM gera SQL com nomes de coluna errados | Média | Alto | Semantic layer documentada no prompt; permitir correção visual via UI |
-| Falha na ingestão diária do GitHub Actions | Baixa | Médio | Logs detalhados; retry na próxima execução; notificação via issue se falhar repetidamente |
-| Banco na nuvem free tier atinge limite | Baixa | Médio | Escolher provedor com limites generosos para portfólio; monitorar uso |
-| Acesso de `belarmino85` não configurado corretamente | Baixa | Médio | Verificar convite aceito até a Fase 7 |
+| Opção A do banco não cabe na Vercel | Média | Médio | Prova de conceito na Fase 1; MotherDuck como alternativa com o mesmo SQL |
+| Junção espacial mais trabalhosa que o previsto | Média | Alto | Começar por `cuts_geo` × recapeamento, que é o cruzamento principal; os demais podem ir para v1.1 |
+| Modelos gratuitos instáveis ou retirados | Alta | Médio | Fallback automático; `eval` reexecutado quando a lista mudar |
+| Limites do plano gratuito (Vercel, MotherDuck, OpenRouter) | Baixa | Médio | Limite por IP; cache das ferramentas prontas; monitorar uso |
+| Mudança de schema no lakehouse | Baixa | Alto | Testes de contrato na ingestão; os dois repositórios são do mesmo dono |
 
 ---
 
 ## Critério de Conclusão
 
 O projeto está concluído quando:
-1. O repositório privado está no GitHub com leitura para `belarmino85`.
-2. O banco na nuvem está provisionado com os 5 datasets carregados.
-3. O GitHub Actions executa ingestão automática 1x/dia, 03:00 UTC, sem intervenção manual.
-4. A aplicação está deployada na Vercel e acessível via URL.
-5. O usuário pode fazer pelo menos 5 perguntas distintas e receber componentes visuais corretos, incluindo ao menos 1 consulta de cruzamento entre fontes.
-6. O README documenta exemplos prontos, o link para os datasets no Hugging Face e a rotina de ingestão automática.
+1. A ingestão roda sozinha, disparada pelo lakehouse, há 7 dias sem falha.
+2. O banco escolhido no ADR-001 contém as tabelas e os marts de cruzamento, com comentários em português.
+3. O app está na Vercel e responde às 11 perguntas de referência com o componente correto.
+4. O drill-down funciona sem chamada à LLM.
+5. Os guardrails de segurança estão cobertos por testes automatizados.
+6. O README documenta exemplos, o link do dataset no Hugging Face e a rotina de ingestão.
 7. O projeto está vinculado ao portfólio `transicao-carreira-data-science`.
-
----
-
-
