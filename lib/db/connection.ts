@@ -43,23 +43,24 @@ export class QueryTimeoutError extends Error {
 let instancePromise: Promise<DuckDBInstance> | null = null;
 
 async function getInstance(): Promise<DuckDBInstance> {
+  // As travas valem para a instância inteira: `lock_configuration` é global no DuckDB,
+  // então tudo é definido aqui, na criação, e nenhuma conexão consegue alterar depois.
   instancePromise ??= DuckDBInstance.create(DB_PATH, {
     access_mode: "READ_ONLY",
     threads: String(LIMITS.threads),
     memory_limit: LIMITS.memoryLimit,
+    enable_external_access: "false",
+    autoinstall_known_extensions: "false",
+    autoload_known_extensions: "false",
+    lock_configuration: "true",
   });
   return instancePromise;
 }
 
-/** Abre uma conexão nova e trava a sessão antes de devolvê-la. */
+/** Abre uma conexão nova numa instância já travada. */
 export async function openLockedConnection(): Promise<DuckDBConnection> {
   const instance = await getInstance();
-  const connection = await instance.connect();
-  await connection.run("SET enable_external_access = false");
-  await connection.run("SET autoinstall_known_extensions = false");
-  await connection.run("SET autoload_known_extensions = false");
-  await connection.run("SET lock_configuration = true");
-  return connection;
+  return instance.connect();
 }
 
 export type QueryResult = {

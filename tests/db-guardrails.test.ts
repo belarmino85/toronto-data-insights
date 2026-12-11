@@ -68,6 +68,17 @@ describe("consultas rejeitadas", () => {
   });
 });
 
+describe("travas da instância", () => {
+  it("mantém as travas em conexões sucessivas", async () => {
+    for (let i = 0; i < 3; i++) {
+      const result = await runReadOnlyQuery(
+        "SELECT current_setting('enable_external_access') AS ext, current_setting('lock_configuration') AS locked",
+      );
+      assert.deepEqual(result.rows, [{ ext: false, locked: true }]);
+    }
+  });
+});
+
 describe("tempo máximo", () => {
   it("interrompe consulta que passa do limite", async () => {
     await assert.rejects(
