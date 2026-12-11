@@ -1,21 +1,20 @@
 # Roadmap — Toronto Generative UI
 
-**Produto:** Interface generativa de consultas cruzadas sobre dados abertos de Toronto
+**Produto:** Plataforma de cruzamento de fontes múltiplas sobre dados abertos de Toronto, com IA analista
 **Repositório:** `belarmino85/toronto-data-insights` (privado)
-**Duração total:** 8 semanas (part-time, ~6–10 h/semana)
-**Versão:** 2.0 — alinhado ao PRD v2.0 (padrão "componente por ferramenta", drill-down sem LLM, cruzamentos pré-calculados)
+**Duração total:** 10 semanas (part-time, ~6–10 h/semana)
+**Versão:** 3.0 — alinhado ao PRD v3.0
 **Data:** 11 de dezembro de 2026
 
 ---
 
-## O que mudou em relação à v1.1
+## O que mudou em relação à v2.0
 
-- A Fase 1 começa por uma **prova de conceito do banco** (ADR-001) em vez de escolher o provedor de antemão.
-- Os **cruzamentos entre fontes** saem da Fase 5 e entram na ingestão (Fase 2), porque dependem de junção espacial e de limpeza que precisam existir antes do chat.
-- O "router de visualização" foi substituído por **ferramentas com componente próprio** (Fase 3) e por `run_query` com especificação de gráfico (Fase 4).
-- Entram **drill-down sem LLM**, **avaliação de modelos gratuitos** e **QA de conversas** (Fases 4 e 5).
-- A antiga Fase 7 ("revisão com `belarmino85`") foi removida: `belarmino85` é o dono do repositório. A semana passa a ser de segurança, desempenho e acessibilidade.
-- O desenvolvimento é feito com agentes de código: o repositório ganha um `AGENTS.md`/`CLAUDE.md` com contexto, comandos e regras desde a Fase 1.
+- **Duração de 8 para 10 semanas.** O núcleo de eixos comuns, o módulo Analista e o feed de descobertas são trabalho novo; comprimir em 8 semanas sacrificaria o rigor, que é o diferencial do projeto.
+- **Ordem invertida: dados antes do chat.** Eventos, sinais e catálogo (Fase 2) são a base de tudo; o chat (Fase 3) já nasce lendo o catálogo.
+- **O Analista ganha três fases próprias:** triagem e plano (Fase 4), prévia e ferramentas analíticas (Fase 5), revisão crítica e rigor estatístico (Fase 6).
+- **Prova de extensibilidade explícita** (Fase 7): um 6º dataset entra só com manifesto.
+- O conjunto de avaliação passa a incluir **perguntas ruins** com veredito esperado desde a Fase 4.
 
 ---
 
@@ -23,149 +22,184 @@
 
 | Fase | Semana | Foco | Entregável principal |
 | :--- | :--- | :--- | :--- |
-| **Fase 1** | 1 | Fundação + prova de conceito do banco | ADR-001 decidido; esqueleto Next.js + assistant-ui na Vercel |
-| **Fase 2** | 2 | Ingestão ELT + marts de cruzamento | Workflow `ingest` carregando 11 tabelas e 4 marts testados |
-| **Fase 3** | 3 | Agente + ferramentas semânticas | `rank_by`, `trend_over_time`, `kpi_summary` com componentes |
-| **Fase 4** | 4 | Mapa, cruzamentos, SQL livre e drill-down | `show_on_map`, `find_conflicts`, `run_query`, `/api/drilldown` |
-| **Fase 5** | 5 | Qualidade da IA | `npm test`, `npm run eval`, `npm run qa`; 11 perguntas de referência passando |
-| **Fase 6** | 6 | Segurança, desempenho e acessibilidade | Guardrails testados; metas de latência medidas; WCAG 2.2 AA |
-| **Fase 7** | 7 | Automação ponta a ponta e documentação | Disparo pelo lakehouse; README, ADRs e diagrama finais |
-| **Fase 8** | 8 | Demo e portfólio | Vídeo de 2–3 min; vínculo com o portfólio e LinkedIn |
+| **Fase 1** | 1 | Fundação + prova de conceito do banco + formato do manifesto | ADR-001 decidido; esquema do manifesto; esqueleto na Vercel |
+| **Fase 2** | 2 | Núcleo de dados | Manifestos dos 5 datasets; `events`, `signals`, `normalizers`; workflow de ingestão |
+| **Fase 3** | 3 | Chat e caminho rápido | Ferramentas de consulta com componentes; `describe_catalog`; drill-down |
+| **Fase 4** | 4 | Analista: triagem e plano | Vereditos; cartão de plano; critérios de apresentação; primeira avaliação |
+| **Fase 5** | 5 | Analista: prévia e ferramentas analíticas | Prévia em amostra; aprovação; `co_occurrence`, `lead_lag`, `correlate`, `anomalies` |
+| **Fase 6** | 6 | Analista: revisão crítica e rigor | Checklist de revisão; permutação; Benjamini-Hochberg; níveis de confiança |
+| **Fase 7** | 7 | Descobertas, território e extensibilidade | Feed de descobertas; ficha do território; módulo Dig-Once; 6º dataset só por manifesto |
+| **Fase 8** | 8 | Qualidade da IA, segurança e desempenho | `eval` ≥ 90%; `qa`; guardrails testados; metas de latência |
+| **Fase 9** | 9 | Automação ponta a ponta e documentação | Disparo pelo lakehouse; 7 dias sem falha; README, ADRs, guia "como adicionar um dataset" |
+| **Fase 10** | 10 | Demo e portfólio | Vídeo; vínculo com portfólio e LinkedIn |
 
 ---
 
 ## Detalhamento por Semana
 
-### Fase 1 — Semana 1: Fundação e Prova de Conceito do Banco
+### Fase 1 — Semana 1: Fundação, Banco e Formato do Manifesto
 
-**Objetivo:** Decidir o banco com números reais e colocar o esqueleto do app no ar.
+**Objetivo:** Decidir o banco com números reais e definir o contrato que todo dataset vai seguir.
 
 **Tarefas:**
-- Estruturar o repositório: `app/`, `components/tools/`, `lib/tools/`, `lib/queries/`, `db/` (SQL versionado), `ingestion/`, `docs/adr/`, `tests/`
-- Criar `AGENTS.md`/`CLAUDE.md` com objetivo, comandos, convenções e a regra "o banco impõe os limites"
-- Next.js (App Router) + TypeScript + Tailwind + shadcn/ui + assistant-ui + AI SDK
-- `.env.example` (`OPENROUTER_API_KEY`, variáveis do banco) e validação das variáveis na inicialização
-- **Prova de conceito da opção A (ADR-001):** script que gera um arquivo DuckDB com as tabelas da seção 9 do PRD, lendo `hf://datasets/belarminodrive/toronto-infrastructure-lakehouse/...`; medir tamanho do arquivo, tamanho do pacote da função e tempo de cold start numa rota de teste na Vercel
-- Se a opção A falhar nos limites (pacote > 250 MB ou cold start > 3 s), repetir a medição com MotherDuck (opção B)
-- Registrar a decisão em `docs/adr/001-banco-analitico.md`
-- Primeiro deploy na Vercel (página vazia + rota de saúde que consulta o banco)
+- Estrutura do repositório: `app/`, `components/tools/`, `lib/tools/`, `lib/analyst/`, `lib/queries/`, `catalog/datasets/`, `catalog/maps/`, `db/`, `ingestion/`, `eval/`, `docs/adr/`, `tests/`
+- `AGENTS.md`/`CLAUDE.md` com objetivo, comandos e regras ("o banco impõe os limites"; "nenhum estudo sem triagem e prévia")
+- Next.js + TypeScript + Tailwind + shadcn/ui + assistant-ui + AI SDK; `.env.example` validado na inicialização
+- **Esquema do manifesto** (`catalog/schema.json`) com validação: `space.strategy`, `time`, `dimensions`, `metrics`, `drop_columns`, `coverage_notes`
+- **Prova de conceito do ADR-001:** gerar arquivo DuckDB com as tabelas de origem + extensões `spatial` e `h3`; medir tamanho do pacote e cold start numa rota da Vercel; se falhar nos limites, medir MotherDuck Lite
+- `docs/adr/001-banco-analitico.md` com as medições
 
-**Critério de saída:** ADR-001 commitado com as medições; rota de saúde na Vercel respondendo com a contagem de linhas de uma tabela.
+**Critério de saída:** ADR-001 commitado; manifesto de exemplo validando contra o esquema; rota de saúde na Vercel respondendo.
 
 ---
 
-### Fase 2 — Semana 2: Ingestão ELT e Marts de Cruzamento
+### Fase 2 — Semana 2: Núcleo de Dados
 
-**Objetivo:** Ter a base limpa, georreferenciada e cruzada, atualizada sem intervenção.
+**Objetivo:** Todos os datasets ligados aos eixos comuns, gerados automaticamente a partir dos manifestos.
 
 **Tarefas:**
-- `db/001_tables.sql`: carga das tabelas silver (sem `contact_name` e `contact_email` de `road_resurfacing`)
-- `db/002_clean.sql`: `est_const_cost` numérico; datas de corte válidas; `client_group`; `condition_class` das pontes
-- `db/003_geo.sql`: `permits_geo` e `cuts_geo` (ligação por `address_point_id` e `intersection_id`, ward a partir de `address_points`)
-- `db/004_conflicts.sql`: `resurfacing_cut_conflicts` e `bridges_context` com extensão espacial (distância configurável)
-- `db/005_comments.sql`: comentário em português em toda tabela e coluna, com chaves de JOIN
-- Testes de dados (contagens mínimas, cobertura de georreferência ≥ 90%/95%, marts não vazios, contrato de colunas)
-- Workflow `.github/workflows/ingest.yml`: `repository_dispatch` + cron de segurança `23 14 * * *` + `workflow_dispatch`; pula quando o `status.json` do HF não mudou; abre issue em caso de falha
-- Publicação conforme ADR-001 (deploy hook da Vercel ou troca atômica no MotherDuck)
+- Manifestos dos 5 datasets (com `drop_columns` para os contatos de `road_resurfacing`)
+- Limpeza específica em SQL: revisão mais recente dos alvarás; custo declarado numérico; datas válidas de cortes; `client_group`; `condition_class`
+- Gerador genérico a partir do manifesto:
+  - `events` (H3 res. 9, ward, `centreline_id`, `t_start`, `t_end`)
+  - `signals` (célula × mês × dataset × métrica × dimensão)
+  - `catalog_datasets` com cobertura espacial e temporal medida
+  - comentários do schema em português
+- `normalizers`: área, km de via (de `toronto_centreline`) e pontos de endereço por célula e ward
+- Testes de dados derivados do manifesto (contrato de colunas, cobertura mínima, sinais não vazios)
+- Workflow `.github/workflows/ingest.yml`: `repository_dispatch` + cron `23 14 * * *` + manual; pula quando o `status.json` não mudou; issue em caso de falha
 
-**Critério de saída:** Execução manual do workflow gera a base completa, passa nos testes e publica; segunda execução sem mudanças termina em segundos.
+**Critério de saída:** Execução manual gera o núcleo completo e passa nos testes; cobertura medida bate com a do PRD (≥ 94% alvarás, ≥ 99% cortes).
 
 ---
 
-### Fase 3 — Semana 3: Agente e Ferramentas Semânticas
+### Fase 3 — Semana 3: Chat e Caminho Rápido
 
-**Objetivo:** Responder às perguntas mais comuns com consultas prontas e componentes próprios.
+**Objetivo:** Consultas diretas respondidas com componentes, sobre o núcleo.
 
 **Tarefas:**
-- `/api/chat` com `streamText`, lista de modelos `:free` do OpenRouter com fallback e seletor de modelo
-- Prompt de sistema em PT-BR (versionado em `prompts/v1/`), curto, apontando para `describe_schema`
-- Ferramentas com schema zod e enums fechados, consulta pronta e componente de mesmo nome:
-  - `rank_by` (barras / barras horizontais)
-  - `trend_over_time` (linha / área)
-  - `kpi_summary` (cartões)
-  - `describe_schema` (lê os comentários do catálogo)
-  - `suggest_next_steps` (botões; sempre a última ferramenta)
-- Condição de parada: limite de passos ou resposta concluída com sugestões
-- Tela inicial com as perguntas de referência
+- `/api/chat` com `streamText`, modelos `:free` com fallback e seletor de modelo; prompt de sistema em `prompts/v1/`
+- `describe_catalog`: lê `catalog_datasets` e comentários (fontes, eixos, métricas, ressalvas)
+- Ferramentas com schema zod, enums gerados a partir do catálogo, consulta pronta e componente de mesmo nome: `rank_by`, `trend_over_time`, `show_on_map`, `kpi_summary`, `run_query` (plano B), `suggest_next_steps`
+- `/api/drilldown` sem LLM
+- Sessão DuckDB travada (somente leitura, sem acesso externo, limites)
 
-**Critério de saída:** Perguntas #1, #2, #3, #5 e #7 do PRD respondem com o componente certo no modelo principal.
+**Critério de saída:** Perguntas de consulta direta do conjunto de avaliação respondem com o componente correto.
 
 ---
 
-### Fase 4 — Semana 4: Mapa, Cruzamentos, SQL Livre e Drill-down
+### Fase 4 — Semana 4: Analista — Triagem e Plano
 
-**Objetivo:** Cobrir geografia, cruzamentos e perguntas abertas, e permitir explorar sem nova chamada à IA.
+**Objetivo:** A IA avalia criticamente a pergunta antes de qualquer trabalho pesado.
 
 **Tarefas:**
-- `show_on_map` com MapLibre (ou Leaflet): camadas de pontos (cortes, alvarás, pontes) e linhas (recapeamento, reconstrução)
-- `find_conflicts` sobre `resurfacing_cut_conflicts` e `bridges_context` (mapa + tabela de alertas com distância e datas)
-- `bridge_status` (tabela + mapa)
-- `run_query`: um único `SELECT`, especificação de gráfico (tipo, eixos, série, drill-down), fallback para `table`, autocorreção até 3 tentativas, SQL visível
-- `/api/drilldown`: consultas prontas por ward, concessionária, mês, construtora, ponte e trecho; painel lateral com os registros
-- Cliques recentes enviados como contexto na próxima pergunta
+- `lib/analyst/triage.ts`: checklist do PRD (seção 8.2) com **regras determinísticas a partir do catálogo** (dados existem, sobreposição espacial e temporal, granularidade, cobertura, amostra mínima estimada) + classificação do tipo de pergunta e do mecanismo plausível pela LLM
+- Componentes `triage_verdict` (responder direto, reformular com botões de alternativas, inviável com o que falta) e `analysis_plan`
+- `lib/analyst/presentation.ts`: regras de forma de apresentação (PRD seção 8.6) validando e corrigindo a proposta do modelo
+- `eval/questions.yml` com pelo menos 30 perguntas (metade ruins ou inviáveis, metade legítimas) e veredito esperado
+- `npm run eval` medindo vereditos de triagem e escolha de ferramenta
 
-**Critério de saída:** As 11 perguntas de referência produzem resposta; drill-down abre em < 500 ms sem chamada à LLM.
+**Critério de saída:** Triagem ≥ 80% correta nos dois grupos (meta final de 90% na Fase 8); plano exibido para toda pergunta classificada como estudo.
 
 ---
 
-### Fase 5 — Semana 5: Qualidade da IA
+### Fase 5 — Semana 5: Analista — Prévia e Ferramentas Analíticas
 
-**Objetivo:** Medir e garantir a qualidade das respostas com modelos gratuitos.
+**Objetivo:** Mostrar o formato do resultado em amostra antes de gastar recursos, e ter os métodos de cruzamento.
 
 **Tarefas:**
-- `npm test`: camada de dados, ferramentas, drill-down e guardrails contra a base real, sem LLM
-- `npm run eval`: envia as perguntas de referência a cada modelo gratuito e confere a ferramenta escolhida; ordena `config.llm.models` pelo resultado
-- `npm run qa`: conversas completas (pergunta inicial + follow-ups), reportando ferramentas usadas, entradas inválidas e falhas de SQL
-- Ajustar descrições das ferramentas, enums e comentários do schema onde o modelo erra
-- Rodar `npm test` no CI a cada push
+- Ferramentas analíticas sobre `events`/`signals`: `co_occurrence`, `lead_lag`, `correlate`, `anomalies`
+- Testes com **dados sintéticos de efeito conhecido** (efeito plantado deve ser encontrado; ruído puro não)
+- Estratégias de amostra (espacial, temporal, aleatória com semente) e componente marcado "PRÉVIA"
+- Estimativa de custo (linhas, tempo, chamadas à LLM) a partir do catálogo
+- Fluxo de aprovação: botões Executar completo / Ajustar plano / Cancelar; orçamento aprovado verificado no servidor
+- Cache de resultados por (plano, versão dos dados)
 
-**Critério de saída:** `eval` ≥ 85% de acerto de ferramenta no modelo principal; `qa` sem falhas não tratadas nas 11 perguntas.
+**Critério de saída:** Pergunta "cortes de vala acontecem em vias recém-recapeadas mais do que o acaso explica?" percorre triagem → plano → prévia → aprovação → execução.
 
 ---
 
-### Fase 6 — Semana 6: Segurança, Desempenho e Acessibilidade
+### Fase 6 — Semana 6: Analista — Revisão Crítica e Rigor
 
-**Objetivo:** Garantir que o app aguenta uso público e é acessível.
+**Objetivo:** Nenhum resultado chega ao usuário sem revisão técnica.
 
 **Tarefas:**
-- Guardrails do PRD (seção 7) com testes: somente leitura, acesso externo desligado e travado, 5 s, 10.000 linhas, uma instrução, origem, limite por IP
-- Testes negativos com SQL malicioso sintético (`COPY`, `ATTACH`, `read_csv('http...')`, `INSTALL`, múltiplas instruções)
-- Medir latências (p50/p95) de ferramentas prontas, `run_query`, drill-down e cold start; comparar com as metas do PRD
-- Tabela alternativa e rótulos acessíveis em todos os gráficos; navegação por teclado; contraste (WCAG 2.2 AA)
-- Rodapé com a data da última atualização de cada fonte
+- `lib/analyst/review.ts`: verificações determinísticas (amostra mínima, esperado ao acaso, normalização, sazonalidade, artefatos, Simpson, cobertura)
+- Permutação para o esperado ao acaso; Benjamini-Hochberg quando houver múltiplos testes
+- Segunda chamada à LLM com papel de revisor (recebe plano, números e checklist; devolve aprovação, rebaixamento ou bloqueio com motivo)
+- Níveis de confiança (Descritivo, Associação fraca, Associação consistente) e filtro de linguagem causal
+- Componente de resultado de estudo: gráfico de efeito, método, SQL, amostra, ressalvas, nível de confiança
+- Registro reprodutível de cada estudo (pergunta, plano, SQL, semente, versão dos dados)
 
-**Critério de saída:** Todos os testes de guardrail passam; metas de latência atingidas ou desvios registrados; checagem de acessibilidade sem erros críticos.
+**Critério de saída:** Estudos com efeito sintético plantado saem como "Associação consistente"; estudos sobre ruído saem como "Descritivo" ou bloqueados.
 
 ---
 
-### Fase 7 — Semana 7: Automação Ponta a Ponta e Documentação
+### Fase 7 — Semana 7: Descobertas, Território e Extensibilidade
 
-**Objetivo:** Deixar o sistema rodando sozinho e o repositório autoexplicativo.
+**Objetivo:** A plataforma procura sozinha, permite navegar pelo território e prova que aceita novas fontes sem código.
 
 **Tarefas:**
-- No repositório `toronto-infrastructure-lakehouse`: passo final no `daily_pipeline.yml` que envia `repository_dispatch` para este repositório após publicar (token de escopo mínimo em secret)
-- Acompanhar 7 dias de ingestão sem falha
-- README final: o que faz, diagrama, perguntas de exemplo, link do dataset no HF, rotina de ingestão, como rodar localmente, scripts de teste
-- `docs/`: PRD, roadmap, ADRs (banco, padrão de ferramentas, junção espacial) e notas de modelagem dos dados
-- `.gitignore` revisado (`.env`, arquivos DuckDB locais, `node_modules`)
+- Job de descobertas na ingestão (PRD seção 9) com revisão crítica e tabela `findings`
+- Feed de descobertas (página sem LLM) com botão "aprofundar no chat"
+- Ficha do território: busca por endereço, rua ou ward; sinais de todas as fontes em linha do tempo e mapa; botão "estudar este lugar"
+- Módulo Dig-Once: ferramentas e regras de descoberta para cortes × recapeamento
+- **Prova de extensibilidade:** adicionar um 6º dataset (`road_restrictions` ou `climate_daily_toronto`) **apenas com manifesto** e mostrar um cruzamento novo no chat sem alterar código
 
-**Critério de saída:** 7 dias de ingestão automática sem falha; documentação completa.
+**Critério de saída:** Feed com descobertas revisadas (ou registro de que nenhuma passou); 6º dataset cruzável na mesma ingestão.
 
 ---
 
-### Fase 8 — Semana 8: Demo e Portfólio
+### Fase 8 — Semana 8: Qualidade da IA, Segurança e Desempenho
 
-**Objetivo:** Deixar o projeto pronto para entrevistas e LinkedIn.
+**Objetivo:** Garantir qualidade das respostas, segurança e velocidade.
 
 **Tarefas:**
-- Correções finais e polimento visual
-- Gravar vídeo de 2–3 min: pergunta → componente, um cruzamento no mapa, um drill-down sem LLM e o SQL visível
-- GIF curto da demo no README
-- Adicionar o projeto ao `transicao-carreira-data-science/README.md`
-- Atualizar o LinkedIn com o projeto em destaque
-- Decidir a visibilidade do repositório (manter privado ou tornar público)
+- `npm test` (sem LLM) no CI a cada push
+- `npm run eval`: meta de 90% em triagem e escolha de ferramenta; ordenar modelos gratuitos pelo resultado
+- `npm run qa`: conversas completas, incluindo usuário que insiste numa pergunta ruim
+- Testes negativos de SQL malicioso sintético (`COPY`, `ATTACH`, `read_csv('http...')`, `INSTALL`, múltiplas instruções) e de tentativa de pular a aprovação
+- Medir latências contra as metas do PRD; acessibilidade WCAG 2.2 AA
+
+**Critério de saída:** Metas de avaliação, guardrails e latência atingidas ou desvios registrados.
+
+---
+
+### Fase 9 — Semana 9: Automação Ponta a Ponta e Documentação
+
+**Objetivo:** Sistema rodando sozinho e repositório autoexplicativo.
+
+**Tarefas:**
+- Passo no `daily_pipeline.yml` do `toronto-infrastructure-lakehouse` enviando `repository_dispatch` (token de escopo mínimo)
+- Acompanhar 7 dias de ingestão e descobertas sem falha
+- `docs/como-adicionar-um-dataset.md` (manifesto passo a passo)
+- `docs/analista.md` (fluxo, critérios, níveis de confiança, exemplos de perguntas recusadas)
+- README final, ADRs (banco, eixos comuns, padrão de ferramentas, Analista), diagrama
+
+**Critério de saída:** 7 dias sem falha; documentação completa.
+
+---
+
+### Fase 10 — Semana 10: Demo e Portfólio
+
+**Objetivo:** Projeto pronto para entrevistas e LinkedIn.
+
+**Tarefas:**
+- Vídeo de 3 min mostrando: uma pergunta ruim sendo reformulada; um estudo com plano, prévia, aprovação e resultado revisado; uma descoberta do feed; a ficha de uma rua; o 6º dataset entrando por manifesto
+- GIF da demo no README
+- Projeto no `transicao-carreira-data-science/README.md` e no LinkedIn
+- Decidir a visibilidade do repositório
 
 **Critério de saída:** Projeto finalizado, documentado e vinculado ao portfólio.
+
+---
+
+## Próximos passos após a v1 (v1.1)
+
+- `forecast` e `explain_change`
+- Módulos Permit Audit e Bridge Preservation sobre o mesmo núcleo
+- Limites de bairros e wards publicados no lakehouse (exploração por bairro)
+- Novos datasets por manifesto: tráfego, clima, autuações, pipeline de desenvolvimento, Committee of Adjustment
 
 ---
 
@@ -173,21 +207,20 @@
 
 | Risco | Probabilidade | Impacto | Mitigação |
 | :--- | :--- | :--- | :--- |
-| Opção A do banco não cabe na Vercel | Média | Médio | Prova de conceito na Fase 1; MotherDuck como alternativa com o mesmo SQL |
-| Junção espacial mais trabalhosa que o previsto | Média | Alto | Começar por `cuts_geo` × recapeamento, que é o cruzamento principal; os demais podem ir para v1.1 |
-| Modelos gratuitos instáveis ou retirados | Alta | Médio | Fallback automático; `eval` reexecutado quando a lista mudar |
-| Limites do plano gratuito (Vercel, MotherDuck, OpenRouter) | Baixa | Médio | Limite por IP; cache das ferramentas prontas; monitorar uso |
-| Mudança de schema no lakehouse | Baixa | Alto | Testes de contrato na ingestão; os dois repositórios são do mesmo dono |
+| H3 e geração genérica de eventos mais trabalhosos que o previsto | Média | Alto | Começar pelos 2 datasets do Dig-Once; generalizar depois |
+| Triagem com modelos gratuitos abaixo da meta | Média | Alto | Regras determinísticas fazem a maior parte; ampliar `eval`; trocar modelo |
+| Rigor estatístico atrasar as entregas visíveis | Média | Médio | Fases 4–6 entregam componentes utilizáveis a cada semana |
+| Opção A do banco não cabe na Vercel | Média | Médio | MotherDuck com o mesmo SQL |
+| Modelos gratuitos instáveis | Alta | Médio | Fallback automático; `eval` reexecutado |
 
 ---
 
 ## Critério de Conclusão
 
-O projeto está concluído quando:
-1. A ingestão roda sozinha, disparada pelo lakehouse, há 7 dias sem falha.
-2. O banco escolhido no ADR-001 contém as tabelas e os marts de cruzamento, com comentários em português.
-3. O app está na Vercel e responde às 11 perguntas de referência com o componente correto.
-4. O drill-down funciona sem chamada à LLM.
-5. Os guardrails de segurança estão cobertos por testes automatizados.
-6. O README documenta exemplos, o link do dataset no Hugging Face e a rotina de ingestão.
+1. Ingestão e descobertas rodam sozinhas, disparadas pelo lakehouse, há 7 dias sem falha.
+2. O núcleo (catálogo, eventos, sinais, normalizadores) cobre os 5 datasets e um 6º adicionado só por manifesto.
+3. O Analista executa o fluxo completo (triagem, plano, prévia, aprovação, execução, revisão, apresentação) e atinge ≥ 90% na avaliação de triagem.
+4. O feed de descobertas, a ficha do território e o módulo Dig-Once funcionam.
+5. Os guardrails de segurança e de aprovação estão cobertos por testes.
+6. O app está na Vercel; a documentação explica como adicionar um dataset.
 7. O projeto está vinculado ao portfólio `transicao-carreira-data-science`.

@@ -4,19 +4,20 @@ Plataforma de exploração de dados abertos de Toronto.
 
 # Toronto Generative UI
 
-Interface generativa de consultas cruzadas sobre dados abertos da cidade de Toronto.
+Plataforma de cruzamento de fontes múltiplas sobre dados abertos de Toronto, com IA analista.
 
 ---
 
 ## O que faz
 
-Você digita uma pergunta em português e a aplicação responde com **componentes visuais interativos** (ranking, série temporal, mapa, KPIs ou tabela) dentro do chat.
+Você conversa em português e a plataforma cruza fontes de dados municipais para encontrar relações entre elas, respondendo com componentes visuais interativos.
 
-- **Um componente por ferramenta.** O modelo de IA escolhe a ferramenta e os parâmetros; o componente de mesmo nome desenha o resultado. A IA não gera HTML.
-- **SQL livre como plano B.** Perguntas fora das ferramentas prontas viram um `SELECT` com especificação de gráfico e autocorreção.
-- **Drill-down sem IA.** Clicar num item do gráfico abre os registros por trás dele direto do banco.
-- **Cruzamento de fontes.** Recapeamento × cortes de vala, pontes × obras próximas, alvarás × cortes por ward, calculados na ingestão.
-- **O banco impõe os limites.** Somente leitura, sem acesso externo, tempo e linhas limitados.
+- **Eixos comuns.** Cada dataset se liga uma vez a espaço (célula H3, ward, trecho de via), tempo e ativo urbano. Qualquer fonte cruza com qualquer outra.
+- **Adicionar um dataset é escrever um manifesto.** Sem código novo de cruzamento.
+- **IA analista.** Antes de qualquer estudo, a IA avalia se a pergunta faz sentido e se os dados a sustentam, propõe um plano, mostra uma prévia em amostra e só executa o estudo completo com a sua aprovação.
+- **Revisão crítica.** Todo resultado passa por checagens estatísticas (acaso, normalização, comparações múltiplas) e mostra o nível de confiança. A plataforma nunca afirma causa.
+- **Feed de descobertas.** A cada atualização dos dados, a plataforma procura coocorrências, defasagens e anomalias sozinha.
+- **Um componente por ferramenta; drill-down sem IA; o banco impõe os limites.**
 
 ---
 
@@ -40,21 +41,26 @@ Detalhes, chaves de ligação e regras de limpeza: seção 9 do PRD.
 
 ## Exemplos de perguntas
 
+Consulta direta (resposta imediata):
 - *"Quais concessionárias têm mais cortes de vala na Ward 10?"*
-- *"Qual o custo total estimado dos alvarás emitidos em 2026, por ward?"*
 - *"Onde há cortes de vala programados na Exbury Rd?"*
-- *"Quais pontes estão em estado Poor e quando é a próxima inspeção?"*
-- *"Quais vias com recapeamento planejado para 2026–2027 têm cortes da Enbridge previstos no mesmo trecho?"* (cruzamento)
-- *"Quais pontes em estado Poor ficam perto de interceptores de esgoto ou de obras de reconstrução viária?"* (cruzamento)
-- *"Quais vias de recapeamento ativo estão com interdição hoje?"* (cruzamento)
+
+Estudo (triagem, plano, prévia e aprovação):
+- *"Cortes de vala acontecem em vias recém-recapeadas mais do que o acaso explica?"*
+- *"Alvarás de construção antecedem cortes de vala das concessionárias? Com quantos meses?"*
+- *"Quais wards fugiram do padrão de cortes de vala neste mês?"*
+
+Perguntas que o analista reformula ou recusa, explicando por quê:
+- *"Pontes causam cortes de vala?"* (causal sem mecanismo)
+- *"Qual o custo por m² dos alvarás?"* (não há área nos dados)
 
 ---
 
 ## Stack
 
 - **Fonte:** Hugging Face Hub (Parquet)
-- **Ingestão:** GitHub Actions, disparada pelo lakehouse ao publicar + cron de segurança; ELT em SQL
-- **Banco:** DuckDB (arquivo gerado na ingestão) ou MotherDuck, conforme ADR-001
+- **Ingestão:** GitHub Actions, disparada pelo lakehouse ao publicar + cron de segurança; ELT em SQL; eixos comuns (H3, ward, trecho, mês) gerados a partir dos manifestos
+- **Banco:** DuckDB (arquivo gerado na ingestão) ou MotherDuck, conforme ADR-001 (custo zero)
 - **Frontend:** Next.js (App Router) + TypeScript + Tailwind + shadcn/ui + assistant-ui
 - **IA:** Vercel AI SDK + OpenRouter (modelos gratuitos com fallback)
 - **Visualização:** shadcn/ui charts (Recharts) + MapLibre ou Leaflet
@@ -64,8 +70,8 @@ Detalhes, chaves de ligação e regras de limpeza: seção 9 do PRD.
 
 ## Documentação
 
-- [PRD_Toronto-Generative-UI.md](PRD_Toronto-Generative-UI.md) — requisitos, arquitetura, segurança, dados e perguntas de referência
-- [Roadmap_Toronto-Generative-UI.md](Roadmap_Toronto-Generative-UI.md) — cronograma de 8 semanas e entregáveis
+- [PRD_Toronto-Generative-UI.md](PRD_Toronto-Generative-UI.md) — requisitos, núcleo de dados, módulo Analista, descobertas e segurança
+- [Roadmap_Toronto-Generative-UI.md](Roadmap_Toronto-Generative-UI.md) — cronograma de 10 semanas e entregáveis
 
 ---
 
