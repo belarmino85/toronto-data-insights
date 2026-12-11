@@ -20,7 +20,7 @@
 | Camada semântica | `schema.yml` separado | **Comentários no próprio schema** (`COMMENT ON`), lidos pela ferramenta `describe_schema` | Uma única fonte de verdade; mudar o SQL muda o que o modelo sabe |
 | Cruzamentos | JOIN "por GEO_ID" entre recapeamento e cortes | **Marts de cruzamento pré-calculados na ingestão** (junção espacial), consultados com JOIN simples | `road_resurfacing` não tem `geo_id`; `capital_projects` não tem localização (ver seção 9) |
 | Ingestão | Cron fixo às 03:00 UTC | **Disparada pelo pipeline do lakehouse ao publicar** (`repository_dispatch`) + cron de segurança | O lakehouse publica às 03:47, 12:47 e 21:17 UTC; 03:00 carregava dados com quase 1 dia de atraso |
-| Banco | Supabase, MotherDuck ou ClickHouse | **Decisão por ADR na Fase 1** (seção 8.1), com recomendação de DuckDB/MotherDuck | ClickHouse Cloud não tem plano gratuito permanente |
+| Banco | Supabase, MotherDuck ou ClickHouse | **Custo zero confirmado: DuckDB (arquivo) ou MotherDuck Lite**, escolhido por ADR na Fase 1 (seção 8.1) | ClickHouse Cloud não tem plano gratuito permanente |
 | Perguntas de exemplo | 3 de 7 impossíveis com os dados atuais | Reescritas e validadas contra as colunas reais (seção 10) | Ver seção 9 |
 | Qualidade da IA | Não previsto | **Testes sem LLM, avaliação de modelos gratuitos e QA de conversas completas** | Modelos gratuitos variam muito na escolha de ferramentas |
 
@@ -199,6 +199,8 @@ toronto-infrastructure-lakehouse         workflow "ingest" (+ cron de segurança
 | **B. MotherDuck (plano Lite)** | Zero dentro de 10 GB e 10 horas de computação/mês | DuckDB gerenciado; lê `hf://` direto; mesmo SQL da opção A | Cota mensal de computação; controles de somente leitura a confirmar no plano gratuito |
 | C. ClickHouse Cloud (igual ao vídeo) | Trial de 30 dias, depois pago | Perfis de usuário com limites nativos, desempenho, idêntico à referência | Viola o requisito de custo zero para um portfólio de longa duração |
 | D. Supabase (Postgres + PostGIS) | Zero (500 MB) | Usuário somente leitura nativo, PostGIS | Banco transacional; agregações sobre 185 mil+ linhas mais lentas; projetos gratuitos pausam por inatividade |
+
+**Decisão do responsável (11/12/2026):** manter custo zero. As opções C (ClickHouse Cloud) e qualquer outra paga estão descartadas; a escolha final fica entre A e B.
 
 **Recomendação:** testar a opção A na Fase 1 (gerar o arquivo com as tabelas da seção 9 e medir tamanho e tempo de cold start na Vercel). Se o pacote não couber ou o cold start passar de 3 s, adotar a opção B. O SQL é o mesmo nas duas.
 
