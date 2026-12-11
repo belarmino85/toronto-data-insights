@@ -83,14 +83,25 @@ jobs:
       - name: Tempo de abertura (aproxima o cold start)
         run: |
           cd .next/standalone
+          t0=$(date +%s%3N)
           PORT=3123 node server.js > server.log 2>&1 &
-          for i in $(seq 1 30); do curl -sf localhost:3123/api/health >/dev/null && break; sleep 1; done
+          ok=""
+          for i in $(seq 1 60); do
+            if curl -sf localhost:3123/api/health -o first.json; then ok=1; break; fi
+            sleep 0.5
+          done
+          t1=$(date +%s%3N)
+          if [ -z "$ok" ]; then
+            echo "Rota /api/health nao respondeu. Log do servidor:"; cat server.log; exit 1
+          fi
           {
             echo
             echo "### /api/health"
             echo
+            echo "Do inicio do processo ate a primeira resposta: $((t1 - t0)) ms"
+            echo
             echo '```json'
-            curl -s localhost:3123/api/health | head -c 400; echo
+            head -c 400 first.json; echo
             curl -s localhost:3123/api/health | head -c 400; echo
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
