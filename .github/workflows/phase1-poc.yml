@@ -78,7 +78,7 @@ jobs:
             echo "| Binario DuckDB (linux-x64) | $(du -sh .next/standalone/node_modules/@duckdb/node-bindings-linux-x64 2>/dev/null | cut -f1) |"
             echo "| Banco incluido no pacote | $(du -sh .next/standalone/data/toronto.duckdb 2>/dev/null | cut -f1) |"
             echo "| Next.js no pacote | $(du -sh .next/standalone/node_modules/next 2>/dev/null | cut -f1) |"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Tempo de abertura (aproxima o cold start)
         run: |
@@ -93,7 +93,7 @@ jobs:
             curl -s localhost:3123/api/health | head -c 400; echo
             curl -s localhost:3123/api/health | head -c 400; echo
             echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@v4
         with:
