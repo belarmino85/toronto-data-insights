@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 
 import { runReadOnlyQuery } from "@/lib/db/connection";
+import { resolveDbSource } from "@/lib/db/source";
 
 const processStartedAt = Date.now();
 let firstRequestAt: number | null = null;
@@ -18,9 +19,13 @@ export async function GET() {
     const result = await runReadOnlyQuery(
       "SELECT name, role, row_count, loaded_at FROM catalog_datasets ORDER BY name",
     );
+    const source = await resolveDbSource();
     return Response.json({
       ok: true,
       coldStart,
+      dbSource: source.mode,
+      dbDownloadMs: source.downloadMs,
+      dbBytes: source.bytes,
       msSinceProcessStart: Date.now() - processStartedAt,
       totalMs: Math.round(performance.now() - started),
       queryMs: result.elapsedMs,

@@ -7,12 +7,13 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   // Binário nativo do DuckDB: não empacotar; carregar do node_modules em tempo de execução.
   serverExternalPackages: ["@duckdb/node-api", "@duckdb/node-bindings"],
-  // Prova de conceito do ADR-001 (opção A): o arquivo do banco vai junto da função.
+  // ADR-001: na Vercel (opção A2) o banco é baixado do Blob no primeiro acesso e não entra no
+  // pacote; no CI (opção A) o arquivo vai junto, para comparação.
   // libduckdb.so é carregada dinamicamente por duckdb.node e o rastreamento de arquivos não a
   // detecta sozinho (medido no CI da Fase 1): sem esta linha a função quebra na Vercel.
   outputFileTracingIncludes: {
     "/api/**": [
-      "./data/toronto.duckdb",
+      ...(process.env.VERCEL ? [] : ["./data/toronto.duckdb"]),
       "./node_modules/@duckdb/node-bindings-linux-x64/**",
     ],
   },

@@ -1,0 +1,10 @@
+# O banco vai para o Blob, não para o deploy (ADR-001, opção A2).
+/data
+/.venv
+/.next
+/node_modules
+/ingestion
+/eval
+/.claude
+*.duckdb
+*.parquet

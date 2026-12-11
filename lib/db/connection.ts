@@ -1,12 +1,13 @@
 import "server-only";
 
-import path from "node:path";
 import {
   DuckDBConnection,
   DuckDBInstance,
   StatementType,
   type Json,
 } from "@duckdb/node-api";
+
+import { resolveDbSource } from "./source";
 
 /**
  * Conexão DuckDB travada (PRD seção 11). O banco impõe os limites, não o prompt:
@@ -15,9 +16,6 @@ import {
  * - uma única instrução SELECT por chamada;
  * - tempo máximo por consulta (interrupção) e limite de linhas no resultado.
  */
-
-export const DB_PATH =
-  process.env.DUCKDB_PATH ?? path.join(process.cwd(), "data", "toronto.duckdb");
 
 export const LIMITS = {
   timeoutMs: 5_000,
@@ -45,14 +43,19 @@ let instancePromise: Promise<DuckDBInstance> | null = null;
 async function getInstance(): Promise<DuckDBInstance> {
   // As travas valem para a instância inteira: `lock_configuration` é global no DuckDB,
   // então tudo é definido aqui, na criação, e nenhuma conexão consegue alterar depois.
-  instancePromise ??= DuckDBInstance.create(DB_PATH, {
-    access_mode: "READ_ONLY",
-    threads: String(LIMITS.threads),
-    memory_limit: LIMITS.memoryLimit,
-    enable_external_access: "false",
-    autoinstall_known_extensions: "false",
-    autoload_known_extensions: "false",
-    lock_configuration: "true",
+  instancePromise ??= resolveDbSource().then((source) =>
+    DuckDBInstance.create(source.path, {
+      access_mode: "READ_ONLY",
+      threads: String(LIMITS.threads),
+      memory_limit: LIMITS.memoryLimit,
+      enable_external_access: "false",
+      autoinstall_known_extensions: "false",
+      autoload_known_extensions: "false",
+      lock_configuration: "true",
+    }),
+  );
+  instancePromise.catch(() => {
+    instancePromise = null;
   });
   return instancePromise;
 }
