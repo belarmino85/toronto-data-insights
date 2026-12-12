@@ -264,6 +264,17 @@
     },
     "refresh": {
       "type": "string"
+    },
+    "keywords": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "uniqueItems": true,
+      "description": "Termos (em português e inglês, sem acento, em minúsculas) que indicam que uma pergunta usa esta fonte. Casam com o começo de uma palavra da pergunta; usados para sugerir fontes ao estudo.",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9 ]{1,40}$"
+      }
     }
   },
   "allOf": [

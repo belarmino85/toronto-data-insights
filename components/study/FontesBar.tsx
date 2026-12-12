@@ -1,0 +1,177 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+
+import { crossAxes, MAX_FONTES, type Ficha, type FichaConcept } from "@/lib/chat/fontes";
+
+import { setFontes } from "./stores";
+
+const nf = new Intl.NumberFormat("pt-BR");
+
+function period(f: Ficha): string {
+  if (!f.tMin) return "sem data";
+  const cut = f.granularity === "year" ? 4 : 7;
+  return `${f.tMin.slice(0, cut)} a ${(f.tMax ?? "").slice(0, cut) || "hoje"}`;
+}
+
+function location(f: Ficha): string {
+  if (f.strategy === "none") return "sem localização";
+  return f.spatialCoverage === null ? "com localização" : `${Math.round(f.spatialCoverage * 1000) / 10}% com localização`;
+}
+
+/** Fecha um painel flutuante com Escape ou clique fora. */
+function useDismiss(open: boolean, close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    const onDown = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && close();
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("mousedown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("mousedown", onDown);
+    };
+  }, [open, close]);
+  return ref;
+}
+
+/** Ficha da fonte: o que ela cobre, o que declara de limitação e com quais fontes do estudo cruza. */
+export function FichaCard({ f, others, concepts }: { f: Ficha; others: Ficha[]; concepts: FichaConcept[] }) {
+  return (
+    <div className="space-y-2 text-xs leading-relaxed">
+      <p className="text-foreground">{f.description}</p>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-muted">
+        <dt>Período</dt>
+        <dd className="text-foreground">{period(f)}</dd>
+        <dt>Registros</dt>
+        <dd className="text-foreground">{nf.format(f.rowCount)}</dd>
+        <dt>Localização</dt>
+        <dd className="text-foreground">{location(f)}</dd>
+        <dt>Atualização</dt>
+        <dd className="text-foreground">{f.refresh ?? "não informada"}</dd>
+        <dt>Métricas</dt>
+        <dd className="text-foreground">{f.metrics.join(", ") || "nenhuma pronta"}</dd>
+      </dl>
+      {others.length > 0 && (
+        <div>
+          <p className="font-medium text-foreground">Cruza com as outras fontes do estudo</p>
+          <ul className="mt-1 space-y-0.5 text-muted">
+            {others.map((o) => {
+              const axes = crossAxes(f, o, concepts);
+              return (
+                <li key={o.name}>
+                  {o.title}: <span className="text-foreground">{axes.length ? `por ${axes.join(", ")}` : "não cruza (sem eixo comum)"}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      {f.notes.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-muted">Limitações declaradas ({f.notes.length})</summary>
+          <ul className="mt-1 list-disc space-y-0.5 pl-4 text-muted">
+            {f.notes.map((n) => (
+              <li key={n}>{n}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** Slots do estudo: até 5 fontes; os eixos de referência não ocupam slot. */
+export function FontesBar({ fichas, eixos, concepts, selected }: { fichas: Ficha[]; eixos: string[]; concepts: FichaConcept[]; selected: string[] }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const close = () => setOpen(null);
+  const ref = useDismiss(open !== null, close);
+  const chosen = selected.map((n) => fichas.find((f) => f.name === n)).filter((f): f is Ficha => Boolean(f));
+  const available = fichas.filter((f) => !selected.includes(f.name));
+  const full = chosen.length >= MAX_FONTES;
+  const remove = (name: string) => {
+    setFontes(selected.filter((n) => n !== name));
+    close();
+  };
+
+  return (
+    <div ref={ref} className="relative flex flex-wrap items-center gap-1.5" role="group" aria-label="Fontes do estudo">
+      <span className="text-xs text-muted" title={eixos.length ? `Eixos fixos, fora da conta: ${eixos.join(", ")}` : undefined}>
+        Fontes {chosen.length}/{MAX_FONTES}
+      </span>
+      {chosen.map((f) => (
+        <span key={f.name} className="flex h-7 items-center rounded-full border border-border bg-panel text-xs">
+          <button
+            type="button"
+            aria-expanded={open === f.name}
+            className="max-w-56 truncate pl-2.5 pr-1 hover:text-accent"
+            onClick={() => setOpen(open === f.name ? null : f.name)}
+          >
+            {f.title}
+          </button>
+          <button type="button" aria-label={`Tirar ${f.title} do estudo`} className="h-7 w-6 rounded-r-full text-muted hover:text-foreground" onClick={() => remove(f.name)}>
+            <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true" className="mx-auto">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </span>
+      ))}
+      {available.length > 0 && (
+        <button
+          type="button"
+          disabled={full}
+          aria-expanded={open === "+"}
+          title={full ? "O estudo já tem 5 fontes: tire uma para trocar." : undefined}
+          className="h-7 rounded-full border border-dashed border-border px-2.5 text-xs text-muted hover:border-muted hover:text-foreground disabled:opacity-50"
+          onClick={() => setOpen(open === "+" ? null : "+")}
+        >
+          + Fonte
+        </button>
+      )}
+      {chosen.length === 0 && <span className="text-xs text-muted">nenhuma escolhida: o chat usa todas as {fichas.length || ""} fontes</span>}
+
+      {open && (
+        <div className="absolute left-0 top-full z-20 mt-1 w-[min(26rem,calc(100vw-2rem))] rounded-lg border border-border bg-background p-3 shadow-xl">
+          {open === "+" ? (
+            <ul className="space-y-1">
+              {available.map((f) => (
+                <li key={f.name}>
+                  <button
+                    type="button"
+                    className="w-full rounded-md px-2 py-1.5 text-left hover:bg-panel"
+                    onClick={() => {
+                      setFontes([...selected, f.name]);
+                      close();
+                    }}
+                  >
+                    <span className="block text-sm">{f.title}</span>
+                    <span className="block text-xs text-muted">
+                      {period(f)} · {nf.format(f.rowCount)} registros · {location(f)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            (() => {
+              const f = chosen.find((x) => x.name === open);
+              if (!f) return null;
+              return (
+                <>
+                  <div className="mb-2 flex items-start justify-between gap-2">
+                    <h3 className="text-sm font-semibold">{f.title}</h3>
+                    <button type="button" className="shrink-0 text-xs text-muted underline hover:text-foreground" onClick={() => remove(f.name)}>
+                      Tirar do estudo
+                    </button>
+                  </div>
+                  <FichaCard f={f} others={chosen.filter((o) => o.name !== f.name)} concepts={concepts} />
+                </>
+              );
+            })()
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -38,6 +38,8 @@ export type DatasetInfo = {
   columnTypes: Record<string, string>;
   notes: string[];
   refresh: string | null;
+  /** termos que indicam que uma pergunta usa a fonte (manifesto, campo keywords) */
+  keywords: string[];
 };
 
 export type ColumnInfo = {
@@ -75,6 +77,7 @@ type Manifest = {
   columns?: Record<string, ColumnInfo>;
   coverage_notes?: string[];
   refresh?: string;
+  keywords?: string[];
 };
 
 let catalogPromise: Promise<Catalog> | null = null;
@@ -123,6 +126,7 @@ async function loadCatalog(): Promise<Catalog> {
       columnTypes: typesOf(String(r.name)),
       notes: m.coverage_notes ?? [],
       refresh: m.refresh ?? null,
+      keywords: m.keywords ?? [],
     };
   });
   const wards = await runReadOnlyQuery(

@@ -73,3 +73,4 @@ columns:
   h3_9:
     description: "Célula H3 com mais metros do projeto."
     caveat: "Nas contagens por célula, o projeto conta em cada célula que atravessa (tabela event_cells)."
+keywords: [recape, asfalt, paviment, resurfacing, repaviment, reconstrucao de via]

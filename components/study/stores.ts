@@ -97,8 +97,21 @@ export function recorteFromSearch(search: string): Recorte {
 }
 
 export function setRecorte(r: Recorte) {
+  setParams([["regiao", r.ward], ["de", r.from], ["ate", r.to]]);
+}
+
+// ---------- fontes do estudo (na URL: ?fontes=bridge_structures,road_resurfacing) ----------
+export function fontesFromSearch(search: string): string[] {
+  return (new URLSearchParams(search).get("fontes") ?? "").split(",").filter(Boolean);
+}
+
+export function setFontes(list: string[]) {
+  setParams([["fontes", list.join(",") || undefined]]);
+}
+
+function setParams(entries: readonly (readonly [string, string | undefined])[]) {
   const p = new URLSearchParams(window.location.search);
-  for (const [k, v] of [["regiao", r.ward], ["de", r.from], ["ate", r.to]] as const) {
+  for (const [k, v] of entries) {
     if (v) p.set(k, v);
     else p.delete(k);
   }

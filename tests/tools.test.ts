@@ -5,6 +5,7 @@ import { before, describe, it } from "node:test";
 import { getCatalog, type Catalog } from "../lib/catalog.ts";
 import { runReadOnlyQuery } from "../lib/db/connection.ts";
 import { drilldownSql, periodEnd } from "../lib/queries/builders.ts";
+import { scopeCatalog } from "../lib/chat/fontes.ts";
 import { buildTools } from "../lib/tools/index.ts";
 import { shiftYears } from "../lib/tools/kpi_summary.ts";
 
@@ -223,6 +224,15 @@ describe("ferramentas", () => {
     const out = await run<{ points: unknown[]; total: number; truncated: boolean }>(tools.show_points, { dataset: "utility_cut_permits", color_by: "client_group" });
     assert.ok(out.truncated);
     assert.equal(out.points.length, 5000);
+  });
+
+  it("fontes do estudo: as ferramentas só aceitam as escolhidas e os eixos", async () => {
+    const scoped = buildTools(scopeCatalog(catalog, ["bridge_structures"]));
+    const schema = (scoped.rank_by as unknown as { inputSchema: { safeParse: (v: unknown) => { success: boolean } } }).inputSchema;
+    assert.equal(schema.safeParse({ dataset: "utility_cut_permits", metric: "cuts", by: "ward" }).success, false);
+    const out = await run<{ total: number }>(scoped.show_points, { dataset: "bridge_structures", color_by: "condition_class" });
+    assert.ok(out.total > 1_000);
+    assert.ok(catalog.facts.every((d) => d.keywords.length > 0), "todo fato tem keywords no manifesto");
   });
 
   it("run_query executa SELECT e recusa escrita", async () => {

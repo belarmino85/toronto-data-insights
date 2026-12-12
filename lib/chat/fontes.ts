@@ -1,0 +1,93 @@
+/**
+ * Fontes do estudo: até 5 datasets escolhidos pelo usuário. Os datasets de referência (endereços,
+ * eixos de via, interseções) são eixos fixos e não ocupam slot. O modelo e as ferramentas veem só
+ * as fontes escolhidas; sem escolha, veem o catálogo todo. Funções puras, usadas no servidor e no
+ * navegador.
+ */
+
+import type { Catalog, DatasetInfo } from "../catalog.ts";
+
+export const MAX_FONTES = 5;
+
+/** Valida a seleção enviada pelo navegador: só fatos do catálogo, sem repetição, no máximo 5. */
+export function parseFontes(raw: unknown, facts: readonly string[]): string[] | null {
+  const list = typeof raw === "string" ? raw.split(",") : Array.isArray(raw) ? raw : [];
+  const out: string[] = [];
+  for (const v of list) {
+    if (typeof v !== "string") continue;
+    const name = v.trim();
+    if (facts.includes(name) && !out.includes(name)) out.push(name);
+    if (out.length === MAX_FONTES) break;
+  }
+  return out.length ? out : null;
+}
+
+/**
+ * Catálogo visto pelo estudo: as fontes escolhidas e os eixos de referência. Conceitos ficam só
+ * com as colunas das fontes que restam e somem quando sobra menos de uma fonte para cruzar.
+ */
+export function scopeCatalog(catalog: Catalog, fontes: string[] | null): Catalog {
+  if (!fontes) return catalog;
+  const keep = (d: DatasetInfo) => d.role === "reference" || fontes.includes(d.name);
+  const datasets = catalog.datasets.filter(keep);
+  const names = new Set(datasets.map((d) => d.name));
+  const concepts = catalog.concepts
+    .map((c) => ({ ...c, columns: c.columns.filter((col) => names.has(col.dataset)) }))
+    .filter((c) => c.columns.length > 0);
+  return { ...catalog, datasets, facts: catalog.facts.filter(keep), concepts };
+}
+
+/** Nota acrescentada às instruções do modelo quando o estudo tem fontes escolhidas. */
+export function fontesInstruction(fontes: string[] | null, titleOf: (name: string) => string): string {
+  if (!fontes) return "";
+  return (
+    `\n\n## Fontes do estudo\n\nO usuário escolheu as fontes deste estudo: ${fontes.map(titleOf).join("; ")}. ` +
+    "As ferramentas só aceitam essas fontes (e os eixos de referência: endereços, vias e interseções). " +
+    "Se a pergunta precisa de dado de outra fonte, não substitua por uma parecida: diga qual fonte falta e que ela pode ser adicionada ao estudo no topo da tela."
+  );
+}
+
+const strip = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export type FonteSugerida = { name: string; title: string; reason: string };
+type Matchable = Pick<DatasetInfo, "name" | "title" | "keywords">;
+
+/**
+ * Fontes que a pergunta parece usar e que ainda não estão no estudo, com o termo que motivou
+ * cada uma. Um termo casa com o começo de uma palavra da pergunta ("alvara" casa "alvarás").
+ */
+export function suggestFontes(question: string, facts: readonly Matchable[], selected: readonly string[], max = 3): FonteSugerida[] {
+  const q = strip(question);
+  const out: FonteSugerida[] = [];
+  for (const d of facts) {
+    if (selected.includes(d.name)) continue;
+    const hit = d.keywords.find((k) => new RegExp(`(^|[^a-z0-9])${escape(k)}`).test(q));
+    if (hit) out.push({ name: d.name, title: d.title, reason: `a pergunta fala em "${hit}"` });
+    if (out.length === max) break;
+  }
+  return out;
+}
+
+/** Como duas fontes se cruzam: eixos comuns que as duas têm. Vazio quando não cruzam. */
+export function crossAxes(
+  a: Pick<DatasetInfo, "name" | "strategy" | "tMin">,
+  b: Pick<DatasetInfo, "name" | "strategy" | "tMin">,
+  concepts: readonly { title: string; columns: readonly { dataset: string }[] }[] = [],
+): string[] {
+  const axes: string[] = [];
+  if (a.strategy !== "none" && b.strategy !== "none") axes.push("ward e célula H3");
+  if (a.tMin !== null && b.tMin !== null) axes.push("mês");
+  for (const c of concepts) {
+    const ds = new Set(c.columns.map((col) => col.dataset));
+    if (ds.has(a.name) && ds.has(b.name)) axes.push(c.title.toLowerCase());
+  }
+  return axes;
+}
+
+/** O que o navegador recebe de cada fonte (GET /api/fontes) para slots, ficha e sugestões. */
+export type Ficha = Pick<
+  DatasetInfo,
+  "name" | "title" | "description" | "tMin" | "tMax" | "granularity" | "strategy" | "spatialCoverage" | "rowCount" | "refresh" | "notes" | "keywords"
+> & { metrics: string[] };
+export type FichaConcept = { name: string; title: string; columns: { dataset: string }[] };

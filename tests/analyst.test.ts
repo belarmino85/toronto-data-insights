@@ -10,6 +10,7 @@ import { choosePresentation } from "../lib/analyst/presentation.ts";
 import { MAX_QUERIES_PER_TURN, MAX_STEPS, routeNextStep } from "../lib/analyst/routing.ts";
 import { answeredAndSuggested } from "../lib/chat/stop.ts";
 import { effectiveType, evaluateTriage, filterKey, invalidUses, type TriageInput } from "../lib/analyst/triage.ts";
+import { crossAxes, fontesInstruction, parseFontes, scopeCatalog, suggestFontes } from "../lib/chat/fontes.ts";
 import type { Catalog, DatasetInfo } from "../lib/catalog.ts";
 
 function ds(p: Partial<DatasetInfo> & { name: string }): DatasetInfo {
@@ -35,6 +36,7 @@ function ds(p: Partial<DatasetInfo> & { name: string }): DatasetInfo {
     axisColumns: ["id", "issued_date"],
     notes: [],
     refresh: null,
+    keywords: [],
     ...p,
   };
 }
@@ -475,5 +477,59 @@ describe("limite de passos", () => {
     const query = { toolResults: [{ toolName: "run_query", output: {} }] };
     assert.equal(routeNextStep([triage, ...Array(MAX_QUERIES_PER_TURN - 1).fill(query)]).kind, "no_plan");
     assert.equal(routeNextStep([triage, ...Array(MAX_QUERIES_PER_TURN).fill(query)]).kind, "no_more_queries");
+  });
+});
+
+describe("fontes do estudo", () => {
+  const ref = ds({ name: "address_points", role: "reference", metrics: {} });
+  const full: Catalog = {
+    datasets: [...facts, ref],
+    facts,
+    concepts: [
+      { name: "ponto", title: "Ponto de endereço", description: "", howToCross: "", columns: [{ dataset: "cuts", column: "a", format: "" }, { dataset: "permits", column: "b", format: "" }, { dataset: "address_points", column: "c", format: "" }] },
+      { name: "so_ponte", title: "Estrutura", description: "", howToCross: "", columns: [{ dataset: "bridges", column: "x", format: "" }] },
+    ],
+    wards: [],
+  };
+  const names = facts.map((d) => d.name);
+
+  it("aceita só fatos do catálogo, sem repetição, até 5", () => {
+    assert.deepEqual(parseFontes("cuts,permits,cuts,address_points,'x", names), ["cuts", "permits"]);
+    assert.deepEqual(parseFontes(["bridges", 3, "capital"], names), ["bridges", "capital"]);
+    assert.equal(parseFontes("", names), null);
+    assert.equal(parseFontes({}, names), null);
+    assert.equal(parseFontes([...names, ...names], names)!.length, 5);
+  });
+
+  it("o catálogo do estudo tem as fontes escolhidas e os eixos de referência", () => {
+    const c = scopeCatalog(full, ["cuts", "bridges"]);
+    assert.deepEqual(c.datasets.map((d) => d.name), ["cuts", "bridges", "address_points"]);
+    assert.deepEqual(c.facts.map((d) => d.name), ["cuts", "bridges"]);
+    assert.deepEqual(c.concepts.find((x) => x.name === "ponto")!.columns.map((x) => x.dataset), ["cuts", "address_points"]);
+    assert.equal(scopeCatalog(full, null), full);
+    assert.equal(fontesInstruction(null, (n) => n), "");
+    assert.match(fontesInstruction(["cuts"], () => "Cortes"), /Cortes/);
+  });
+
+  it("sugere fontes fora do estudo pelo começo das palavras, com o motivo", () => {
+    const fs = [
+      { name: "bridges", title: "Pontes", keywords: ["ponte", "viaduto"] },
+      { name: "permits", title: "Alvarás", keywords: ["alvara"] },
+      { name: "cuts", title: "Cortes", keywords: ["vala", "bell"] },
+    ];
+    assert.deepEqual(
+      suggestFontes("Alvarás perto de PONTES em más condições?", fs, []).map((s) => [s.name, s.reason]),
+      [["bridges", 'a pergunta fala em "ponte"'], ["permits", 'a pergunta fala em "alvara"']],
+    );
+    assert.deepEqual(suggestFontes("Alvarás por ward", fs, ["permits"]), []);
+    // "bell" não casa no meio de "rebelde"; "vala" casa em "valas"
+    assert.deepEqual(suggestFontes("um bairro rebelde com valas", fs, []).map((s) => s.name), ["cuts"]);
+  });
+
+  it("explica como duas fontes cruzam", () => {
+    const [cuts, permits, , bridges, capital] = facts;
+    assert.deepEqual(crossAxes(cuts, permits, full.concepts), ["ward e célula H3", "mês", "ponto de endereço"]);
+    assert.deepEqual(crossAxes(bridges, cuts), ["ward e célula H3"]);
+    assert.deepEqual(crossAxes(capital, bridges), []);
   });
 });

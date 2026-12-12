@@ -5,13 +5,16 @@ import { DefaultChatTransport, type UIDataTypes, type UIMessage } from "ai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { trimHistory } from "@/lib/chat/history";
+import { suggestFontes, type Ficha, type FichaConcept, type FonteSugerida } from "@/lib/chat/fontes";
 import { describeRecorte } from "@/lib/chat/recorte";
 import { entryFromTool, NOTEBOOK_TOOLS, recorteOfOutput } from "@/lib/notebook";
 import type { AgentUITools } from "@/lib/tools";
 
+import { FontesBar } from "../study/FontesBar";
+import { FontesSugeridas } from "../study/FontesSugeridas";
 import { NotebookPanel } from "../study/Notebook";
 import { RecorteBar } from "../study/RecorteBar";
-import { pinEntry, recorteFromSearch, useNotebook, useRecorteSearch } from "../study/stores";
+import { fontesFromSearch, pinEntry, recorteFromSearch, setFontes, useNotebook, useRecorteSearch } from "../study/stores";
 import { ThemeToggle } from "../study/ThemeToggle";
 import { TOOL_COMPONENTS, TOOL_LABELS } from "../tools/registry";
 import { Markdown } from "./Markdown";
@@ -82,7 +85,15 @@ export function ChatApp({ models }: { models: string[] }) {
   const [notice, setNotice] = useState<string | null>(null);
   const notebook = useNotebook();
   const pinnedIds = useMemo(() => new Set(notebook.map((e) => e.id)), [notebook]);
-  const recorte = recorteFromSearch(useRecorteSearch());
+  const search = useRecorteSearch();
+  const recorte = recorteFromSearch(search);
+  const [estudo, setEstudo] = useState<{ fichas: Ficha[]; eixos: string[]; concepts: FichaConcept[] }>({ fichas: [], eixos: [], concepts: [] });
+  const selected = useMemo(() => {
+    const names = fontesFromSearch(search);
+    // Antes de a lista chegar, vale o que está na URL; depois, só o que existe no catálogo.
+    return estudo.fichas.length ? names.filter((n) => estudo.fichas.some((f) => f.name === n)) : names;
+  }, [search, estudo.fichas]);
+  const [pending, setPending] = useState<{ text: string; sugestoes: FonteSugerida[] } | null>(null);
   const wardName = useCallback((w: string) => wards.find((x) => x.ward === w)?.name ?? null, [wards]);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -99,15 +110,40 @@ export function ChatApp({ models }: { models: string[] }) {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages]);
+  }, [messages, pending]);
 
-  const ask = (text: string) => {
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/fontes")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j: { fontes?: Ficha[]; eixos?: string[]; concepts?: FichaConcept[] } | null) => {
+        if (alive && j?.fontes) setEstudo({ fichas: j.fontes, eixos: j.eixos ?? [], concepts: j.concepts ?? [] });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const ask = (text: string, opts: { fontes?: string[]; skipCheck?: boolean } = {}) => {
     if (!text.trim() || busy) return;
+    const fontes = opts.fontes ?? selected;
+    // Com fontes escolhidas, uma pergunta que parece usar outra fonte passa antes pelo cartão.
+    if (!opts.skipCheck && fontes.length) {
+      const sugestoes = suggestFontes(text, estudo.fichas, fontes);
+      if (sugestoes.length) {
+        setPending({ text: text.trim(), sugestoes });
+        setInput("");
+        return;
+      }
+    }
     // O modelo escolhido vai em cada envio; o servidor usa os demais como reserva.
-    // O recorte do topo vai junto; o servidor valida e as ferramentas o aplicam.
-    sendMessage({ text: text.trim() }, { body: { model, recorte } });
+    // O recorte e as fontes do topo vão junto; o servidor valida os dois.
+    sendMessage({ text: text.trim() }, { body: { model, recorte, fontes } });
+    setPending(null);
     setInput("");
   };
+  const hint = selected.length === 0 && input.trim().length > 3 ? suggestFontes(input, estudo.fichas, []) : [];
 
   const inputRef = useRef<HTMLInputElement>(null);
   const ctx: Ctx = {
@@ -182,6 +218,7 @@ export function ChatApp({ models }: { models: string[] }) {
         </div>
         </div>
         <RecorteBar wards={wards} onWards={setWards} />
+        <FontesBar fichas={estudo.fichas} eixos={estudo.eixos} concepts={estudo.concepts} selected={selected} />
       </header>
 
       <main className="flex-1 overflow-y-auto py-4 text-sm">
@@ -219,6 +256,24 @@ export function ChatApp({ models }: { models: string[] }) {
             </button>
           </p>
         )}
+        {pending && (
+          <FontesSugeridas
+            key={pending.text}
+            question={pending.text}
+            sugestoes={pending.sugestoes}
+            selected={selected}
+            onConfirm={(add) => {
+              const next = [...selected, ...add];
+              setFontes(next);
+              ask(pending.text, { fontes: next, skipCheck: true });
+            }}
+            onSkip={() => ask(pending.text, { skipCheck: true })}
+            onCancel={() => {
+              setInput(pending.text);
+              setPending(null);
+            }}
+          />
+        )}
         <div ref={endRef} />
       </main>
 
@@ -230,7 +285,26 @@ export function ChatApp({ models }: { models: string[] }) {
           </button>
         </p>
       )}
-      <p className="pt-2 text-[11px] text-muted">Recorte das próximas perguntas: {describeRecorte(recorte.ward || recorte.from || recorte.to ? recorte : null, wardName)}</p>
+      {hint.length > 0 && (
+        <p className="flex flex-wrap items-center gap-1.5 pt-2 text-xs text-muted">
+          Montar o estudo com:
+          {hint.map((s) => (
+            <button
+              key={s.name}
+              type="button"
+              title={s.reason}
+              className="rounded-full border border-dashed border-border px-2 py-0.5 text-foreground hover:border-accent"
+              onClick={() => setFontes([...selected, s.name])}
+            >
+              + {s.title}
+            </button>
+          ))}
+        </p>
+      )}
+      <p className="pt-2 text-[11px] text-muted">
+        Próximas perguntas: {describeRecorte(recorte.ward || recorte.from || recorte.to ? recorte : null, wardName)} ·{" "}
+        {selected.length ? `${selected.length} ${selected.length === 1 ? "fonte" : "fontes"} do estudo` : "todas as fontes"}
+      </p>
       <form
         className="flex gap-2 border-t border-border py-3"
         onSubmit={(e) => {

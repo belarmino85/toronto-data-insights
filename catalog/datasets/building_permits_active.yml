@@ -125,3 +125,4 @@ columns:
   builder_name:
     description: "Construtora ou responsável pela obra. Atributo builder."
     caveat: "Preenchido em 5,4% dos alvarás: não representa o conjunto. Pode conter nome de pessoa física."
+keywords: [alvara, licenca de construcao, licencas de construcao, building permit, construcao, construir, demolicao, moradia, obra nova, construtora]
