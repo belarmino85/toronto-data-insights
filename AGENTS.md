@@ -67,7 +67,8 @@ Use `python -m pytest`, não o executável `pytest`: nesta máquina o Controle d
 - Variáveis em `.env.example` (só nomes). Os valores ficam em `.env.local`, que não vai para o git.
 - LLM: OpenRouter (`OPENROUTER_APIKEY`). Use `OPENROUTER_LLM_MODEL_001` a `004` **nessa ordem**, passando ao seguinte quando o anterior falhar.
 - `vercel env pull`, `vercel link` e `vercel blob create-store` **sobrescrevem** `.env.local` e apagam as chaves da OpenRouter. Antes de rodá-los, guarde as chaves; prefira `vercel env pull .env.vercel.local`.
-- Deploy: projeto `toronto-data-insights` no time Vercel ARXEN (Hobby), banco no Blob privado `toronto-db`. Sem ligação com o GitHub: o deploy é feito pela CLI.
+- Deploy: projeto `toronto-data-insights` no time Vercel ARXEN (Hobby), banco no Blob privado `toronto-db`. Ligado ao GitHub: push em `main` publica em produção; outros branches geram prévias.
+- Commits precisam ter como autor um e-mail ligado à conta GitHub `belarmino85` (este repositório usa o endereço `noreply` do GitHub em `git config --local`); sem isso o plano Hobby bloqueia o deploy.
 
 ## Fonte de dados
 
