@@ -32,7 +32,7 @@ export function planInputSchema(names: [string, ...string[]]) {
     method: z
       .enum(METHODS)
       .describe(
-        "co_occurrence: A e B juntos no espaço e no tempo além do acaso; lead_lag: A antecede B; correlate: duas métricas andam juntas entre unidades; anomalies: o que fugiu do padrão; descriptive: só contagens.",
+        "co_occurrence: B acontece no mesmo lugar e logo depois de A (janela em window.months) mais do que o acaso, ex.: cortes em vias recém-recapeadas; lead_lag: a série mensal de A antecede a de B em k meses, nas mesmas unidades (só com dados mensais); correlate: duas métricas andam juntas entre unidades no período todo; anomalies: o que fugiu do padrão; descriptive: só contagens.",
       ),
     normalize: normalizeSchema,
     window: z

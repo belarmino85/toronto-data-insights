@@ -233,6 +233,11 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
   if (input.method === "co_occurrence" && spatialUnit === "city") {
     throw new PlanError("Coocorrência precisa de unidade espacial (h3_9 ou ward).");
   }
+  if (input.method === "lead_lag" && input.time_unit === "year") {
+    throw new PlanError(
+      "Defasagem precisa de série mensal; com dados anuais há poucos pontos. Para \"B acontece no mesmo lugar depois de A\", use method = co_occurrence com window.months.",
+    );
+  }
   if (input.method === "anomalies" && input.time_unit !== "month") {
     throw new PlanError("Anomalias comparam com os 12 meses anteriores: use time_unit = month e fontes com data mensal.");
   }
