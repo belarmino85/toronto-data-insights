@@ -140,6 +140,14 @@ export type FilterCounts = Record<string, number | null>;
 export const filterKey = (f: { dataset: string; dimension: string; value: string }) =>
   `${f.dataset}|${f.dimension}|${f.value}`;
 
+/** Eixos comuns do núcleo: existem em toda fonte localizada (ward, célula, trecho) e datada. */
+export const CORE_AXES = new Set(["ward", "h3_9", "h3", "cell", "celula", "centreline_id", "t_start", "t_end", "period", "date", "data", "month", "mes", "year", "ano", "lat", "lon", "location", "localizacao"]);
+
+export function isAxis(info: DatasetInfo, name: string): boolean {
+  const n = name.toLowerCase();
+  return CORE_AXES.has(n) || info.axisColumns.includes(name);
+}
+
 /** Campo do catálogo pelo nome ou pela coluna de origem (o modelo às vezes usa a coluna). */
 export function resolveField(info: DatasetInfo, u: { kind: "metric" | "dimension" | "attribute"; name: string }): string | null {
   if (u.kind === "metric") return u.name in info.metrics ? u.name : null;
@@ -196,6 +204,7 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
       if (!unknown.includes(u.dataset)) unknown.push(u.dataset);
       continue;
     }
+    if (u.kind !== "metric" && isAxis(info, u.name)) continue;
     if (!resolveField(info, u)) unknown.push(`${u.dataset}.${u.name}`);
   }
   const missing = [...input.missing_sources, ...input.missing_columns].map((m) => m.trim()).filter(Boolean);

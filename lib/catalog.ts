@@ -30,6 +30,8 @@ export type DatasetInfo = {
   events: number | null;
   /** fração preenchida de cada dimensão e atributo, medida na ingestão (null se não medida) */
   columnCoverage: Record<string, number>;
+  /** colunas da fonte que viram eixos comuns (id, datas, chave espacial) */
+  axisColumns: string[];
   notes: string[];
   refresh: string | null;
 };
@@ -42,8 +44,8 @@ export type Catalog = {
 
 type Manifest = {
   id?: string;
-  space?: { strategy?: DatasetInfo["strategy"] };
-  time?: { granularity?: DatasetInfo["granularity"] };
+  space?: { strategy?: DatasetInfo["strategy"]; key?: string; geometry_column?: string };
+  time?: { granularity?: DatasetInfo["granularity"]; start?: string; end?: string };
   metrics?: Record<string, string>;
   dimensions?: Record<string, string | { from: string; map: string }>;
   attributes?: Record<string, string>;
@@ -87,6 +89,7 @@ async function loadCatalog(): Promise<Catalog> {
       rowCount: Number(r.row_count ?? 0),
       events: cov.events ?? null,
       columnCoverage: cov.columns ?? {},
+      axisColumns: [m.id, m.time?.start, m.time?.end, m.space?.key, m.space?.geometry_column].filter((c): c is string => Boolean(c)),
       notes: m.coverage_notes ?? [],
       refresh: m.refresh ?? null,
     };

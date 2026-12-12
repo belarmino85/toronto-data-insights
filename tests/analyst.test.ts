@@ -27,6 +27,7 @@ function ds(p: Partial<DatasetInfo> & { name: string }): DatasetInfo {
     rowCount: 10_000,
     events: 10_000,
     columnCoverage: {},
+    axisColumns: ["id", "issued_date"],
     notes: [],
     refresh: null,
     ...p,
@@ -139,6 +140,12 @@ describe("triagem", () => {
     const r = evaluateTriage(catalog, q({ question: "Construtoras com mais alvarás", datasets: ["permits"], uses: [{ dataset: "permits", kind: "attribute", name: "builder_name" }] }));
     assert.equal(r.verdict, "reformular");
     assert.equal(r.checks.find((c) => c.id === "dados")?.status, "ok");
+  });
+
+  it("eixos comuns e a coluna de data da fonte não contam como campo inexistente", () => {
+    const r = evaluateTriage(catalog, q({ question: "Alvarás por ward em 2025", datasets: ["permits"], uses: [{ dataset: "permits", kind: "dimension", name: "ward" }, { dataset: "permits", kind: "attribute", name: "issued_date" }, { dataset: "permits", kind: "dimension", name: "t_start" }] }));
+    assert.equal(r.verdict, "direto");
+    assert.equal(evaluateTriage(catalog, q({ question: "x", datasets: ["permits"], uses: [{ dataset: "permits", kind: "attribute", name: "area_m2" }] })).verdict, "inviavel");
   });
 
   it("culpa prevalece sobre dados faltantes", () => {

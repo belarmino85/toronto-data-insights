@@ -70,7 +70,9 @@ export function makeTriageVerdict(catalog: Catalog) {
             name: z.string().describe("Nome da métrica, dimensão ou atributo como aparece no catálogo (ex.: builder, não builder_name)."),
           }),
         )
-        .describe("Campos do catálogo de que a resposta depende."),
+        .describe(
+          "Métricas, dimensões e atributos do catálogo de que a resposta depende. Não inclua os eixos comuns (ward, célula H3, datas): toda fonte localizada e datada os tem.",
+        ),
       filters: z
         .array(z.object({ dataset, dimension: z.string(), value: z.string().describe("Valor exato da dimensão.") }))
         .describe("Filtros por valor de dimensão (ex.: client_group = Enbridge Gas)."),
@@ -84,7 +86,8 @@ export function makeTriageVerdict(catalog: Catalog) {
         .array(z.string())
         .describe(
           "Colunas que a pergunta pede diretamente e não existem nas fontes do catálogo (ex.: área em m², custo real, data de conserto). " +
-            "Mesma regra: nada sobre provar causa ou culpa, nada sobre cobertura. Vazio se o que a pergunta pede existe.",
+            "Mesma regra: nada sobre provar causa ou culpa, nada sobre cobertura. Resolução de tempo insuficiente vai em time_grain, não aqui. " +
+            "Padrões, anomalias, taxas e comparações são calculados pelas ferramentas, não são colunas. Vazio se o que a pergunta pede existe.",
         ),
       period: z.object({ from: periodValue.optional(), to: periodValue.optional() }).optional(),
       time_grain: z
@@ -97,7 +100,10 @@ export function makeTriageVerdict(catalog: Catalog) {
       mechanism: z
         .string()
         .nullable()
-        .describe("Motivo físico, operacional ou econômico plausível para a relação; null se não houver."),
+        .describe(
+          "Motivo físico, operacional ou econômico concreto para a relação ou o padrão. Ex.: escavar a vala reabre o pavimento recém-recapeado; " +
+            "obras novas pedem ligações de gás, água e luz; o inverno concentra reparos de rede. null se não houver um motivo concreto.",
+        ),
       assigns_blame: z.boolean().describe("A pergunta atribui intenção, culpa ou juízo moral a pessoas ou empresas?"),
       alternatives: z
         .array(z.string().max(200))
