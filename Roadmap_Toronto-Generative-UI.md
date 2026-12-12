@@ -212,7 +212,7 @@ Proposta completa em [`docs/proposta-mesa-de-estudo.md`](docs/proposta-mesa-de-e
 | Fase | Entrega | Estado |
 | :--- | :--- | :--- |
 | **M1** | Recorte comum aplicado às ferramentas e na URL; caderno com fixar e exportar; tema escuro padrão com alternância | concluída (b728a5a): recorte em `lib/chat/recorte.ts`, caderno em `lib/notebook.ts` e `components/study/` |
-| **M2** | Slots de até 5 fontes; ferramentas e prompt restritos à seleção; ficha da fonte; fontes sugeridas pela pergunta | pendente |
+| **M2** | Slots de até 5 fontes; ferramentas e prompt restritos à seleção; ficha da fonte; fontes sugeridas pela pergunta | concluída (138871a): seleção em `lib/chat/fontes.ts` e `GET /api/fontes`; termos de sugestão no campo `keywords` dos manifestos |
 | **M3** | Mapa do estudo com camadas; artefatos manipuláveis via `/api/query` | pendente |
 | **M4** | Catálogo completo com metadados diários, filtros, lentes e fila de inclusão | pendente |
 | **M5** | Estudo compartilhável por link assinado; banco em um arquivo por dataset, aberto por seleção | pendente |
