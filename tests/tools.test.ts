@@ -50,10 +50,12 @@ describe("ferramentas", () => {
     const year = await run<Out>(tools.rank_by, { ...base, from: "2025", to: "2025" });
     const months = await run<Out>(tools.rank_by, { ...base, from: "2025-01", to: "2025-12" });
     assert.deepEqual(year.rows, months.rows);
-    const kpi = await run<{ value: number; previous: { value: number } | null }>(tools.kpi_summary, {
-      dataset: "utility_cut_permits", metric: "cuts", from: "2024-02", to: "2024-02",
-    });
-    assert.ok(kpi.value > 0 && kpi.previous);
+    type Kpi = { value: number; previous: { to: string; value: number } | null };
+    const feb = { dataset: "utility_cut_permits", metric: "cuts" };
+    const kpi = await run<Kpi>(tools.kpi_summary, { ...feb, from: "2025-02", to: "2025-02" });
+    const leap = await run<Kpi>(tools.kpi_summary, { ...feb, from: "2024-02", to: "2024-02" });
+    assert.equal(kpi.previous?.to, "2024-02-29");
+    assert.equal(kpi.previous?.value, leap.value);
   });
 
   it("rank_by com valor de dimensão inexistente devolve os valores válidos", async () => {

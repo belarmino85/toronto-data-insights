@@ -25,8 +25,8 @@ export type KpiSummaryOutput = {
 function shiftYears(date: string, years: number): string {
   const [y, rest] = [Number(date.slice(0, 4)), date.slice(4)];
   const shifted = `${y + years}${rest}`;
-  // 29 de fevereiro num ano não bissexto vira 28.
-  return rest === "-02-29" ? periodEnd(shifted.slice(0, 7)) : shifted;
+  // Fim de mês continua fim de mês (28/02/2025 -> 29/02/2024 e vice-versa).
+  return date === periodEnd(date.slice(0, 7)) ? periodEnd(shifted.slice(0, 7)) : shifted;
 }
 
 export function makeKpiSummary(catalog: Catalog) {
