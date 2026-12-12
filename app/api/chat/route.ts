@@ -1,6 +1,7 @@
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
+  hasToolCall,
   isStepCount,
   streamText,
   toUIMessageStream,
@@ -50,7 +51,8 @@ export async function POST(req: Request) {
     // Com as ferramentas, os resultados antigos chegam ao modelo na forma compacta (toModelOutput).
     messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
     tools,
-    stopWhen: isStepCount(8),
+    // As sugestões fecham a resposta: depois delas o modelo não segue consultando.
+    stopWhen: [isStepCount(8), hasToolCall("suggest_next_steps")],
     prepareStep: ({ steps }) => {
       const route = routeNextStep(steps);
       switch (route.kind) {
