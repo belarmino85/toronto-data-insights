@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { DatasetInfo } from "../lib/catalog.ts";
-import { suggestNext } from "../lib/chat/suggest.ts";
-import { choosePresentation, inferRoles } from "../lib/presentation.ts";
+import { NarrationFilter } from "../lib/chat/narration.ts";
+import { specFromTool, suggestNext } from "../lib/chat/suggest.ts";
+import { choosePresentation, inferRoles, mainMeasure } from "../lib/presentation.ts";
+import { adjustments } from "../lib/queries/adjust.ts";
 import { buildSpecQuery, SpecError } from "../lib/queries/spec.ts";
 
 const permits = {
@@ -103,7 +105,10 @@ describe("apresentação por regras", () => {
       choosePresentation([{ name: "mes", role: "tempo" }, { name: "g", role: "categoria" }, m("n")], [{ mes: "2025-01", g: "a", n: 1 }, { mes: "2025-02", g: "b", n: 2 }]),
       "linha",
     );
-    assert.equal(choosePresentation([{ name: "c", role: "celula" }, m("n")], [{ c: "x", n: 1 }]), "tabela");
+    assert.equal(choosePresentation([{ name: "c", role: "celula" }, m("n")], [{ c: "x", n: 1 }]), "mapa");
+    assert.equal(choosePresentation([{ name: "ward", role: "ward" }, m("n")], Array(25).fill({ ward: "01", n: 1 })), "mapa");
+    assert.equal(choosePresentation([{ name: "ward", role: "ward" }, m("n")], Array(5).fill({ ward: "01", n: 1 })), "barras");
+    assert.equal(mainMeasure([m("n"), { name: "n_area", role: "medida", unit: "taxa" }])?.name, "n_area");
     assert.equal(choosePresentation([m("n")], []), "tabela");
   });
   it("deduz os papéis das colunas de uma consulta livre", () => {
@@ -127,5 +132,72 @@ describe("sugestões em código", () => {
     const s = suggestNext({ datasets: ["bridges"] }, catalog);
     assert.ok(s.some((x) => x.label === "Por ano"));
     assert.deepEqual(suggestNext({ datasets: ["nada"] }, catalog), []);
+  });
+});
+
+describe("normalização por área", () => {
+  it("divide a primeira medida pelo normalizador do ward e ordena pela taxa", () => {
+    const q = buildSpecQuery({ dataset: "cuts", measures: [{ op: "count" }], group_by: ["ward"], normalize: "area_km2" }, cuts, { concepts });
+    assert.match(q.sql, /LEFT JOIN normalizers n ON n\.unit_type = 'ward' AND n\.ward = r\."ward"/);
+    assert.match(q.sql, /ORDER BY "registros_area_km2" DESC/);
+    assert.equal(q.columns.at(-1)?.unit, "taxa");
+    assert.equal(placeholders(q.sql), q.params.length);
+    assert.throws(() => buildSpecQuery({ dataset: "cuts", measures: [{ op: "count" }], normalize: "area_km2" }, cuts, { concepts }), /normalize exige/);
+  });
+});
+
+describe("filtro de narração", () => {
+  const p = (type: string) => ({ type });
+  it("descarta o texto de passos com ferramenta e libera o da resposta", () => {
+    const f = new NarrationFilter<{ type: string }>();
+    const out = [
+      p("start-step"), p("text-start"), p("text-delta"), p("text-end"), p("tool-input-start"), p("tool-call"), p("tool-result"), p("finish-step"),
+      p("start-step"), p("text-start"), p("text-delta"), p("text-end"), p("finish-step"), p("finish"),
+    ].flatMap((x) => f.push(x)).map((x) => x.type);
+    assert.deepEqual(out, [
+      "start-step", "tool-input-start", "tool-call", "tool-result", "finish-step",
+      "start-step", "text-start", "text-delta", "text-end", "finish-step", "finish",
+    ]);
+  });
+  it("em erro, libera o texto retido de um passo sem ferramenta", () => {
+    const f = new NarrationFilter<{ type: string }>();
+    const out = [p("start-step"), p("text-delta"), p("error")].flatMap((x) => f.push(x)).map((x) => x.type);
+    assert.deepEqual(out, ["start-step", "text-delta", "error"]);
+  });
+});
+
+describe("sugestões depois das ferramentas prontas", () => {
+  const datasets = [cuts, bridges];
+  it("série mensal não sugere evolução mensal de novo; ranking por ward não sugere ward", () => {
+    const trend = specFromTool("trend_over_time", { dataset: "cuts", metric: "cuts", splitBy: "client_group" }, datasets);
+    assert.deepEqual(trend?.group_by, ["mes", "client_group"]);
+    const s = suggestNext({ spec: trend }, { datasets: [permits, cuts, bridges], concepts });
+    assert.ok(!s.some((x) => x.label === "Evolução mensal"));
+    assert.ok(!s.some((x) => x.label === "Por client group"));
+    const rank = specFromTool("rank_by", { dataset: "cuts", by: "ward" }, datasets);
+    assert.ok(!suggestNext({ spec: rank }, { datasets: [permits, cuts, bridges], concepts }).some((x) => x.label === "Por ward"));
+    assert.deepEqual(specFromTool("trend_over_time", { dataset: "bridges" }, datasets)?.group_by, ["ano"]);
+    assert.equal(specFromTool("describe_catalog", {}, datasets), undefined);
+  });
+});
+
+describe("ajustes por clique", () => {
+  const base = { dataset: "cuts", measures: [{ op: "count" as const }], group_by: ["client_group"], from: "2025", to: "2025", filters: [{ column: "client_group", op: "ne" as const, value: "Bell" }] };
+  it("cada opção muda uma coisa só na ficha", () => {
+    const a = adjustments(base, 2026);
+    const by = (label: string) => a.find((x) => x.label === label)?.spec;
+    assert.deepEqual([by("Ano anterior (2024)")?.from, by("Ano anterior (2024)")?.to], ["2024", "2024"]);
+    assert.deepEqual(by("Ano seguinte (2026)")?.group_by, ["client_group"]);
+    assert.equal(by("Todo o período")?.from, undefined);
+    assert.deepEqual(by("Por ward")?.group_by, ["ward"]);
+    assert.deepEqual(by("Sem o filtro client_group = Bell")?.filters, []);
+    assert.ok(!a.some((x) => x.label.startsWith("Ano seguinte (2027")));
+    assert.ok(a.length <= 9);
+  });
+  it("normalização só com ward ou célula; cruzamento inverte o modo", () => {
+    assert.equal(adjustments({ ...base, group_by: ["ward"] }).find((x) => x.label === "Por km²")?.spec.normalize, "area_km2");
+    assert.ok(!adjustments(base).some((x) => x.label === "Por km²"));
+    const c = adjustments({ dataset: "permits", measures: [{ op: "count" }], cross: { dataset: "cuts", by: "endereco" } });
+    assert.equal(c.find((x) => x.label === "Só os sem correspondência")?.spec.cross?.mode, "sem");
   });
 });

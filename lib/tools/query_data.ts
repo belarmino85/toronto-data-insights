@@ -14,6 +14,7 @@ import {
   CROSS_AXES,
   FILTER_OPS,
   MEASURE_OPS,
+  NORMALIZERS,
   SpecError,
   VIRTUAL_KEYS,
   type FilterSpec,
@@ -57,8 +58,96 @@ async function topValues(dataset: string, column: string): Promise<string[]> {
   return rows.map((r) => String(r.v));
 }
 
-export function makeQueryData(catalog: Catalog) {
+/** Esquema da consulta estruturada (ferramenta do modelo e rota de ajuste /api/query). */
+export function querySpecSchema(catalog: Catalog) {
   const names = catalog.datasets.map((d) => d.name) as [string, ...string[]];
+  return z.object({
+    purpose: z.string().max(200).describe("O que a consulta responde, em uma frase."),
+    dataset: z.enum(names),
+    measures: z
+      .array(
+        z.object({
+          op: z.enum(MEASURE_OPS).describe("count = registros únicos; share = % dos registros por grupo (exige group_by)."),
+          column: z.string().optional().describe("Coluna numérica (sum, avg, median, p90, min, max) ou qualquer (count_distinct)."),
+          duration: z
+            .object({ from: z.string(), to: z.string(), unit: z.enum(["dias", "meses", "anos"]).optional() })
+            .optional()
+            .describe("Prazo entre duas colunas de data, no lugar de column. Ex.: application_date -> issued_date."),
+          age_from_year: z.string().optional().describe("Idade em anos a partir de uma coluna de ano, no lugar de column."),
+        }),
+      )
+      .min(1)
+      .max(4),
+    group_by: z.array(z.string()).max(2).optional().describe("Até 2: colunas do dicionário ou ward, mes, ano, celula_h3. Tempo primeiro."),
+    filters: z.array(filterSchema).max(8).optional(),
+    from: periodValue.optional().describe("Início do período (data do evento), inclusivo."),
+    to: periodValue.optional().describe("Fim do período, inclusivo: para um ano inteiro use from e to iguais."),
+    cross: z
+      .object({
+        dataset: z.enum(names),
+        by: z.enum(CROSS_AXES).describe("endereco: mesmo ponto de endereço (geo_id); ward; celula_h3: mesma célula de ~0,1 km²."),
+        mode: z.enum(["com", "sem"]).optional().describe("com (padrão): só registros com par na outra fonte; sem: só os sem par."),
+        from: periodValue.optional(),
+        to: periodValue.optional(),
+        filters: z.array(filterSchema).max(6).optional(),
+      })
+      .optional()
+      .describe("Restringe aos registros que têm (ou não têm) correspondente em outra fonte."),
+    normalize: z
+      .enum(NORMALIZERS)
+      .optional()
+      .describe("Com group_by ward ou celula_h3: divide a primeira medida por km², km de via ou ponto de endereço. Use ao comparar áreas."),
+    limit: z.number().int().min(1).max(200).optional(),
+  });
+}
+
+export type QueryDataInput = QuerySpec & { purpose: string };
+
+/** Executa uma consulta estruturada: valida contra o catálogo, monta o SQL e consulta (com cache). */
+export async function executeQuerySpec(catalog: Catalog, { purpose, ...spec }: QueryDataInput): Promise<QueryDataOutput> {
+  const ds = catalog.datasets.find((d) => d.name === spec.dataset)!;
+  const other = spec.cross ? catalog.datasets.find((d) => d.name === spec.cross!.dataset) : undefined;
+  let built;
+  try {
+    built = buildSpecQuery(spec, ds, { other, concepts: catalog.concepts });
+  } catch (e) {
+    if (e instanceof SpecError) throw new Error(e.message);
+    throw e;
+  }
+  const result = await cachedQuery(built.sql, { params: built.params, maxRows: 200 });
+  if (result.rows.length === 0 || (result.rows.length === 1 && Number(result.rows[0].registros ?? 1) === 0)) {
+    const eq = [...(spec.filters ?? []), ...(spec.cross?.filters ?? [])].find((f: FilterSpec) => f.op === "eq" || f.op === "in");
+    if (eq) {
+      const owner = (spec.filters ?? []).includes(eq) ? spec.dataset : spec.cross!.dataset;
+      const values = await topValues(owner, eq.column);
+      if (values.length) throw new Error(`Nenhum registro com ${eq.column} = "${eq.value ?? eq.values?.join(", ")}". Valores existentes: ${values.join("; ")}.`);
+    }
+  }
+  const columnCaveats = built.usedColumns
+    .map((c) => ds.columns[c]?.caveat && `${c}: ${ds.columns[c].caveat}`)
+    .filter((c): c is string => Boolean(c));
+  return {
+    purpose,
+    dataset: ds.name,
+    datasetTitle: ds.title,
+    crossTitle: other?.title,
+    spec,
+    sql: built.sql,
+    columns: built.columns,
+    rows: result.rows,
+    form: choosePresentation(built.columns, result.rows),
+    treatments: built.treatments,
+    caveats: [...caveats(ds), ...columnCaveats],
+    from: spec.from,
+    to: spec.to,
+    truncated: result.truncated,
+    cached: result.cached,
+    elapsedMs: result.elapsedMs,
+  };
+
+}
+
+export function makeQueryData(catalog: Catalog) {
   return tool({
     description:
       "Consulta estruturada sobre as colunas de um dataset: você descreve o cálculo e o servidor escreve o SQL, " +
@@ -66,81 +155,8 @@ export function makeQueryData(catalog: Catalog) {
       "Use para médias, medianas, prazos entre duas datas, somas, proporções, contagens com filtros ou agrupamentos, " +
       "e para contar o que aparece em duas fontes (cross). Colunas: as do dicionário (describe_catalog com detail colunas). " +
       "Eixos comuns: ward, mes, ano, celula_h3. Devolve também a contagem de registros usados: não faça consulta de conferência.",
-    inputSchema: z.object({
-      purpose: z.string().max(200).describe("O que a consulta responde, em uma frase."),
-      dataset: z.enum(names),
-      measures: z
-        .array(
-          z.object({
-            op: z.enum(MEASURE_OPS).describe("count = registros únicos; share = % dos registros por grupo (exige group_by)."),
-            column: z.string().optional().describe("Coluna numérica (sum, avg, median, p90, min, max) ou qualquer (count_distinct)."),
-            duration: z
-              .object({ from: z.string(), to: z.string(), unit: z.enum(["dias", "meses", "anos"]).optional() })
-              .optional()
-              .describe("Prazo entre duas colunas de data, no lugar de column. Ex.: application_date -> issued_date."),
-            age_from_year: z.string().optional().describe("Idade em anos a partir de uma coluna de ano, no lugar de column."),
-          }),
-        )
-        .min(1)
-        .max(4),
-      group_by: z.array(z.string()).max(2).optional().describe("Até 2: colunas do dicionário ou ward, mes, ano, celula_h3. Tempo primeiro."),
-      filters: z.array(filterSchema).max(8).optional(),
-      from: periodValue.optional().describe("Início do período (data do evento), inclusivo."),
-      to: periodValue.optional().describe("Fim do período, inclusivo: para um ano inteiro use from e to iguais."),
-      cross: z
-        .object({
-          dataset: z.enum(names),
-          by: z.enum(CROSS_AXES).describe("endereco: mesmo ponto de endereço (geo_id); ward; celula_h3: mesma célula de ~0,1 km²."),
-          mode: z.enum(["com", "sem"]).optional().describe("com (padrão): só registros com par na outra fonte; sem: só os sem par."),
-          from: periodValue.optional(),
-          to: periodValue.optional(),
-          filters: z.array(filterSchema).max(6).optional(),
-        })
-        .optional()
-        .describe("Restringe aos registros que têm (ou não têm) correspondente em outra fonte."),
-      limit: z.number().int().min(1).max(200).optional(),
-    }),
-    execute: async ({ purpose, ...spec }): Promise<QueryDataOutput> => {
-      const ds = catalog.datasets.find((d) => d.name === spec.dataset)!;
-      const other = spec.cross ? catalog.datasets.find((d) => d.name === spec.cross!.dataset) : undefined;
-      let built;
-      try {
-        built = buildSpecQuery(spec, ds, { other, concepts: catalog.concepts });
-      } catch (e) {
-        if (e instanceof SpecError) throw new Error(e.message);
-        throw e;
-      }
-      const result = await cachedQuery(built.sql, { params: built.params, maxRows: 200 });
-      if (result.rows.length === 0 || (result.rows.length === 1 && Number(result.rows[0].registros ?? 1) === 0)) {
-        const eq = [...(spec.filters ?? []), ...(spec.cross?.filters ?? [])].find((f: FilterSpec) => f.op === "eq" || f.op === "in");
-        if (eq) {
-          const owner = (spec.filters ?? []).includes(eq) ? spec.dataset : spec.cross!.dataset;
-          const values = await topValues(owner, eq.column);
-          if (values.length) throw new Error(`Nenhum registro com ${eq.column} = "${eq.value ?? eq.values?.join(", ")}". Valores existentes: ${values.join("; ")}.`);
-        }
-      }
-      const columnCaveats = built.usedColumns
-        .map((c) => ds.columns[c]?.caveat && `${c}: ${ds.columns[c].caveat}`)
-        .filter((c): c is string => Boolean(c));
-      return {
-        purpose,
-        dataset: ds.name,
-        datasetTitle: ds.title,
-        crossTitle: other?.title,
-        spec,
-        sql: built.sql,
-        columns: built.columns,
-        rows: result.rows,
-        form: choosePresentation(built.columns, result.rows),
-        treatments: built.treatments,
-        caveats: [...caveats(ds), ...columnCaveats],
-        from: spec.from,
-        to: spec.to,
-        truncated: result.truncated,
-        cached: result.cached,
-        elapsedMs: result.elapsedMs,
-      };
-    },
+    inputSchema: querySpecSchema(catalog),
+    execute: (input): Promise<QueryDataOutput> => executeQuerySpec(catalog, input as QueryDataInput),
     toModelOutput: ({ output }) => ({
       type: "json",
       value: {

@@ -19,9 +19,9 @@ import {
   SCOPE_CLASSIFIER_PROMPT,
   scopeByRules,
 } from "@/lib/chat/scope";
+import { NarrationFilter } from "@/lib/chat/narration";
 import { answeredAndSuggested } from "@/lib/chat/stop";
-import { suggestNext } from "@/lib/chat/suggest";
-import type { QuerySpec } from "@/lib/queries/spec";
+import { specFromTool, suggestNext } from "@/lib/chat/suggest";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { getModel } from "@/lib/llm";
 import { systemPrompt } from "@/lib/prompt";
@@ -114,6 +114,7 @@ export async function POST(req: Request) {
 
   // Observa o turno para montar o resumo assinado e o registro de custo, e acrescenta as
   // sugestões (geradas em código) antes do fim da mensagem.
+  const narration = new NarrationFilter<{ type: string }>();
   const observed = result.stream.pipeThrough(
     new TransformStream({
       transform(part, controller) {
@@ -121,7 +122,13 @@ export async function POST(req: Request) {
           const summary = recorder.summary();
           const suggestions =
             summary.verdict === "direto" && summary.a
-              ? suggestNext({ spec: recorder.spec as QuerySpec | undefined, datasets: summary.brief?.datasets }, catalog)
+              ? suggestNext(
+                  {
+                    spec: recorder.lastQuery && specFromTool(recorder.lastQuery.tool, recorder.lastQuery.input, catalog.datasets),
+                    datasets: summary.brief?.datasets,
+                  },
+                  catalog,
+                )
               : [];
           if (suggestions.length) {
             const toolCallId = `sugestoes-${Date.now()}`;
@@ -139,7 +146,7 @@ export async function POST(req: Request) {
           const cost = (part.providerMetadata?.openrouter as { usage?: { cost?: number } } | undefined)?.usage?.cost;
           if (typeof cost === "number") usage.costUsd += cost;
         }
-        controller.enqueue(part);
+        for (const p of narration.push(part)) controller.enqueue(p as typeof part);
       },
     }),
   );

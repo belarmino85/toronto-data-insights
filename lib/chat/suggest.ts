@@ -13,6 +13,36 @@ export type Suggestion = { label: string; prompt: string };
 type Ds = Pick<DatasetInfo, "name" | "title" | "role" | "dimensions" | "idColumn" | "strategy" | "granularity">;
 
 const MAX = 4;
+
+/**
+ * Ficha equivalente à entrada de uma ferramenta de consulta, para as sugestões não repetirem
+ * o recorte que acabou de ser mostrado (ex.: depois de uma série mensal, não sugerir "Evolução mensal").
+ */
+export function specFromTool(tool: string, input: Record<string, unknown>, datasets: Pick<Ds, "name" | "dimensions" | "granularity">[]): QuerySpec | undefined {
+  const dataset = typeof input.dataset === "string" ? input.dataset : undefined;
+  if (!dataset) return undefined;
+  if (tool === "query_data") return input as unknown as QuerySpec;
+  const ds = datasets.find((d) => d.name === dataset);
+  const column = (dim: unknown) => (typeof dim === "string" ? (ds?.dimensions[dim] ?? dim) : undefined);
+  const base = { dataset, measures: [{ op: "count" as const }], from: input.from as string | undefined, to: input.to as string | undefined };
+  switch (tool) {
+    case "rank_by": {
+      const g = input.by === "ward" ? "ward" : input.by === "h3_9" ? "celula_h3" : column(input.dimension);
+      return { ...base, group_by: g ? [g] : [] };
+    }
+    case "trend_over_time": {
+      const time = ds?.granularity === "year" ? "ano" : "mes";
+      const split = column(input.splitBy);
+      return { ...base, group_by: split ? [time, split] : [time] };
+    }
+    case "show_on_map":
+      return { ...base, group_by: ["celula_h3"] };
+    case "kpi_summary":
+      return { ...base, group_by: [] };
+    default:
+      return undefined;
+  }
+}
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 const short = (title: string) => title.replace(/\s*\(.*\)\s*$/, "");
 

@@ -143,8 +143,8 @@ export class TurnRecorder {
   private results: ResultDigest[] = [];
   /** consultas sobre colunas (query_data, run_query) feitas neste turno */
   queries = 0;
-  /** última consulta estruturada do turno, base das sugestões */
-  spec?: Record<string, unknown>;
+  /** última consulta do turno (ferramenta e entrada), base das sugestões */
+  lastQuery?: { tool: string; input: Record<string, unknown> };
 
   private readonly question: string;
 
@@ -177,7 +177,7 @@ export class TurnRecorder {
         break;
       default:
         if (part.toolName === "run_query" || part.toolName === "query_data") this.queries++;
-        if (part.toolName === "query_data") this.spec = input;
+        this.lastQuery = { tool: part.toolName, input };
         this.results.push(digest(part.toolName, input, output));
         if (this.results.length > MAX_RESULTS) this.results.shift();
     }

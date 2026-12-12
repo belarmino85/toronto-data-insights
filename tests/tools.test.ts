@@ -188,6 +188,25 @@ describe("ferramentas", () => {
     for (const r of out.rows) assert.ok(Number(r.avg_idade_anos) < 230, JSON.stringify(r));
   });
 
+  it("query_data: cortes por ward normalizados por km² saem em mapa", async () => {
+    const out = await run<{ rows: Record<string, number>[]; form: string; columns: { name: string }[] }>(tools.query_data, {
+      purpose: "cortes por ward por km²", dataset: "utility_cut_permits", measures: [{ op: "count" }], group_by: ["ward"], normalize: "area_km2", from: "2025", to: "2025",
+    });
+    assert.equal(out.rows.length, 25);
+    assert.equal(out.form, "mapa");
+    const rates = out.rows.map((r) => Number(r.registros_area_km2));
+    assert.ok(rates.every((v) => v > 0));
+    assert.deepEqual(rates, [...rates].sort((x, y) => y - x));
+  });
+
+  it("células de cada ward para o mapa por ward", async () => {
+    const { rows } = await runReadOnlyQuery(
+      "SELECT count(DISTINCT ward) AS wards, count(*) AS cells FROM normalizers WHERE unit_type = 'h3_9' AND ward IS NOT NULL",
+    );
+    assert.equal(Number(rows[0].wards), 25);
+    assert.ok(Number(rows[0].cells) > 1_000);
+  });
+
   it("run_query executa SELECT e recusa escrita", async () => {
     const ok = await run<{ rows: unknown[] }>(tools.run_query, { purpose: "teste", sql: "SELECT count(*) AS n FROM events" });
     assert.equal(ok.rows.length, 1);

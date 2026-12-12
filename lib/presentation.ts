@@ -5,12 +5,14 @@
  */
 
 export type Role = "categoria" | "tempo" | "ward" | "celula" | "medida";
-export type Form = "numero" | "barras" | "linha" | "tabela";
+export type Form = "numero" | "barras" | "linha" | "mapa" | "tabela";
 export type ResultColumn = { name: string; label?: string; role: Role; unit?: string };
 
 const MAX_BARS = 15;
 const MAX_SERIES = 8;
 const MAX_NUMBERS = 4;
+/** Wards no mapa: com poucos, as barras leem melhor. */
+const MIN_WARDS_ON_MAP = 8;
 
 export function choosePresentation(columns: ResultColumn[], rows: Record<string, unknown>[]): Form {
   const keys = columns.filter((c) => c.role !== "medida");
@@ -20,7 +22,8 @@ export function choosePresentation(columns: ResultColumn[], rows: Record<string,
   if (keys.length === 1) {
     const k = keys[0];
     if (k.role === "tempo") return rows.length >= 3 ? "linha" : "barras";
-    if (k.role === "celula") return "tabela";
+    if (k.role === "celula") return "mapa";
+    if (k.role === "ward" && rows.length >= MIN_WARDS_ON_MAP) return "mapa";
     return rows.length <= MAX_BARS ? "barras" : "tabela";
   }
   if (keys.length === 2 && keys[0].role === "tempo") {
@@ -36,6 +39,12 @@ const WARD_NAME = /^(ward|city_ward|ward_no)$/i;
 const CELL_NAME = /(^|_)(h3|cell|celula)/i;
 
 const isNumber = (v: unknown) => (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)));
+
+/** Medida mostrada no mapa e nas barras: a taxa normalizada, se houver; senão a primeira. */
+export function mainMeasure(columns: ResultColumn[]): ResultColumn | undefined {
+  const measures = columns.filter((c) => c.role === "medida");
+  return measures.find((c) => c.unit === "taxa") ?? measures[0];
+}
 
 /** Papéis das colunas de uma consulta livre, deduzidos dos nomes e dos valores. */
 export function inferRoles(columns: string[], rows: Record<string, unknown>[]): ResultColumn[] {

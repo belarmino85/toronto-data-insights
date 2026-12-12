@@ -16,6 +16,12 @@ export const MEASURE_OPS = ["count", "count_distinct", "sum", "avg", "median", "
 export const FILTER_OPS = ["eq", "ne", "in", "contains", "gte", "lte", "is_null", "not_null"] as const;
 export const VIRTUAL_KEYS = ["ward", "mes", "ano", "celula_h3"] as const;
 export const CROSS_AXES = ["endereco", "ward", "celula_h3"] as const;
+export const NORMALIZERS = ["area_km2", "road_km", "address_points"] as const;
+const NORMALIZER_LABEL: Record<(typeof NORMALIZERS)[number], string> = {
+  area_km2: "por km²",
+  road_km: "por km de via",
+  address_points: "por ponto de endereço",
+};
 
 export type MeasureSpec = {
   op: (typeof MEASURE_OPS)[number];
@@ -44,6 +50,8 @@ export type QuerySpec = {
   from?: string;
   to?: string;
   cross?: CrossSpec;
+  /** divide a primeira medida pelo tamanho do ward ou da célula agrupada */
+  normalize?: (typeof NORMALIZERS)[number];
   limit?: number;
 };
 
@@ -344,14 +352,37 @@ export function buildSpecQuery(
   if (guarded) select.push(`${guarded.nExpr} AS "linhas_no_calculo"`);
 
   const timeKey = keys[0]?.role === "tempo";
-  const order = timeKey ? "1" : `${quoteIdent(measures[0].name)} DESC NULLS LAST${keys.length ? ", 1" : ""}`;
   const limit = Math.min(Math.max(spec.limit ?? 25, 1), MAX_ROWS);
   const groupBy = keys.length ? ` GROUP BY ${keys.map((_, i) => i + 1).join(", ")}` : "";
-  const sql = `WITH ${ctes.join(",\n")}
-SELECT ${select.join(", ")}
-FROM base b${where.length ? `\nWHERE ${where.join(" AND ")}` : ""}${groupBy}
+  const main = `SELECT ${select.join(", ")}
+FROM base b${where.length ? `\nWHERE ${where.join(" AND ")}` : ""}${groupBy}`;
+
+  // Normalização: a primeira medida dividida pelo tamanho da área agrupada (normalizers).
+  let rate: { name: string; label: string } | undefined;
+  let sql: string;
+  if (spec.normalize) {
+    const area = keys.find((k) => k.role === "ward" || k.role === "celula");
+    if (!area) throw new SpecError("normalize exige group_by com ward ou celula_h3.");
+    const join =
+      area.role === "ward"
+        ? `n.unit_type = 'ward' AND n.ward = r.${quoteIdent(area.name)}`
+        : `n.unit_type = 'h3_9' AND lower(hex(n.h3_9)) = r.${quoteIdent(area.name)}`;
+    rate = { name: `${measures[0].name}_${spec.normalize}`, label: `${measures[0].label} ${NORMALIZER_LABEL[spec.normalize]}` };
+    treatments.push(`${measures[0].label} dividido(a) por ${spec.normalize} de cada ${area.role === "ward" ? "ward" : "célula"}.`);
+    const order = timeKey ? "1" : `${quoteIdent(rate.name)} DESC NULLS LAST, 1`;
+    sql = `WITH ${ctes.join(",\n")},
+res AS (${main})
+SELECT r.*, round(r.${quoteIdent(measures[0].name)} / nullif(n.${quoteIdent(spec.normalize)}, 0), 4) AS ${quoteIdent(rate.name)}
+FROM res r LEFT JOIN normalizers n ON ${join}
 ORDER BY ${order}
 LIMIT ${limit}`;
+  } else {
+    const order = timeKey ? "1" : `${quoteIdent(measures[0].name)} DESC NULLS LAST${keys.length ? ", 1" : ""}`;
+    sql = `WITH ${ctes.join(",\n")}
+${main}
+ORDER BY ${order}
+LIMIT ${limit}`;
+  }
 
   return {
     sql,
@@ -361,6 +392,7 @@ LIMIT ${limit}`;
       ...measures.map((m) => ({ name: m.name, label: m.label, role: "medida" as const, unit: m.unit })),
       ...(hasCount ? [] : [{ name: "registros", label: "Registros", role: "medida" as const }]),
       ...(guarded ? [{ name: "linhas_no_calculo", label: "Linhas no cálculo", role: "medida" as const }] : []),
+      ...(rate ? [{ name: rate.name, label: rate.label, role: "medida" as const, unit: "taxa" }] : []),
     ],
     treatments: [...new Set(treatments)],
     usedColumns: [...used].filter((c) => !isVirtual(c)),

@@ -1,0 +1,29 @@
+import { connection } from "next/server";
+
+import { getCatalog } from "@/lib/catalog";
+import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
+import { executeQuerySpec, querySpecSchema, type QueryDataInput } from "@/lib/tools/query_data";
+
+/**
+ * Ajuste de uma consulta estruturada por clique (período, agrupamento, filtro, normalização),
+ * sem LLM: o componente edita a ficha e o servidor a executa com as mesmas validações e o
+ * mesmo cache da ferramenta query_data.
+ * POST /api/query { spec }
+ */
+const MAX_BODY_BYTES = 20_000;
+
+export async function POST(req: Request) {
+  await connection();
+  if (!sameOrigin(req)) return jsonError(403, "Origem não permitida.");
+  if (rateLimited(`query:${clientIp(req)}`, 60)) return jsonError(429, "Muitos ajustes em pouco tempo.");
+  const raw = await req.text();
+  if (raw.length > MAX_BODY_BYTES) return jsonError(413, "Consulta grande demais.");
+  try {
+    const catalog = await getCatalog();
+    const parsed = querySpecSchema(catalog).safeParse((JSON.parse(raw) as { spec?: unknown }).spec);
+    if (!parsed.success) return jsonError(400, `Consulta inválida: ${parsed.error.issues[0]?.message ?? "formato"}.`);
+    return Response.json({ ok: true, output: await executeQuerySpec(catalog, parsed.data as QueryDataInput) });
+  } catch (error) {
+    return jsonError(400, error instanceof Error ? error.message : String(error));
+  }
+}

@@ -1,11 +1,18 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import dynamic from "next/dynamic";
+import { useEffect, useMemo, useState } from "react";
 import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-import type { Form, ResultColumn } from "@/lib/presentation";
+import { mainMeasure, type Form, type ResultColumn } from "@/lib/presentation";
 
 import { formatValue, SERIES_VARS } from "../format";
+import { quantileBreaks, SEQUENTIAL } from "./MapView";
+
+const MapView = dynamic(() => import("./MapView"), {
+  ssr: false,
+  loading: () => <div className="h-80 w-full animate-pulse rounded-md bg-panel" />,
+});
 
 type Row = Record<string, unknown>;
 
@@ -26,6 +33,7 @@ export function ResultView({ columns, rows, form }: { columns: ResultColumn[]; r
   const [asTable, setAsTable] = useState(form === "tabela");
   const keys = columns.filter((c) => c.role !== "medida");
   const measures = columns.filter((c) => c.role === "medida");
+  const main = mainMeasure(columns) ?? measures[0];
 
   if (rows.length === 0) return <p className="text-xs text-muted">Nenhum registro com esses critérios.</p>;
 
@@ -34,7 +42,7 @@ export function ResultView({ columns, rows, form }: { columns: ResultColumn[]; r
       {form !== "tabela" && (
         <div className="mb-1 flex justify-end">
           <button type="button" className="text-xs text-muted hover:text-foreground" onClick={() => setAsTable((v) => !v)}>
-            {asTable ? (form === "numero" ? "Ver cartões" : "Ver gráfico") : "Ver tabela"}
+            {asTable ? (form === "numero" ? "Ver cartões" : form === "mapa" ? "Ver mapa" : "Ver gráfico") : "Ver tabela"}
           </button>
         </div>
       )}
@@ -43,7 +51,9 @@ export function ResultView({ columns, rows, form }: { columns: ResultColumn[]; r
       ) : form === "numero" ? (
         <Numbers measures={measures} row={rows[0]} />
       ) : form === "barras" ? (
-        <Bars keyCol={keys[0]} measure={measures[0]} rows={rows} />
+        <Bars keyCol={keys[0]} measure={main} rows={rows} />
+      ) : form === "mapa" ? (
+        <AreaMap keyCol={keys[0]} measure={main} rows={rows} />
       ) : (
         <Lines keys={keys} measure={measures[0]} rows={rows} />
       )}
@@ -115,6 +125,59 @@ function Bars({ keyCol, measure, rows }: { keyCol: ResultColumn; measure: Result
           </li>
         ))}
       </ol>
+    </figure>
+  );
+}
+
+let wardCells: Promise<Record<string, string[]>> | null = null;
+function loadWardCells() {
+  wardCells ??= fetch("/api/wards")
+    .then((r) => r.json())
+    .then((j: { wards?: Record<string, string[]> }) => j.wards ?? {});
+  wardCells.catch(() => {
+    wardCells = null;
+  });
+  return wardCells;
+}
+
+/** Mapa coroplético: células H3 direto, ou cada ward pintado pelas suas células. */
+function AreaMap({ keyCol, measure, rows }: { keyCol: ResultColumn; measure: ResultColumn; rows: Row[] }) {
+  const [wards, setWards] = useState<Record<string, string[]> | null>(null);
+  const [failed, setFailed] = useState(false);
+  const byWard = keyCol.role === "ward";
+  useEffect(() => {
+    if (byWard) loadWardCells().then(setWards, () => setFailed(true));
+  }, [byWard]);
+  const cells = useMemo(() => {
+    const out: { cell: string; value: number }[] = [];
+    for (const r of rows) {
+      const value = asNumber(r[measure.name]);
+      if (value === null) continue;
+      const key = String(r[keyCol.name] ?? "");
+      if (!byWard) out.push({ cell: key, value });
+      else for (const cell of wards?.[key] ?? []) out.push({ cell, value });
+    }
+    return out;
+  }, [rows, measure, keyCol, byWard, wards]);
+  const breaks = useMemo(() => quantileBreaks(rows.map((r) => asNumber(r[measure.name]) ?? 0)), [rows, measure]);
+  const format = (v: number) => formatValue(v);
+
+  if (failed) return <Table columns={[keyCol, measure]} rows={rows} />;
+  if (byWard && !wards) return <div className="h-80 w-full animate-pulse rounded-md bg-panel" />;
+  return (
+    <figure>
+      <figcaption className="mb-1 text-xs text-muted">{label(measure)} por {label(keyCol).toLowerCase()}</figcaption>
+      <MapView cells={cells} breaks={breaks} format={format} onSelect={() => {}} />
+      <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-muted" aria-label="Legenda">
+        <span>menos</span>
+        {[0, ...breaks].map((b, i) => (
+          <span key={i} className="flex items-center gap-1">
+            <span className="inline-block h-3 w-5 rounded-sm" style={{ background: SEQUENTIAL[i] }} />
+            <span className="tabular-nums">{i === 0 ? "" : `≥ ${format(b)}`}</span>
+          </span>
+        ))}
+        <span>mais</span>
+      </div>
     </figure>
   );
 }
