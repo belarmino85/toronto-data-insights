@@ -1,0 +1,46 @@
+name: Catalogo
+
+# Metadados diarios do catalogo de dados abertos (Roadmap, M4): grava public/catalogo.json e
+# commita so quando os datasets mudaram (a data de geracao sozinha nao gera commit). O push em main
+# publica o app na Vercel.
+
+on:
+  schedule:
+    - cron: "41 10 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: catalogo
+  cancel-in-progress: false
+
+jobs:
+  catalogo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Ler o catalogo
+        run: node scripts/catalogo-snapshot.mjs public/catalogo.json
+
+      - name: Commitar se mudou
+        run: |
+          if git diff --quiet -I'^\{"gerado":' -- public/catalogo.json; then
+            git checkout -- public/catalogo.json
+            echo "Catalogo sem mudanca."
+            exit 0
+          fi
+          # Mesmo autor do ultimo commit de main: o plano Hobby da Vercel so publica commits de
+          # autores ligados a conta do projeto.
+          git config user.name "$(git log -1 --format=%an)"
+          git config user.email "$(git log -1 --format=%ae)"
+          git add public/catalogo.json
+          git commit -m "Catalogo: metadados de $(date -u +%F)"
+          git push

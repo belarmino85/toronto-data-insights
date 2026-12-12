@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { crossAxes, MAX_FONTES, type Ficha, type FichaConcept } from "@/lib/chat/fontes";
 
+import { CatalogoDialog } from "./Catalogo";
 import { setFontes } from "./stores";
 
 const nf = new Intl.NumberFormat("pt-BR");
@@ -133,11 +134,13 @@ function FontePicker({ available, onPick }: { available: Ficha[]; onPick: (name:
 /** Slots do estudo: até 5 fontes; os eixos de referência não ocupam slot. */
 export function FontesBar({ fichas, eixos, concepts, selected }: { fichas: Ficha[]; eixos: string[]; concepts: FichaConcept[]; selected: string[] }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [catalogo, setCatalogo] = useState(false);
   const close = () => setOpen(null);
   const ref = useDismiss(open !== null, close);
   const chosen = selected.map((n) => fichas.find((f) => f.name === n)).filter((f): f is Ficha => Boolean(f));
   const available = fichas.filter((f) => !selected.includes(f.name));
   const full = chosen.length >= MAX_FONTES;
+  const closeCatalogo = useCallback(() => setCatalogo(false), []);
   const remove = (name: string) => {
     setFontes(selected.filter((n) => n !== name));
     close();
@@ -177,11 +180,22 @@ export function FontesBar({ fichas, eixos, concepts, selected }: { fichas: Ficha
           + Fonte
         </button>
       )}
+      <button
+        type="button"
+        className="h-7 rounded-full px-2 text-xs text-muted underline-offset-2 hover:text-foreground hover:underline"
+        onClick={() => {
+          close();
+          setCatalogo(true);
+        }}
+      >
+        Catálogo completo
+      </button>
       {chosen.length === 0 && (
         <span className="text-xs text-muted">
           nenhuma escolhida: o chat usa as {fichas.filter((f) => f.origin !== "study").length || ""} fontes curadas
         </span>
       )}
+      {catalogo && <CatalogoDialog fichas={fichas} selected={selected} onClose={closeCatalogo} />}
 
       {open && (
         <div className="absolute left-0 top-full z-20 mt-1 w-[min(26rem,calc(100vw-2rem))] rounded-lg border border-border bg-background p-3 shadow-xl">
