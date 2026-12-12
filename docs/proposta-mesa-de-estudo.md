@@ -1,7 +1,7 @@
 # Proposta: mesa de estudo
 
 **Data:** 12 de dezembro de 2026
-**Estado:** aprovada; fase M1 em implementação
+**Estado:** aprovada; M1 concluída em 2026-12-12 (b728a5a), M2 é a próxima
 **Protótipo navegável:** artefato "Toronto Data Insights - protótipo do estudo" (557 datasets reais do catálogo, filtros, slots, artefatos, caderno)
 
 ## Problema

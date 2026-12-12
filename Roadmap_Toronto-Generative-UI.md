@@ -211,11 +211,13 @@ Proposta completa em [`docs/proposta-mesa-de-estudo.md`](docs/proposta-mesa-de-e
 
 | Fase | Entrega | Estado |
 | :--- | :--- | :--- |
-| **M1** | Recorte comum aplicado às ferramentas e na URL; caderno com fixar e exportar; tema escuro padrão com alternância | em andamento |
+| **M1** | Recorte comum aplicado às ferramentas e na URL; caderno com fixar e exportar; tema escuro padrão com alternância | concluída (b728a5a): recorte em `lib/chat/recorte.ts`, caderno em `lib/notebook.ts` e `components/study/` |
 | **M2** | Slots de até 5 fontes; ferramentas e prompt restritos à seleção; ficha da fonte; fontes sugeridas pela pergunta | pendente |
 | **M3** | Mapa do estudo com camadas; artefatos manipuláveis via `/api/query` | pendente |
 | **M4** | Catálogo completo com metadados diários, filtros, lentes e fila de inclusão | pendente |
 | **M5** | Estudo compartilhável por link assinado; banco em um arquivo por dataset, aberto por seleção | pendente |
+
+**Acesso híbrido aos dados (decidido em 12/12/2026).** O app não consulta o catálogo da prefeitura a cada pergunta: cruzamentos, normalização, agregações e o Analista continuam no banco travado, gerado do lakehouse no Hugging Face. Do catálogo direto (API pública do CKAN) vêm só (1) os metadados dos 557 datasets, lidos uma vez por dia por uma rotina do GitHub Actions e gravados num JSON estático (fase M4), e (2) leituras descritivas dos datasets ainda não ingeridos (contagem, amostra para a ficha), feitas em código fora do banco, com cache e limite de linhas. Motivos: a API não cruza fontes nem calcula os eixos comuns, não garante a remoção de dados pessoais, depende da disponibilidade do site e deixaria o resultado irreprodutível; o banco local responde em milissegundos e o custo continua zero.
 
 ---
 
