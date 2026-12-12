@@ -1,12 +1,14 @@
 import { connection, type NextRequest } from "next/server";
 
+import { getCatalog } from "@/lib/catalog";
 import { runAnalyticQuery } from "@/lib/db/connection";
 import { clientIp, jsonError, rateLimited } from "@/lib/http/guard";
 
 /**
  * Células H3 de cada ward, sem LLM: o mapa por ward pinta as células do ward com o valor dele
  * (não há limites de ward publicados no lakehouse). Dado público e estável: cache longo.
- * GET /api/wards
+ * GET /api/wards          células por ward
+ * GET /api/wards?lista=1  códigos e nomes dos wards (seletor de região do estudo)
  */
 let cached: Promise<Record<string, string[]>> | null = null;
 
@@ -30,6 +32,10 @@ export async function GET(req: NextRequest) {
   await connection();
   if (rateLimited(`wards:${clientIp(req)}`, 60)) return jsonError(429, "Muitas consultas.");
   try {
+    if (req.nextUrl.searchParams.has("lista")) {
+      const { wards } = await getCatalog();
+      return Response.json({ ok: true, lista: wards }, { headers: { "cache-control": "public, max-age=86400" } });
+    }
     return Response.json({ ok: true, wards: await load() }, { headers: { "cache-control": "public, max-age=86400" } });
   } catch (error) {
     return jsonError(500, error instanceof Error ? error.message : String(error));

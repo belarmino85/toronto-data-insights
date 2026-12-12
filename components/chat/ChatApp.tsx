@@ -2,11 +2,17 @@
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIDataTypes, type UIMessage } from "ai";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { trimHistory } from "@/lib/chat/history";
+import { describeRecorte } from "@/lib/chat/recorte";
+import { entryFromTool, NOTEBOOK_TOOLS, recorteOfOutput } from "@/lib/notebook";
 import type { AgentUITools } from "@/lib/tools";
 
+import { NotebookPanel } from "../study/Notebook";
+import { RecorteBar } from "../study/RecorteBar";
+import { pinEntry, recorteFromSearch, useNotebook, useRecorteSearch } from "../study/stores";
+import { ThemeToggle } from "../study/ThemeToggle";
 import { TOOL_COMPONENTS, TOOL_LABELS } from "../tools/registry";
 import { Markdown } from "./Markdown";
 
@@ -23,15 +29,33 @@ const EXAMPLES = [
 ];
 
 type Ctx = { onAsk: (p: string) => void; onDraft: (t: string) => void };
+type Pin = { id: string; question: string; pinned: boolean; onPin: (tool: string, output: unknown) => void };
 
-function ToolPart({ part, ctx }: { part: ChatMessage["parts"][number]; ctx: Ctx }) {
+function ToolPart({ part, ctx, pin }: { part: ChatMessage["parts"][number]; ctx: Ctx; pin: Pin }) {
   if (!part.type.startsWith("tool-")) return null;
   const name = part.type.slice(5) as ToolName;
   const p = part as { state: string; output?: unknown; errorText?: string };
   if (!(name in TOOL_COMPONENTS)) return null;
   if (p.state === "output-available") {
     const render = TOOL_COMPONENTS[name] as (o: unknown, ctx: Ctx) => React.ReactNode;
-    return <>{render(p.output, ctx)}</>;
+    const pinnable = (NOTEBOOK_TOOLS as readonly string[]).includes(name);
+    return (
+      <>
+        {render(p.output, ctx)}
+        {pinnable && (
+          <div className="-mt-1 mb-2 flex justify-end">
+            <button
+              type="button"
+              disabled={pin.pinned}
+              onClick={() => pin.onPin(name, p.output)}
+              className="rounded-md px-2 py-1 text-xs text-muted hover:text-foreground disabled:cursor-default disabled:hover:text-muted"
+            >
+              {pin.pinned ? "Fixado no caderno" : "Fixar no caderno"}
+            </button>
+          </div>
+        )}
+      </>
+    );
   }
   if (p.state === "output-error") {
     return <p className="my-1 text-xs text-muted">{TOOL_LABELS[name]}: não deu certo ({p.errorText}).</p>;
@@ -53,6 +77,13 @@ function errorText(message: string): string {
 export function ChatApp({ models }: { models: string[] }) {
   const [model, setModel] = useState(models[0] ?? "");
   const [input, setInput] = useState("");
+  const [wards, setWards] = useState<{ ward: string; name: string }[]>([]);
+  const [notebookOpen, setNotebookOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const notebook = useNotebook();
+  const pinnedIds = useMemo(() => new Set(notebook.map((e) => e.id)), [notebook]);
+  const recorte = recorteFromSearch(useRecorteSearch());
+  const wardName = useCallback((w: string) => wards.find((x) => x.ward === w)?.name ?? null, [wards]);
   const endRef = useRef<HTMLDivElement>(null);
 
   const [transport] = useState(
@@ -73,7 +104,8 @@ export function ChatApp({ models }: { models: string[] }) {
   const ask = (text: string) => {
     if (!text.trim() || busy) return;
     // O modelo escolhido vai em cada envio; o servidor usa os demais como reserva.
-    sendMessage({ text: text.trim() }, { body: { model } });
+    // O recorte do topo vai junto; o servidor valida e as ferramentas o aplicam.
+    sendMessage({ text: text.trim() }, { body: { model, recorte } });
     setInput("");
   };
 
@@ -86,14 +118,39 @@ export function ChatApp({ models }: { models: string[] }) {
     },
   };
 
+  const pinFor = (id: string, question: string): Pin => ({
+    id,
+    question,
+    pinned: pinnedIds.has(id),
+    onPin: (tool, output) => {
+      const entry = entryFromTool(tool, output, {
+        id,
+        question,
+        at: new Date().toLocaleString("pt-BR"),
+        recorte: describeRecorte(recorteOfOutput(output), wardName),
+      });
+      if (!entry) return;
+      setNotice(pinEntry(entry) ? "Fixado no caderno." : "O navegador não tem espaço para guardar mais itens: remova alguns do caderno.");
+    },
+  });
+  const questionBefore = (index: number) => {
+    for (let i = index - 1; i >= 0; i--) {
+      const m = messages[i];
+      if (m.role === "user") return m.parts.map((x) => (x.type === "text" ? x.text : "")).join(" ").trim();
+    }
+    return "";
+  };
+
   return (
-    <div className="mx-auto flex h-dvh w-full max-w-4xl flex-col px-4">
-      <header className="flex items-center justify-between gap-2 border-b border-border py-3">
+    <div className="flex h-dvh w-full">
+    <div className="mx-auto flex h-dvh w-full min-w-0 max-w-4xl flex-1 flex-col px-4">
+      <header className="flex flex-col gap-2 border-b border-border py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-base font-semibold">Toronto Data Insights</h1>
           <p className="text-xs text-muted">Dados abertos de Toronto cruzados por célula H3, ward e mês. Respostas descritivas.</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {messages.length > 0 && (
             <button type="button" className="text-xs text-muted hover:text-foreground" onClick={() => setMessages([])} disabled={busy}>
               Nova conversa
@@ -112,7 +169,19 @@ export function ChatApp({ models }: { models: string[] }) {
               ))}
             </select>
           </label>
+          <ThemeToggle />
+          <button
+            type="button"
+            aria-expanded={notebookOpen}
+            onClick={() => setNotebookOpen((v) => !v)}
+            className="flex h-8 items-center gap-1.5 rounded-md border border-border px-2 text-xs hover:border-muted"
+          >
+            Caderno
+            <span className="min-w-5 rounded-full bg-panel px-1.5 text-center text-[11px] text-muted">{notebook.length}</span>
+          </button>
         </div>
+        </div>
+        <RecorteBar wards={wards} onWards={setWards} />
       </header>
 
       <main className="flex-1 overflow-y-auto py-4 text-sm">
@@ -128,11 +197,15 @@ export function ChatApp({ models }: { models: string[] }) {
             </div>
           </div>
         )}
-        {messages.map((m) => (
+        {messages.map((m, mi) => (
           <div key={m.id} className={m.role === "user" ? "my-3 flex justify-end" : "my-3"}>
             <div className={m.role === "user" ? "max-w-[80%] rounded-lg bg-panel px-3 py-2" : "w-full"}>
               {m.parts.map((part, i) =>
-                part.type === "text" ? <Markdown key={i} text={part.text} /> : <ToolPart key={i} part={part} ctx={ctx} />,
+                part.type === "text" ? (
+                  <Markdown key={i} text={part.text} />
+                ) : (
+                  <ToolPart key={i} part={part} ctx={ctx} pin={pinFor(`${m.id}:${i}`, questionBefore(mi))} />
+                ),
               )}
             </div>
           </div>
@@ -149,6 +222,15 @@ export function ChatApp({ models }: { models: string[] }) {
         <div ref={endRef} />
       </main>
 
+      {notice && (
+        <p role="status" className="flex items-center justify-between gap-2 pb-1 text-xs text-muted">
+          {notice}
+          <button type="button" className="underline" onClick={() => setNotice(null)}>
+            Ok
+          </button>
+        </p>
+      )}
+      <p className="pt-2 text-[11px] text-muted">Recorte das próximas perguntas: {describeRecorte(recorte.ward || recorte.from || recorte.to ? recorte : null, wardName)}</p>
       <form
         className="flex gap-2 border-t border-border py-3"
         onSubmit={(e) => {
@@ -174,6 +256,8 @@ export function ChatApp({ models }: { models: string[] }) {
           </button>
         )}
       </form>
+    </div>
+    {notebookOpen && <NotebookPanel onClose={() => setNotebookOpen(false)} />}
     </div>
   );
 }

@@ -205,6 +205,20 @@ Uma rodada de 32 perguntas gasta a janela do limite por IP (30 em 10 minutos): a
 
 ---
 
+## Trilha de interface: mesa de estudo
+
+Proposta completa em [`docs/proposta-mesa-de-estudo.md`](docs/proposta-mesa-de-estudo.md). O centro da tela passa a ser um estudo com até 5 fontes, um recorte comum (região e período), painel em abas (mapa, artefatos, caderno) e catálogo filtrável dos 557 datasets. Corre em paralelo às fases do Analista e não altera o banco nem as regras de linguagem.
+
+| Fase | Entrega | Estado |
+| :--- | :--- | :--- |
+| **M1** | Recorte comum aplicado às ferramentas e na URL; caderno com fixar e exportar; tema escuro padrão com alternância | em andamento |
+| **M2** | Slots de até 5 fontes; ferramentas e prompt restritos à seleção; ficha da fonte; fontes sugeridas pela pergunta | pendente |
+| **M3** | Mapa do estudo com camadas; artefatos manipuláveis via `/api/query` | pendente |
+| **M4** | Catálogo completo com metadados diários, filtros, lentes e fila de inclusão | pendente |
+| **M5** | Estudo compartilhável por link assinado; banco em um arquivo por dataset, aberto por seleção | pendente |
+
+---
+
 ## Próximos passos após a v1 (v1.1)
 
 - `forecast` e `explain_change`

@@ -13,6 +13,7 @@ import {
   verifyContext,
   type TurnSummary,
 } from "../lib/chat/context.ts";
+import { applyRecorte, describeRecorte, parseRecorte, recorteInstruction } from "../lib/chat/recorte.ts";
 import { parseScopeAnswer, scopeByRules } from "../lib/chat/scope.ts";
 
 const SECRET = "segredo-de-teste-sintetico";
@@ -124,5 +125,51 @@ describe("filtro de escopo", () => {
     assert.equal(parseScopeAnswer("FORA"), "fora");
     assert.equal(parseScopeAnswer("DENTRO"), "dentro");
     assert.equal(parseScopeAnswer("não sei"), "dentro");
+  });
+});
+
+describe("recorte do estudo", () => {
+  const axes = (d: string) =>
+    ({ utility_cut_permits: { located: true, timed: true }, capital_projects: { located: false, timed: true }, address_points: { located: true, timed: false } })[d];
+
+  it("valida contra os wards e o formato de período; inválido é descartado", () => {
+    assert.deepEqual(parseRecorte({ ward: "10", from: "2025", to: "2025-12" }, ["10"]), { ward: "10", from: "2025", to: "2025-12" });
+    assert.deepEqual(parseRecorte({ ward: "99", from: "2025'; DROP", to: 2025 }, ["10"]), null);
+    assert.deepEqual(parseRecorte({ ward: "10", from: "2026", to: "2024" }, ["10"]), { ward: "10" });
+    assert.equal(parseRecorte("x", ["10"]), null);
+  });
+
+  it("preenche só o que faltou; o pedido explícito prevalece", () => {
+    const r = { ward: "10", from: "2025", to: "2025" };
+    assert.deepEqual(applyRecorte("rank_by", { dataset: "utility_cut_permits", metric: "cuts" }, r, axes), { dataset: "utility_cut_permits", metric: "cuts", ward: "10", from: "2025", to: "2025" });
+    assert.deepEqual(applyRecorte("rank_by", { dataset: "utility_cut_permits", ward: "3", from: "2024" }, r, axes), { dataset: "utility_cut_permits", ward: "3", from: "2024" });
+    assert.deepEqual(applyRecorte("describe_catalog", { dataset: "utility_cut_permits" }, r, axes), { dataset: "utility_cut_permits" });
+  });
+
+  it("fonte sem localização ignora a região; sem data ignora o período", () => {
+    const r = { ward: "10", from: "2025", to: "2025" };
+    assert.deepEqual(applyRecorte("kpi_summary", { dataset: "capital_projects" }, r, axes), { dataset: "capital_projects", from: "2025", to: "2025" });
+    assert.deepEqual(applyRecorte("show_points", { dataset: "address_points" }, r, axes), { dataset: "address_points", ward: "10" });
+  });
+
+  it("query_data: filtro de ward e período, também na outra fonte do cruzamento", () => {
+    const out = applyRecorte(
+      "query_data",
+      { dataset: "utility_cut_permits", filters: [{ column: "client_group", op: "eq", value: "Bell" }], cross: { dataset: "utility_cut_permits", by: "endereco" } },
+      { ward: "10", from: "2024", to: "2025" },
+      axes,
+    );
+    assert.deepEqual(out.filters, [{ column: "client_group", op: "eq", value: "Bell" }, { column: "ward", op: "eq", value: "10" }]);
+    assert.equal(out.from, "2024");
+    assert.deepEqual(out.cross, { dataset: "utility_cut_permits", by: "endereco", from: "2024", to: "2025" });
+    const kept = applyRecorte("query_data", { dataset: "utility_cut_permits", filters: [{ column: "ward", op: "in", values: ["1", "2"] }] }, { ward: "10" }, axes);
+    assert.equal((kept.filters as unknown[]).length, 1);
+  });
+
+  it("descreve o recorte e instrui o modelo só quando há recorte", () => {
+    assert.equal(describeRecorte({ ward: "10", from: "2025", to: "2025" }, () => "Spadina-Fort York"), "Ward 10 (Spadina-Fort York) · 2025");
+    assert.equal(describeRecorte(null), "Toda a cidade · todo o período");
+    assert.equal(recorteInstruction(null), "");
+    assert.match(recorteInstruction({ from: "2024", to: "2025" }), /2024 a 2025/);
   });
 });

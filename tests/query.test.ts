@@ -6,6 +6,7 @@ import { NarrationFilter } from "../lib/chat/narration.ts";
 import { specFromTool, suggestNext } from "../lib/chat/suggest.ts";
 import { categoryColorTokens, choosePresentation, inferRoles, mainMeasure } from "../lib/presentation.ts";
 import { adjustments } from "../lib/queries/adjust.ts";
+import { entryFromTool, fileName, recorteOfOutput, toCsv, toMarkdown } from "../lib/notebook.ts";
 import { pointsSql, POINTS_MAX } from "../lib/queries/builders.ts";
 import { buildSpecQuery, SpecError } from "../lib/queries/spec.ts";
 
@@ -225,5 +226,50 @@ describe("cores por categoria", () => {
   });
   it("sem escala, categóricas em ordem fixa", () => {
     assert.deepEqual(categoryColorTokens(["Bell", "Rogers", "Outros"]), { Bell: "series-1", Rogers: "series-2", Outros: "neutral" });
+  });
+});
+
+describe("caderno do estudo", () => {
+  const meta = { id: "m1:2", at: "12/12/2026 10:00", question: "Cortes por concessionária?", recorte: "Ward 10 · 2025" };
+
+  it("retrato de query_data com colunas, linhas, ressalvas e SQL; recorte lido da saída", () => {
+    const out = {
+      purpose: "Cortes por concessionária",
+      datasetTitle: "Cortes de vala",
+      spec: { dataset: "utility_cut_permits", filters: [{ column: "ward", op: "eq", value: "10" }], from: "2025", to: "2025" },
+      columns: [{ name: "client_group", label: "Concessionária" }, { name: "registros" }],
+      rows: [{ client_group: "Bell", registros: 12 }, { client_group: "=HYPERLINK(x)", registros: 3 }],
+      treatments: ["t1"],
+      caveats: ["c1"],
+      sql: "SELECT 1",
+    };
+    const e = entryFromTool("query_data", out, meta)!;
+    assert.deepEqual(e.columns, ["Concessionária", "registros"]);
+    assert.deepEqual(e.rows[0], ["Bell", 12]);
+    assert.deepEqual(e.caveats, ["t1", "c1"]);
+    assert.equal(e.sql, "SELECT 1");
+    assert.deepEqual(recorteOfOutput(out), { ward: "10", from: "2025", to: "2025" });
+    assert.equal(entryFromTool("triage_verdict", out, meta), null);
+  });
+
+  it("CSV com aspas e sem abrir fórmula; Markdown com tabela, ressalvas e SQL", () => {
+    const e = entryFromTool("rank_by", { datasetTitle: "Cortes", metric: "cuts", by: "ward", rows: [{ key: "10", label: "Ward 10, Spadina", value: 5, rate: null }], caveats: ["x"] }, meta)!;
+    assert.equal(toCsv(e), 'ward,cuts,taxa\r\n"Ward 10, Spadina",5,\r\n');
+    const f = entryFromTool("run_query", { purpose: "p", columns: ["a"], rows: [{ a: "=1+1" }, { a: "x|y" }], sql: "SELECT a" }, meta)!;
+    assert.equal(toCsv(f), "a\r\n'=1+1\r\nx|y\r\n");
+    const md = toMarkdown([e, f], "agora");
+    assert.match(md, /## 1\. Cortes: ranking por ward/);
+    assert.match(md, /\| Ward 10, Spadina \| 5 \|  \|/);
+    assert.match(md, /x\\\|y/);
+    assert.match(md, /- x/);
+    assert.match(md, /```sql\nSELECT a\n```/);
+  });
+
+  it("corta em 500 linhas guardando o total; nome de arquivo seguro", () => {
+    const rows = Array.from({ length: 700 }, (_, i) => ({ cell: `c${i}`, ward: "1", value: i }));
+    const e = entryFromTool("show_on_map", { datasetTitle: "Alvarás", metric: "permits", cells: rows }, meta)!;
+    assert.equal(e.rows.length, 500);
+    assert.equal(e.totalRows, 700);
+    assert.equal(fileName("Alvarás: ranking por ward / 2025", "csv"), "alvaras-ranking-por-ward-2025.csv");
   });
 });

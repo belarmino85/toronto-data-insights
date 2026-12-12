@@ -25,7 +25,9 @@ import { specFromTool, suggestNext } from "@/lib/chat/suggest";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { getModel } from "@/lib/llm";
 import { systemPrompt } from "@/lib/prompt";
+import { parseRecorte, recorteInstruction } from "@/lib/chat/recorte";
 import { buildTools, TOOL_NAMES } from "@/lib/tools";
+import { withRecorte } from "@/lib/tools/recorte";
 
 export const maxDuration = 60;
 
@@ -55,7 +57,7 @@ export async function POST(req: Request) {
   const raw = await req.text();
   if (raw.length > MAX_BODY_BYTES) return jsonError(413, "Conversa longa demais: comece uma nova.");
 
-  let body: { messages?: unknown; model?: string };
+  let body: { messages?: unknown; model?: string; recorte?: unknown };
   try {
     body = JSON.parse(raw);
   } catch {
@@ -77,8 +79,13 @@ export async function POST(req: Request) {
     return fixedReply(OUT_OF_SCOPE_REPLY);
   }
 
-  const [catalog, instructions] = await Promise.all([getCatalog(), systemPrompt(researchStage(input.history))]);
-  const tools = buildTools(catalog);
+  const [catalog, basePrompt] = await Promise.all([getCatalog(), systemPrompt(researchStage(input.history))]);
+  // Recorte do estudo (região e período do topo da tela): validado contra o catálogo e aplicado
+  // pelas ferramentas onde a entrada não trouxe ward ou período (lib/chat/recorte.ts).
+  const recorte = parseRecorte(body.recorte, catalog.wards.map((w) => w.ward));
+  const wardName = (w: string) => catalog.wards.find((x) => x.ward === w)?.name ?? null;
+  const instructions = basePrompt + recorteInstruction(recorte, wardName);
+  const tools = withRecorte(buildTools(catalog), recorte, catalog);
   const { model } = getModel(body.model, { allowPaid });
   const recorder = new TurnRecorder(input.question);
   const usage = { steps: 0, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, costUsd: 0 };
