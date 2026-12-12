@@ -129,7 +129,8 @@ describe("eventos e sinais", () => {
   });
 
   it("termos de sugestão do título, sem palavras genéricas", () => {
-    assert.deepEqual(titleKeywords("Pontos de endereco municipais (Toronto One Address Repository)"), ["pontos", "endereco"]);
+    assert.deepEqual(titleKeywords("Pontos de endereco municipais (Toronto One Address Repository)"), ["endereco"]);
+    assert.deepEqual(titleKeywords("Ocorrencias atendidas pelos bombeiros, 2012"), ["bombeiros"]);
   });
 });
 

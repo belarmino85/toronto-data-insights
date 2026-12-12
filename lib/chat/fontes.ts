@@ -61,10 +61,13 @@ type Matchable = Pick<DatasetInfo, "name" | "title" | "keywords">;
  */
 export function suggestFontes(question: string, facts: readonly Matchable[], selected: readonly string[], max = 3): FonteSugerida[] {
   const q = strip(question);
+  const hits = (d: Matchable) => d.keywords.filter((k) => new RegExp(`(^|[^a-z0-9])${escape(k)}`).test(q));
+  // Termos que uma fonte do estudo já cobre não motivam sugestão ("bombeiros" com Incêndios já escolhida).
+  const covered = new Set(facts.filter((d) => selected.includes(d.name)).flatMap(hits));
   const out: FonteSugerida[] = [];
   for (const d of facts) {
     if (selected.includes(d.name)) continue;
-    const hit = d.keywords.find((k) => new RegExp(`(^|[^a-z0-9])${escape(k)}`).test(q));
+    const hit = hits(d).find((k) => !covered.has(k));
     if (hit) out.push({ name: d.name, title: d.title, reason: `a pergunta fala em "${hit}"` });
     if (out.length === max) break;
   }

@@ -536,6 +536,13 @@ describe("fontes do estudo", () => {
       [["bridges", 'a pergunta fala em "ponte"'], ["permits", 'a pergunta fala em "alvara"']],
     );
     assert.deepEqual(suggestFontes("Alvarás por ward", fs, ["permits"]), []);
+    // termo já coberto por uma fonte do estudo não sugere outra fonte com o mesmo termo
+    const fire = [
+      { name: "fire_incidents", title: "Incendios atendidos pelos bombeiros", keywords: ["incendios", "bombeiros"] },
+      { name: "fire_2012", title: "Ocorrencias dos bombeiros, 2012", keywords: ["bombeiros"] },
+    ];
+    assert.deepEqual(suggestFontes("Quais wards tiveram mais incêndios atendidos pelos bombeiros?", fire, ["fire_incidents"]), []);
+    assert.deepEqual(suggestFontes("ocorrências dos bombeiros", fire, []).map((s) => s.name), ["fire_incidents", "fire_2012"]);
     // "bell" não casa no meio de "rebelde"; "vala" casa em "valas"
     assert.deepEqual(suggestFontes("um bairro rebelde com valas", fs, []).map((s) => s.name), ["cuts"]);
   });

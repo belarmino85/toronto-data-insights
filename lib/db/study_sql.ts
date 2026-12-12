@@ -156,6 +156,8 @@ export function pickDimensions(stats: readonly ColumnStats[], rows: number): Rec
 const STOP = new Set([
   "toronto", "dados", "data", "desde", "para", "pela", "pelo", "com", "dos", "das", "por", "municipais", "municipal",
   "cidade", "city", "ativos", "ativas", "atual", "atuais", "lista", "registro", "registros", "arquivo", "camada",
+  "pelos", "pelas", "sobre", "entre", "outros", "outras", "todos", "todas", "partir", "anteriores", "fechados", "abertos",
+  "atendidos", "atendidas", "ocorrencias", "dados", "informacoes", "resumo", "localizacoes", "locais", "pontos", "camadas",
 ]);
 const strip = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
