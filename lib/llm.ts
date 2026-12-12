@@ -3,6 +3,10 @@ import "server-only";
 import type { LanguageModelV4, LanguageModelV4CallOptions } from "@ai-sdk/provider";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 
+import { modelGroups } from "./llm_groups.ts";
+
+export { modelGroups };
+
 /**
  * Modelos via OpenRouter, na ordem de OPENROUTER_LLM_MODEL_001..004, em duas camadas:
  * - a OpenRouter troca de modelo sozinha dentro de um grupo (parâmetro `models`, no máximo 3);
@@ -10,7 +14,7 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider";
  */
 
 /** Limite da OpenRouter para o parâmetro `models`. */
-export const OPENROUTER_MAX_MODELS = 3;
+export { OPENROUTER_MAX_MODELS } from "./llm_groups.ts";
 
 const MODEL_VARS = [
   "OPENROUTER_LLM_MODEL_001",
@@ -32,11 +36,6 @@ export function modelOrder(preferred?: string | null): string[] {
   return models;
 }
 
-export function modelGroups(order: string[], size = OPENROUTER_MAX_MODELS): string[][] {
-  const groups: string[][] = [];
-  for (let i = 0; i < order.length; i += size) groups.push(order.slice(i, i + size));
-  return groups;
-}
 
 function withModels(options: LanguageModelV4CallOptions, models: string[]): LanguageModelV4CallOptions {
   const po = options.providerOptions ?? {};

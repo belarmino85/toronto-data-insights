@@ -438,3 +438,11 @@ describe("parada do turno", () => {
     assert.equal(answeredAndSuggested({ steps: [step("", "triage_verdict"), step("Não dá.", "suggest_next_steps")] }), true);
   });
 });
+
+describe("grupos de modelos", () => {
+  it("separa pagos de gratuitos e respeita o tamanho máximo", async () => {
+    const { modelGroups } = await import("../lib/llm_groups.ts");
+    assert.deepEqual(modelGroups(["a/pago", "b:free", "c:free", "d:free", "e:free"]), [["a/pago"], ["b:free", "c:free", "d:free"], ["e:free"]]);
+    assert.deepEqual(modelGroups(["a:free", "b/pago", "c/pago"]), [["a:free"], ["b/pago", "c/pago"]]);
+  });
+});
