@@ -286,6 +286,16 @@ Fases D e E (mesmo dia):
 
 Medição em produção: as perguntas de prazo de alvará, endereços com alvará e corte em 2025, idade das pontes por tipo e demolições com corte da Toronto Hydro saíram com uma consulta cada e 4 chamadas ao modelo (catálogo, triagem, consulta, texto), com custo de US$ 0 a 0,0019 por pergunta, contra US$ 0,0148 da pergunta de cruzamento na medição da seção 2.2. Os números conferem com os do banco.
 
-Pendente: sessão anônima com cookie e Turnstile (decisão da seção 8); botões do cartão "Entendi assim" que editam a ficha sem chamar o modelo; sugestões a partir das ferramentas prontas (hoje só `query_data` alimenta os recortes); mapa coroplético por ward na apresentação por regras.
+Pendentes das fases D e E, resolvidos no mesmo dia:
+
+| Item | Onde | Observação |
+| :--- | :--- | :--- |
+| Narração antes do resultado | `lib/chat/narration.ts` | O texto de cada passo fica retido até o fim do passo; passos que chamam ferramenta não mostram texto. A resposta final chega de uma vez, ao fim do passo |
+| Ajuste por clique, sem modelo | `lib/queries/adjust.ts`, `app/api/query/route.ts`, `components/tools/query_data.tsx` | Ano anterior ou seguinte, todo o período, agrupar por ward, mês ou ano, sem agrupamento, tirar um filtro, normalizar por km², inverter o modo do cruzamento; mesmas validações e cache de `query_data`; "Voltar ao original" |
+| Normalização em `query_data` | `lib/queries/spec.ts` | Por km², km de via ou ponto de endereço, com agrupamento por ward ou célula |
+| Mapa na escolha por regras | `lib/presentation.ts`, `components/tools/ResultView.tsx`, `app/api/wards/route.ts` | Células H3 direto; wards (8 ou mais) pintados pelas suas células, servidas por `/api/wards` com cache de um dia |
+| Sugestões depois das ferramentas prontas | `lib/chat/suggest.ts` (`specFromTool`) | Ranking, série, mapa e indicador viram uma ficha equivalente: a sugestão não repete o recorte mostrado |
+
+Pendente: sessão anônima com cookie e Turnstile (decisão da seção 8). O ajuste por clique não entra no contexto da conversa: a pergunta seguinte parte do resultado original.
 
 Decisão sobre cotas persistentes (2026-12-12): por ora fica a cota por instância, sem serviço novo. O Upstash Redis no plano gratuito está registrado como upgrade futuro no Roadmap (v1.1): cota diária por sessão e por IP compartilhada entre as instâncias, com uma ADR antes de entrar, por ser um serviço externo novo. A troca fica restrita a `overDailyQuota` em `lib/chat/budget.ts`.
