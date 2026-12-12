@@ -24,6 +24,7 @@ export async function GET() {
       ok: true,
       coldStart,
       dbSource: source.mode,
+      dbPathname: source.pathname,
       dbDownloadMs: source.downloadMs,
       dbBytes: source.bytes,
       msSinceProcessStart: Date.now() - processStartedAt,

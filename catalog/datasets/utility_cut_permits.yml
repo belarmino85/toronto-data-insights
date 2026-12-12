@@ -22,9 +22,10 @@ dimensions:
   status: permit_status
 metrics:
   cuts: count(*)
-  cut_days: sum(greatest(date_diff('day', proposed_from_date, proposed_to_date), 0) + 1)
+  cut_days: sum(date_diff('day', t_start, coalesce(t_end, t_start)) + 1)
 coverage_notes:
-  - "~99% das licenças localizadas (65% por ponto de endereço, 34% por interseção)."
+  - "99,35% das licenças localizadas (65% por ponto de endereço, 34% por interseção; medido em 11/12/2026)."
+  - "intersection_file repete cerca de 2.100 interseções com a mesma geometria; o cruzamento usa uma linha por chave."
   - "A fonte tem datas até o ano 9960; datas fora do intervalo válido são descartadas."
   - "client_name tem variações por divisão; client_group agrupa por organização."
 refresh: semanal (observada às sextas, ~03:38 UTC)

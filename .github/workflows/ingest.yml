@@ -1,0 +1,109 @@
+name: Ingestao
+
+# Gera o núcleo de dados a partir dos manifestos e publica o banco no Blob privado da Vercel
+# (PRD seção 12, ADR-001). Pula quando nem as fontes (status.json do lakehouse) nem o código
+# da ingestão mudaram. Em caso de falha abre (ou comenta) a issue "Ingestao falhou".
+
+on:
+  repository_dispatch:
+    types: [lakehouse-published]
+  schedule:
+    - cron: "23 14 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Gerar e publicar mesmo sem mudanca"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ingest
+  cancel-in-progress: false
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Impressao digital (fontes + codigo)
+        id: fp
+        run: |
+          uv sync
+          uv run python -m ingestion.fingerprint --out fingerprint.json
+          state=$(node scripts/blob-db.mjs check fingerprint.json)
+          if [ "${{ inputs.force }}" = "true" ]; then state=changed; fi
+          echo "state=$state" >> "$GITHUB_OUTPUT"
+          echo "Estado: $state" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Testes da ingestao e validacao dos manifestos
+        if: steps.fp.outputs.state == 'changed'
+        run: |
+          uv run python -m pytest -q
+          uv run python -m ingestion.validate --remote
+
+      - name: Gerar banco (inclui os testes de dados)
+        if: steps.fp.outputs.state == 'changed'
+        run: uv run python -m ingestion.build_db --require-geo
+
+      - name: Testes dos limites do banco
+        if: steps.fp.outputs.state == 'changed'
+        run: npm run test:db
+
+      - name: Publicar no Blob
+        if: steps.fp.outputs.state == 'changed'
+        run: node scripts/blob-db.mjs publish fingerprint.json | tee publish.json
+
+      - name: Resumo
+        if: steps.fp.outputs.state == 'changed'
+        run: |
+          {
+            echo "## Ingestao publicada"
+            echo
+            echo '```json'
+            cat publish.json
+            echo
+            jq '{size_mb, size_before_compaction_mb, build_seconds, core, coverage}' data/build_report.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ingest-report
+          path: |
+            fingerprint.json
+            data/build_report.json
+          if-no-files-found: ignore
+
+      - name: Abrir issue em caso de falha
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Ingestao falhou"
+          body="Execucao: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} (gatilho: ${{ github.event_name }})"
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number --jq '.[0].number')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi

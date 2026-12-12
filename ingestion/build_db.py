@@ -2,9 +2,9 @@
 
 Uso: uv run python -m ingestion.build_db [--out data/toronto.duckdb] [--only nome1,nome2]
 
-Fase 1 (prova de conceito do ADR-001): carrega as tabelas de origem, aplica a limpeza,
-cria as dimensões mapeadas, o catálogo e os comentários, e testa as extensões spatial e h3.
-Eventos, sinais e normalizadores entram na Fase 2.
+Carrega as tabelas de origem, aplica a limpeza e as dimensões mapeadas, liga tudo aos eixos
+comuns (events, event_cells, signals, normalizers; ver ingestion/core.py), mede a cobertura,
+grava o catálogo e os comentários e roda os testes de dados (ingestion/checks.py).
 O banco é montado num arquivo temporário e só substitui o anterior se tudo der certo.
 """
 
@@ -20,7 +20,9 @@ from pathlib import Path
 import duckdb
 import yaml
 
+from ingestion import core
 from ingestion.catalog import ROOT, Manifest, load_manifests, validate
+from ingestion.checks import run_checks
 
 DEFAULT_OUT = ROOT / "data" / "toronto.duckdb"
 
@@ -34,14 +36,13 @@ def _lit(text: str) -> str:
 
 
 def setup_extensions(con: duckdb.DuckDBPyConnection, require_geo: bool) -> bool:
-    """Carrega httpfs e, se possível, spatial + h3. Retorna se as extensões geo estão disponíveis.
+    """Carrega httpfs e, se possível, h3. Retorna se a extensão geo está disponível.
 
     Em máquinas Windows com Controle de Aplicativos, as extensões nativas podem ser bloqueadas;
     o build local segue sem a etapa geo. No CI (Linux), use --require-geo.
     """
     con.execute("INSTALL httpfs; LOAD httpfs;")
     try:
-        con.execute("INSTALL spatial; LOAD spatial;")
         con.execute("INSTALL h3 FROM community; LOAD h3;")
         return True
     except duckdb.Error as exc:
@@ -88,41 +89,34 @@ def apply_mapped_dimensions(con: duckdb.DuckDBPyConnection, m: Manifest) -> None
         )
 
 
-def write_catalog(con: duckdb.DuckDBPyConnection, manifests: list[Manifest], stats: dict) -> None:
+def write_catalog(
+    con: duckdb.DuckDBPyConnection, manifests: list[Manifest], stats: dict, coverage: dict
+) -> None:
     con.execute(
         """
         CREATE OR REPLACE TABLE catalog_datasets (
             name VARCHAR PRIMARY KEY, title_pt VARCHAR, description_pt VARCHAR, role VARCHAR,
-            source VARCHAR, row_count BIGINT, manifest JSON, loaded_at TIMESTAMPTZ
+            source VARCHAR, row_count BIGINT, spatial_coverage DOUBLE, temporal_coverage DOUBLE,
+            t_min DATE, t_max DATE, coverage JSON, manifest JSON, loaded_at TIMESTAMPTZ
         )
         """
     )
     for m in manifests:
+        cov = coverage.get(m.name, {})
         con.execute(
-            "INSERT INTO catalog_datasets VALUES (?, ?, ?, ?, ?, ?, ?, now())",
+            "INSERT INTO catalog_datasets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, now())",
             [m.name, m.data["title_pt"], m.data["description_pt"], m.role, m.source,
-             stats[m.name]["rows"], json.dumps(m.data, ensure_ascii=False, default=str)],
+             stats[m.name]["rows"], cov.get("spatial"), cov.get("temporal"), cov.get("t_min"),
+             cov.get("t_max"), json.dumps(cov, ensure_ascii=False) if cov else None,
+             json.dumps(m.data, ensure_ascii=False, default=str)],
         )
         comment = f"{m.data['title_pt']}. {m.data['description_pt']} Grão: {m.data['grain']}."
         con.execute(f"COMMENT ON TABLE {_q(m.name)} IS {_lit(comment)}")
     con.execute(
         "COMMENT ON TABLE catalog_datasets IS "
-        "'Catálogo de datasets: conteúdo dos manifestos, contagem de linhas e data da carga.'"
+        "'Catálogo de datasets: conteúdo dos manifestos, contagem de linhas, cobertura espacial "
+        "e temporal medida (fração de registros localizados e com data válida) e data da carga.'"
     )
-
-
-def smoke_test_geo(con: duckdb.DuckDBPyConnection) -> dict:
-    """Prova que spatial + h3 funcionam sobre os dados: célula H3 res. 9 dos pontos de endereço."""
-    started = time.perf_counter()
-    row = con.execute(
-        """
-        WITH g AS (SELECT ST_GeomFromGeoJSON(geometry) AS geom FROM address_points LIMIT 50000)
-        SELECT count(*) AS points,
-               count(DISTINCT h3_latlng_to_cell(ST_Y(ST_Centroid(geom)), ST_X(ST_Centroid(geom)), 9)) AS cells
-        FROM g
-        """
-    ).fetchone()
-    return {"points": row[0], "distinct_h3_cells": row[1], "seconds": round(time.perf_counter() - started, 2)}
 
 
 def compact(path: Path) -> Path:
@@ -142,13 +136,17 @@ def compact(path: Path) -> Path:
     return target
 
 
-def build(out: Path, only: set[str] | None, require_geo: bool = False) -> dict:
+CORE_REFERENCES = {"address_points", "intersection_file", "toronto_centreline"}
+
+
+def build(out: Path, only: set[str] | None, require_geo: bool = False, checks: bool = True) -> dict:
     manifests = load_manifests()
     report = validate(manifests)
     if not report.ok:
         raise SystemExit("Manifestos inválidos:\n" + "\n".join(report.errors))
     if only:
-        manifests = [m for m in manifests if m.name in only]
+        # As referências são necessárias para localizar os fatos: sempre entram.
+        manifests = [m for m in manifests if m.name in only or m.name in CORE_REFERENCES]
 
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".building.duckdb")
@@ -167,15 +165,29 @@ def build(out: Path, only: set[str] | None, require_geo: bool = False) -> dict:
             rows = con.execute(f"SELECT count(*) FROM {_q(m.name)}").fetchone()[0]
             stats[m.name] = {"rows": rows, "seconds": round(time.perf_counter() - t0, 2)}
             print(f"  {m.name:<28} {rows:>9,} linhas  {stats[m.name]['seconds']:>6}s")
-        write_catalog(con, manifests, stats)
-        geo = (
-            smoke_test_geo(con)
-            if geo_available and any(m.name == "address_points" for m in manifests)
-            else None
-        )
+        t0 = time.perf_counter()
+        core.prepare_geo(con, manifests, geo_available)
+        core.build_events(con, manifests)
+        core.build_signals(con, manifests)
+        core.build_normalizers(con, geo_available)
+        core.write_core_comments(con)
+        coverage = core.measure_coverage(con, manifests)
+        core_stats = {
+            t: con.execute(f"SELECT count(*) FROM {t}").fetchone()[0]
+            for t in ("events", "event_cells", "signals", "normalizers")
+        }
+        core_stats["seconds"] = round(time.perf_counter() - t0, 2)
+        print(f"  núcleo: {core_stats}")
+        write_catalog(con, manifests, stats, coverage)
+        failures = run_checks(con, manifests, geo_available) if checks else []
         con.execute("CHECKPOINT")
     finally:
         con.close()
+
+    if failures:
+        # O banco anterior é preservado: um núcleo que falha nos testes nunca é publicado.
+        tmp.unlink(missing_ok=True)
+        raise SystemExit("Testes de dados falharam:\n  - " + "\n  - ".join(failures))
 
     uncompacted_mb = round(tmp.stat().st_size / 1e6, 1)
     compacted = compact(tmp)
@@ -187,8 +199,11 @@ def build(out: Path, only: set[str] | None, require_geo: bool = False) -> dict:
         "size_before_compaction_mb": uncompacted_mb,
         "build_seconds": round(time.perf_counter() - started, 1),
         "duckdb_version": duckdb.__version__,
+        "geo": geo_available,
         "tables": stats,
-        "geo_smoke_test": geo,
+        "core": core_stats,
+        "coverage": coverage,
+        "check_failures": failures,
     }
     (out.parent / "build_report.json").write_text(json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8")
     return result
@@ -198,11 +213,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--only", help="lista de datasets separados por vírgula")
-    parser.add_argument("--require-geo", action="store_true", help="falhar se spatial/h3 não carregarem (CI)")
+    parser.add_argument("--require-geo", action="store_true", help="falhar se a extensão h3 não carregar (CI)")
+    parser.add_argument("--no-checks", action="store_true", help="não rodar os testes de dados")
     args = parser.parse_args()
     only = set(args.only.split(",")) if args.only else None
-    result = build(args.out.resolve(), only, args.require_geo)
-    print(json.dumps({k: v for k, v in result.items() if k != "tables"}, indent=2, ensure_ascii=False))
+    result = build(args.out.resolve(), only, args.require_geo, checks=not args.no_checks)
+    print(json.dumps({k: v for k, v in result.items() if k not in ("tables", "coverage")}, indent=2, ensure_ascii=False))
+    print(json.dumps(result["coverage"], indent=2, ensure_ascii=False))
     return 0
 
 

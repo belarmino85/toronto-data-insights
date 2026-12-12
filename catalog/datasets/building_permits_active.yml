@@ -28,5 +28,5 @@ coverage_notes:
   - "185.222 linhas na fonte, 164.331 alvarás distintos: cada revisão é uma linha; a limpeza mantém só a revisão mais recente."
   - "est_const_cost é valor declarado pelo requerente (texto, com valores inválidos e muitos zeros), não custo real."
   - "builder_name preenchido em apenas 5,7% dos alvarás: rankings de construtoras não são representativos."
-  - "94% dos alvarás localizados por ponto de endereço."
+  - "91,0% dos alvarás localizados por ponto de endereço (medido em 11/12/2026, após manter só a revisão mais recente): 3,1% sem geo_id e 5,9% com geo_id ausente de address_points, provavelmente endereços aposentados."
 refresh: diária (observada entre 10:18 e 11:42 UTC)

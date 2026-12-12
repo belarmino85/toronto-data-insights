@@ -4,6 +4,7 @@ description_pt: Trechos da malha viária com nome e geometria. Base para quilôm
 role: reference
 source: hf://datasets/belarminodrive/toronto-infrastructure-lakehouse/silver/toronto_centreline.parquet
 grain: um trecho de via
+id: centreline_id
 select_columns: [centreline_id, linear_name_full, feature_code_desc, jurisdiction, from_intersection_id, to_intersection_id, geometry]
 space:
   strategy: line

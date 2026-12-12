@@ -71,6 +71,7 @@
         "start": { "type": "string" },
         "end": { "type": "string" },
         "granularity": { "enum": ["day", "month", "year"] },
+        "min_coverage": {"type": "number", "minimum": 0, "maximum": 1, "description": "Fracao minima de registros com data valida; abaixo disso a ingestao falha (padrao 0,5)."},
         "valid_range": {
           "type": "array", "minItems": 2, "maxItems": 2,
           "items": { "type": "string", "pattern": "^(\\d{4}-\\d{2}-\\d{2}|today([+-]\\d+y)?)$" }

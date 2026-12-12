@@ -69,7 +69,7 @@
 - Testes de dados derivados do manifesto (contrato de colunas, cobertura mínima, sinais não vazios)
 - Workflow `.github/workflows/ingest.yml`: `repository_dispatch` + cron `23 14 * * *` + manual; pula quando o `status.json` não mudou; issue em caso de falha
 
-**Critério de saída:** Execução manual gera o núcleo completo e passa nos testes; cobertura medida bate com a do PRD (≥ 94% alvarás, ≥ 99% cortes).
+**Critério de saída:** Execução manual gera o núcleo completo e passa nos testes; cobertura medida bate com a do PRD (≥ 94% alvarás, ≥ 99% cortes). Medido em 11/12/2026: alvarás 91,0% (os 94% eram sobre linhas brutas, com revisões; a diferença está documentada no manifesto) e cortes 99,35%.
 
 ---
 

@@ -167,9 +167,10 @@ A partir do manifesto, a ingestão gera automaticamente as linhas de eventos e s
 | Tabela | Grão | Conteúdo |
 | :--- | :--- | :--- |
 | `catalog_datasets` | 1 por dataset | Conteúdo do manifesto, contagem de linhas, cobertura espacial e temporal medida, data da última atualização |
-| `events` | 1 por registro de origem | `dataset`, `event_id`, `h3_9`, `ward`, `centreline_id`, `geom`, `t_start`, `t_end`, `category`, atributos principais |
-| `signals` | célula × mês × dataset × métrica × dimensão | Valor agregado; base de correlação, anomalias e defasagem |
-| `normalizers` | célula e ward | Área, km de via, pontos de endereço |
+| `events` | 1 por registro de origem | `dataset`, `event_id`, `located_by`, `lat`, `lon`, `h3_9`, `ward`, `centreline_id`, `t_start`, `t_end`, `time_grain`; atributos e dimensões ficam na tabela de origem, ligada por `event_id` |
+| `event_cells` | evento de linha × célula | Células H3 atravessadas por linhas (recapeamento, eixos de via) e os metros em cada uma |
+| `signals` | unidade (célula H3, ward ou cidade) × período × dataset × métrica × dimensão | Valor agregado; base de correlação, anomalias e defasagem. Na célula H3 só totais; dimensões nos níveis ward e cidade (controle de tamanho) |
+| `normalizers` | célula e ward | Área (km²), km de via (só classes viárias de `toronto_centreline`), pontos de endereço |
 | `findings` | 1 por descoberta | Ver seção 9 |
 
 Os marts gold já publicados (`mart_dig_once`, `mart_permit_audit`, `mart_bridge_preservation`) continuam disponíveis para os módulos temáticos.
@@ -180,7 +181,7 @@ Contagens verificadas em 11/12/2026.
 
 | Dataset | Linhas | Espaço | Tempo | Observações de qualidade |
 | :--- | ---: | :--- | :--- | :--- |
-| `building_permits_active` | 185.222 (164.331 alvarás distintos) | `geo_id` → ponto de endereço (94%) | `application_date`, `issued_date` | **Manter só a revisão mais recente** de cada alvará. `est_const_cost` é texto com valores inválidos e é valor declarado, não custo real. Construtora preenchida em apenas 5,7% |
+| `building_permits_active` | 185.222 (164.331 alvarás distintos) | `geo_id` → ponto de endereço (94% das linhas brutas; 91,0% dos alvarás após manter a revisão mais recente) | `application_date`, `issued_date` | **Manter só a revisão mais recente** de cada alvará. `est_const_cost` é texto com valores inválidos e é valor declarado, não custo real. Construtora preenchida em apenas 5,7% |
 | `utility_cut_permits` | 88.927 | `geo_id` → endereço (65%) ou interseção (34%) | `proposed_from_date` a `proposed_to_date` | Datas absurdas (até 9960). `client_name` agrupado em `client_group` |
 | `road_resurfacing` | 1.588 | Linha (MultiLineString) | `start_year` (sem data mensal) | **Não carregar** `contact_name` e `contact_email` |
 | `bridge_structures` | 1.829 | Ponto | `last_insp`, `next_insp` | `condition` com 27 variações → `condition_class` |
@@ -450,7 +451,7 @@ O banco impõe os limites, não o prompt.
 | Pular sem mudança | Cada execução | Compara o `status.json` do HF com a última ingestão |
 | Testes de dados | Cada execução | Contrato de colunas, cobertura espacial e temporal mínima declarada no manifesto, sinais não vazios |
 | Descobertas | Após testes, se houve mudança | Job da seção 9 |
-| Publicação | Após testes | A: novo arquivo + deploy hook; B: troca atômica no MotherDuck |
+| Publicação | Após testes | A2 (ADR-001): nova versão do arquivo no Blob privado da Vercel e troca do ponteiro `db/current.json`, sem deploy; B: troca atômica no MotherDuck |
 | Falha | Cada execução | Issue automática "Ingestão falhou" |
 
 O envio do `repository_dispatch` exige um passo novo no `daily_pipeline.yml` do repositório `toronto-infrastructure-lakehouse`.

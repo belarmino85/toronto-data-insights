@@ -57,7 +57,7 @@ npm run test:db            # limites do banco (node:test; requer data/toronto.du
 uv sync                    # dependências da ingestão (pyproject.toml na raiz)
 npm run ingest:test        # testes da ingestão (uv run python -m pytest -q)
 npm run ingest:validate    # valida manifestos, inclusive colunas na fonte
-npm run ingest:build       # gera data/toronto.duckdb
+npm run ingest:build       # gera data/toronto.duckdb (núcleo + testes de dados; falha se algum teste falhar)
 ```
 
 Use `python -m pytest`, não o executável `pytest`: nesta máquina o Controle de Aplicativos do Windows bloqueia executáveis e binários nativos do ambiente virtual. Pelo mesmo motivo, as extensões `spatial`/`h3` e o binário do DuckDB para Node não carregam localmente; o workflow `phase1-poc.yml` roda tudo no Linux (ver `docs/adr/001-banco-analitico.md`).

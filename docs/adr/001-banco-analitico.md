@@ -62,6 +62,8 @@ Vercel (deploy de teste, plano Hobby, região `iad1`, opção A2 — banco num B
 | Requisições seguintes, no cliente (Brasil → `iad1`) | ~0,4 s, quase tudo latência de rede |
 | Segundo deploy: primeiro acesso no cliente / download | 3,2 s / 2,0 s (88.354.816 bytes) |
 
+Fase 2 (núcleo de dados: events, event_cells, signals, normalizers): o banco passou de 88,4 MB para **105,1 MB**, mesmo com os pontos guardando lat/lon no lugar do GeoJSON. Por tabela: `toronto_centreline` 22,8 MB (geometria GeoJSON), `address_points` 20,4 MB, alvarás 18,4 MB, `signals` 10,2 MB (996 mil linhas), `events` 8,4 MB. A publicação passou a usar versões com nome próprio e o ponteiro `db/current.json` (`scripts/blob-db.mjs`); envio de 105 MB em 20,6 s.
+
 Os dois critérios de aceite foram atendidos: cold start de 4,0 s (limite 5 s) e consulta quente de 5 ms (limite 300 ms). A folga do cold start é pequena: o banco não pode crescer muito sem as reduções de tamanho do item 4 da análise.
 
 ## Análise
