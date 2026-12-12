@@ -7,7 +7,7 @@ import {
   type Json,
 } from "@duckdb/node-api";
 
-import { resolveDbSource } from "./source";
+import { resolveDbSource } from "./source.ts";
 
 /**
  * Conexão DuckDB travada (PRD seção 11). O banco impõe os limites, não o prompt:
