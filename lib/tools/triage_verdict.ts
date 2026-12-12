@@ -3,7 +3,7 @@ import "server-only";
 import { tool } from "ai";
 import { z } from "zod";
 
-import { evaluateTriage, filterKey, QUESTION_TYPES, type FilterCounts, type TriageResult } from "../analyst/triage.ts";
+import { evaluateTriage, filterKey, invalidUses, QUESTION_TYPES, type FilterCounts, type TriageResult } from "../analyst/triage.ts";
 import type { Catalog, DatasetInfo } from "../catalog.ts";
 import { runReadOnlyQuery } from "../db/connection.ts";
 import { periodEnd, periodStart } from "../queries/builders.ts";
@@ -113,6 +113,8 @@ export function makeTriageVerdict(catalog: Catalog) {
         .describe("2 a 3 perguntas próximas que os dados do catálogo sustentam, com métricas objetivas."),
     }),
     execute: async (input): Promise<TriageVerdictOutput> => {
+      const invalid = invalidUses(catalog, input);
+      if (invalid) throw new Error(invalid);
       const counts = await filterCounts(catalog, input.filters, input.period);
       return evaluateTriage(catalog, { ...input, mechanism: input.mechanism ?? null }, counts);
     },

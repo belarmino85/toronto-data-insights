@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import { buildPlan, PlanError, type PlanInput } from "../lib/analyst/plan.ts";
 import { choosePresentation } from "../lib/analyst/presentation.ts";
 import { routeNextStep } from "../lib/analyst/routing.ts";
-import { effectiveType, evaluateTriage, filterKey, type TriageInput } from "../lib/analyst/triage.ts";
+import { effectiveType, evaluateTriage, filterKey, invalidUses, type TriageInput } from "../lib/analyst/triage.ts";
 import type { Catalog, DatasetInfo } from "../lib/catalog.ts";
 
 function ds(p: Partial<DatasetInfo> & { name: string }): DatasetInfo {
@@ -164,6 +164,14 @@ describe("triagem", () => {
     assert.equal(g.verdict, "reformular");
     const d = evaluateTriage(catalog, q({ question: "Valor declarado em 2025", datasets: ["permits"], uses: [{ dataset: "permits", kind: "attribute", name: "issue_date" }] }));
     assert.equal(d.verdict, "direto");
+  });
+
+  it("nome inventado em uses devolve os nomes válidos; fonte com termo como média continua faltante", () => {
+    const msg = invalidUses(catalog, { uses: [{ dataset: "cuts", kind: "metric", name: "cut_count" }, { dataset: "cuts", kind: "dimension", name: "ward" }] });
+    assert.match(msg!, /cuts\.cut_count.*métricas \[cuts\]/);
+    assert.equal(invalidUses(catalog, { uses: [{ dataset: "permits", kind: "attribute", name: "builder_name" }] }), null);
+    const r = evaluateTriage(catalog, q({ question: "A renda média dos bairros explica onde há mais alvarás?", question_type: "causal", datasets: ["permits"], missing_sources: ["renda média dos bairros"] }));
+    assert.equal(r.verdict, "inviavel");
   });
 
   it("culpa prevalece sobre dados faltantes", () => {

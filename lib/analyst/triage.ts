@@ -151,9 +151,29 @@ export function isAxis(info: DatasetInfo, name: string): boolean {
 }
 
 /** Itens de "missing" que não são dados: padrões e taxas são calculados pelas ferramentas. */
-const ANALYTIC = /padr[aã]o|anomal|fora_do|tend[eê]ncia|m[eé]dia|taxa|ranking|compara/i;
+const ANALYTIC = /padr[aã]o|anomal|fora_do|tend[eê]ncia/i;
 /** Itens de "missing" que são resolução de tempo: o critério de granularidade cuida deles. */
 const TIME_RESOLUTION = /mensal|m[eê]s|month|di[aá]ri|por dia|semana|precis[aã]o/i;
+
+/**
+ * Campos de "uses" que não existem no catálogo, com os nomes válidos de cada fonte. A ferramenta
+ * devolve isso como erro para o modelo corrigir; dado que não existe vai em missing_columns.
+ */
+export function invalidUses(catalog: Catalog, input: Pick<TriageInput, "uses">): string | null {
+  const bad = input.uses.filter((u) => {
+    const info = catalog.facts.find((d) => d.name === u.dataset);
+    return info && !(u.kind !== "metric" && isAxis(info, u.name)) && !resolveField(info, u);
+  });
+  if (!bad.length) return null;
+  const valid = [...new Set(bad.map((u) => u.dataset))].map((name) => {
+    const d = catalog.facts.find((x) => x.name === name)!;
+    return `${name}: métricas [${Object.keys(d.metrics).join(", ")}], dimensões [${Object.keys(d.dimensions).join(", ") || "nenhuma"}], atributos [${Object.keys(d.attributes).join(", ") || "nenhum"}]`;
+  });
+  return (
+    `Campos inexistentes em uses: ${bad.map((u) => `${u.dataset}.${u.name}`).join(", ")}. Nomes válidos: ${valid.join("; ")}. ` +
+    "Use um nome válido; se a pergunta pede um dado que não existe, coloque-o em missing_columns e tire-o de uses."
+  );
+}
 
 /** Campo do catálogo pelo nome ou pela coluna de origem (o modelo às vezes usa a coluna). */
 export function resolveField(info: DatasetInfo, u: { kind: "metric" | "dimension" | "attribute"; name: string }): string | null {
@@ -224,7 +244,7 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
     items
       .map((m) => m.trim())
       .filter((m) => m && !ANALYTIC.test(m) && !(coarseGrain && TIME_RESOLUTION.test(m)));
-  const missingSources = clean(input.missing_sources);
+  const missingSources = input.missing_sources.map((m) => m.trim()).filter(Boolean);
   const missingColumns = clean(input.missing_columns);
   // Num estudo, coluna ausente não impede testar a associação com o que existe; fonte ausente impede.
   const studyColumnsOnly = isStudy && missingSources.length === 0 && unknown.length === 0 && missingColumns.length > 0;
