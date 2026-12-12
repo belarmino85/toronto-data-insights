@@ -1,0 +1,353 @@
+/**
+ * Estatística dos métodos analíticos (PRD seção 8.8), em funções puras sobre dados já agregados
+ * por unidade e período. O SQL só agrega; o teste contra o acaso acontece aqui, com semente fixa,
+ * para ser reprodutível e testável com efeitos sintéticos conhecidos.
+ */
+
+/** Gerador pseudoaleatório com semente (mulberry32). */
+export function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function shuffle<T>(items: T[], random: () => number): T[] {
+  const out = items.slice();
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+/** Quantil com interpolação linear (q entre 0 e 1). */
+export function quantile(values: number[], q: number): number {
+  if (values.length === 0) return NaN;
+  const s = values.slice().sort((a, b) => a - b);
+  const pos = (s.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return s[lo] + (s[hi] - s[lo]) * (pos - lo);
+}
+
+export function pearson(x: number[], y: number[]): number {
+  const n = x.length;
+  if (n < 3) return NaN;
+  let mx = 0;
+  let my = 0;
+  for (let i = 0; i < n; i++) {
+    mx += x[i];
+    my += y[i];
+  }
+  mx /= n;
+  my /= n;
+  let sxy = 0;
+  let sxx = 0;
+  let syy = 0;
+  for (let i = 0; i < n; i++) {
+    const dx = x[i] - mx;
+    const dy = y[i] - my;
+    sxy += dx * dy;
+    sxx += dx * dx;
+    syy += dy * dy;
+  }
+  return sxx === 0 || syy === 0 ? NaN : sxy / Math.sqrt(sxx * syy);
+}
+
+/** Postos com média nos empates. */
+export function ranks(values: number[]): number[] {
+  const idx = values.map((v, i) => [v, i] as const).sort((a, b) => a[0] - b[0]);
+  const out = new Array<number>(values.length);
+  for (let i = 0; i < idx.length; ) {
+    let j = i;
+    while (j + 1 < idx.length && idx[j + 1][0] === idx[i][0]) j++;
+    const r = (i + j) / 2 + 1;
+    for (let k = i; k <= j; k++) out[idx[k][1]] = r;
+    i = j + 1;
+  }
+  return out;
+}
+
+export function spearman(x: number[], y: number[]): number {
+  return pearson(ranks(x), ranks(y));
+}
+
+const round = (v: number, d = 3) => (Number.isFinite(v) ? Math.round(v * 10 ** d) / 10 ** d : null);
+
+// --------------------------------------------------------------------------- coocorrência
+
+export type UnitPeriodCount = { unit: string; period: number; n: number };
+
+export type CoOccurrenceStats = {
+  /** Pares (A, B) na mesma unidade com B de 0 a `window` períodos depois de A. */
+  observed: number;
+  /** Esperado se os períodos de B fossem sorteados da distribuição geral de B (mesmas unidades). */
+  expected: number;
+  lift: number | null;
+  /** Faixa de 95% do lift sob o acaso (permutação temporal de B). */
+  chanceRange: [number | null, number | null];
+  pValue: number | null;
+  unitsWithA: number;
+  unitsWithBoth: number;
+  eventsA: number;
+  eventsBInUnitsWithA: number;
+  permutations: number;
+  /** Pares observados e esperados por período de A, para o gráfico. */
+  byPeriod: { period: number; observed: number; expected: number }[];
+};
+
+/**
+ * Coocorrência com permutação temporal: cada evento de B mantém sua unidade e recebe um período
+ * sorteado da distribuição geral de B. Assim o esperado já incorpora quantos B cada unidade tem
+ * (lugares movimentados têm mais de tudo) e a forma da série no tempo.
+ */
+export function coOccurrence(
+  a: UnitPeriodCount[],
+  b: UnitPeriodCount[],
+  bAll: { period: number; n: number }[],
+  opts: { window: number; permutations: number; seed: number },
+): CoOccurrenceStats {
+  const W = Math.max(0, Math.round(opts.window));
+  const domain = bAll.filter((r) => r.n > 0).sort((x, y) => x.period - y.period);
+  const totalB = domain.reduce((s, r) => s + r.n, 0);
+  const periods = domain.map((r) => r.period);
+  const cdf: number[] = [];
+  let acc = 0;
+  for (const r of domain) {
+    acc += r.n / (totalB || 1);
+    cdf.push(acc);
+  }
+
+  const aByUnit = new Map<string, UnitPeriodCount[]>();
+  for (const r of a) if (r.n > 0) aByUnit.set(r.unit, [...(aByUnit.get(r.unit) ?? []), r]);
+  const bByUnit = new Map<string, UnitPeriodCount[]>();
+  for (const r of b) if (r.n > 0 && aByUnit.has(r.unit)) bByUnit.set(r.unit, [...(bByUnit.get(r.unit) ?? []), r]);
+
+  // c_u(t): quantos A da unidade u "cobrem" o período t (A em t-W .. t)
+  const cover = (rows: UnitPeriodCount[], t: number) => rows.reduce((s, r) => (t >= r.period && t - r.period <= W ? s + r.n : s), 0);
+
+  let observed = 0;
+  let expected = 0;
+  let unitsWithBoth = 0;
+  let eventsB = 0;
+  const units: { nB: number; c: number[] }[] = [];
+  const obsByPeriod = new Map<number, number>();
+  const expByPeriod = new Map<number, number>();
+  for (const [unit, aRows] of aByUnit) {
+    const bRows = bByUnit.get(unit) ?? [];
+    const nB = bRows.reduce((s, r) => s + r.n, 0);
+    if (nB === 0) continue;
+    unitsWithBoth++;
+    eventsB += nB;
+    const c = periods.map((t) => cover(aRows, t));
+    units.push({ nB, c });
+    for (const ar of aRows) {
+      let pairs = 0;
+      let exp = 0;
+      for (const br of bRows) if (br.period >= ar.period && br.period - ar.period <= W) pairs += ar.n * br.n;
+      domain.forEach((d, i) => {
+        if (periods[i] >= ar.period && periods[i] - ar.period <= W) exp += ar.n * nB * (d.n / totalB);
+      });
+      observed += pairs;
+      expected += exp;
+      obsByPeriod.set(ar.period, (obsByPeriod.get(ar.period) ?? 0) + pairs);
+      expByPeriod.set(ar.period, (expByPeriod.get(ar.period) ?? 0) + exp);
+    }
+  }
+
+  const random = rng(opts.seed);
+  const draw = () => {
+    const u = random();
+    let lo = 0;
+    let hi = cdf.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (cdf[mid] < u) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  };
+  const nulls: number[] = [];
+  for (let p = 0; p < opts.permutations && totalB > 0; p++) {
+    let s = 0;
+    for (const u of units) for (let k = 0; k < u.nB; k++) s += u.c[draw()];
+    nulls.push(s);
+  }
+  const ge = nulls.filter((v) => v >= observed).length;
+  return {
+    observed,
+    expected: round(expected, 2) ?? 0,
+    lift: expected > 0 ? round(observed / expected) : null,
+    chanceRange: expected > 0 && nulls.length ? [round(quantile(nulls, 0.025) / expected), round(quantile(nulls, 0.975) / expected)] : [null, null],
+    pValue: nulls.length ? round((ge + 1) / (nulls.length + 1), 4) : null,
+    unitsWithA: aByUnit.size,
+    unitsWithBoth,
+    eventsA: a.reduce((s, r) => s + r.n, 0),
+    eventsBInUnitsWithA: eventsB,
+    permutations: nulls.length,
+    byPeriod: [...expByPeriod.keys()]
+      .sort((x, y) => x - y)
+      .map((p) => ({ period: p, observed: obsByPeriod.get(p) ?? 0, expected: round(expByPeriod.get(p) ?? 0, 2) ?? 0 })),
+  };
+}
+
+// --------------------------------------------------------------------------- defasagem
+
+export type LeadLagStats = {
+  lags: { lag: number; r: number | null; lo: number | null; hi: number | null }[];
+  bestLag: number | null;
+  bestR: number | null;
+  units: number;
+  periods: number;
+  permutations: number;
+};
+
+/** Matriz unidade × período, com zeros onde não houve registro. */
+export function toMatrix(rows: UnitPeriodCount[], units: string[], periods: number[]): number[][] {
+  const ui = new Map(units.map((u, i) => [u, i]));
+  const pi = new Map(periods.map((p, i) => [p, i]));
+  const m = units.map(() => new Array<number>(periods.length).fill(0));
+  for (const r of rows) {
+    const i = ui.get(r.unit);
+    const j = pi.get(r.period);
+    if (i !== undefined && j !== undefined) m[i][j] += r.n;
+  }
+  return m;
+}
+
+/** Remove a média de cada unidade e de cada período (tamanho da unidade e sazonalidade comum). */
+function demean(m: number[][]): number[][] {
+  const U = m.length;
+  const T = m[0]?.length ?? 0;
+  const row = m.map((r) => r.reduce((s, v) => s + v, 0) / T);
+  const col = Array.from({ length: T }, (_, j) => m.reduce((s, r) => s + r[j], 0) / U);
+  const grand = row.reduce((s, v) => s + v, 0) / U;
+  return m.map((r, i) => r.map((v, j) => v - row[i] - col[j] + grand));
+}
+
+function lagCorr(a: number[][], b: number[][], lag: number, order?: number[]): number {
+  let sab = 0;
+  let saa = 0;
+  let sbb = 0;
+  for (let i = 0; i < a.length; i++) {
+    const br = b[order ? order[i] : i];
+    for (let t = 0; t + lag < a[i].length; t++) {
+      sab += a[i][t] * br[t + lag];
+      saa += a[i][t] * a[i][t];
+      sbb += br[t + lag] * br[t + lag];
+    }
+  }
+  return saa === 0 || sbb === 0 ? NaN : sab / Math.sqrt(saa * sbb);
+}
+
+/**
+ * Correlação cruzada A(t) × B(t + k), somada sobre as unidades, depois de remover o efeito de
+ * cada unidade e de cada período. O acaso é estimado trocando as séries de B entre unidades.
+ */
+export function leadLag(a: number[][], b: number[][], opts: { maxLag: number; permutations: number; seed: number }): LeadLagStats {
+  const A = demean(a);
+  const B = demean(b);
+  const T = a[0]?.length ?? 0;
+  const maxLag = Math.max(0, Math.min(opts.maxLag, T - 3));
+  const random = rng(opts.seed);
+  const idx = a.map((_, i) => i);
+  const orders = a.length > 2 ? Array.from({ length: opts.permutations }, () => shuffle(idx, random)) : [];
+  const lags = [];
+  for (let k = 0; k <= maxLag; k++) {
+    const r = lagCorr(A, B, k);
+    const nulls = orders.map((o) => lagCorr(A, B, k, o)).filter(Number.isFinite);
+    lags.push({ lag: k, r: round(r), lo: nulls.length ? round(quantile(nulls, 0.025)) : null, hi: nulls.length ? round(quantile(nulls, 0.975)) : null });
+  }
+  const valid = lags.filter((l) => l.r !== null);
+  const best = valid.length ? valid.reduce((m, l) => ((l.r as number) > (m.r as number) ? l : m)) : null;
+  return { lags, bestLag: best?.lag ?? null, bestR: best?.r ?? null, units: a.length, periods: T, permutations: orders.length };
+}
+
+// --------------------------------------------------------------------------- correlação
+
+export type CorrelateStats = {
+  rho: number | null;
+  interval: [number | null, number | null];
+  pValue: number | null;
+  n: number;
+  permutations: number;
+};
+
+/** Spearman com intervalo por reamostragem (bootstrap) e valor-p por permutação. */
+export function correlate(x: number[], y: number[], opts: { permutations: number; bootstrap: number; seed: number }): CorrelateStats {
+  const n = x.length;
+  const rho = spearman(x, y);
+  if (!Number.isFinite(rho)) return { rho: null, interval: [null, null], pValue: null, n, permutations: 0 };
+  const random = rng(opts.seed);
+  const boots: number[] = [];
+  for (let b = 0; b < opts.bootstrap; b++) {
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const j = Math.floor(random() * n);
+      xs.push(x[j]);
+      ys.push(y[j]);
+    }
+    const r = spearman(xs, ys);
+    if (Number.isFinite(r)) boots.push(r);
+  }
+  const rx = ranks(x);
+  const ry = ranks(y);
+  let ge = 0;
+  for (let p = 0; p < opts.permutations; p++) {
+    if (Math.abs(pearson(rx, shuffle(ry, random))) >= Math.abs(rho)) ge++;
+  }
+  return {
+    rho: round(rho),
+    interval: boots.length ? [round(quantile(boots, 0.025)), round(quantile(boots, 0.975))] : [null, null],
+    pValue: opts.permutations ? round((ge + 1) / (opts.permutations + 1), 4) : null,
+    n,
+    permutations: opts.permutations,
+  };
+}
+
+// --------------------------------------------------------------------------- anomalias
+
+export type Anomaly = {
+  unit: string;
+  period: number;
+  value: number;
+  baseline: number;
+  lastYear: number | null;
+  score: number;
+};
+
+/**
+ * Desvio contra a média dos 12 períodos anteriores, com desvio-padrão mínimo de raiz(média)
+ * (contagens têm ruído de Poisson), e o mesmo período do ano anterior como referência.
+ * Só avalia períodos a partir de `from` com 12 períodos de histórico.
+ */
+export function anomalies(
+  series: Map<string, Map<number, number>>,
+  opts: { from: number; to: number; threshold: number; limit: number; minBaseline?: number },
+): { items: Anomaly[]; tested: number; flagged: number } {
+  const items: Anomaly[] = [];
+  let tested = 0;
+  for (const [unit, values] of series) {
+    for (let t = opts.from; t <= opts.to; t++) {
+      const hist = Array.from({ length: 12 }, (_, k) => values.get(t - 12 + k) ?? 0);
+      const mean = hist.reduce((s, v) => s + v, 0) / 12;
+      const v = values.get(t) ?? 0;
+      if (mean === 0 && v === 0) continue;
+      tested++;
+      const sd = Math.sqrt(hist.reduce((s, h) => s + (h - mean) ** 2, 0) / 11);
+      const score = (v - mean) / Math.max(sd, Math.sqrt(Math.max(mean, 1)));
+      const low = score < 0 && mean < (opts.minBaseline ?? 5);
+      if (Math.abs(score) >= opts.threshold && !low) {
+        items.push({ unit, period: t, value: v, baseline: round(mean, 2) ?? 0, lastYear: values.has(t - 12) ? (values.get(t - 12) as number) : null, score: round(score, 2) ?? 0 });
+      }
+    }
+  }
+  items.sort((x, y) => Math.abs(y.score) - Math.abs(x.score));
+  return { items: items.slice(0, opts.limit), tested, flagged: items.length };
+}

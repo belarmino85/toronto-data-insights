@@ -21,6 +21,10 @@ import { resolveDbSource } from "./source.ts";
 export const LIMITS = {
   timeoutMs: 5_000,
   maxRows: 10_000,
+  /** Consultas analíticas montadas pelo servidor (nunca SQL do modelo): resultado agregado maior. */
+  analyticMaxRows: 200_000,
+  /** Tempo por consulta do estudo completo aprovado (PRD seção 8.9). */
+  analyticTimeoutMs: 20_000,
   memoryLimit: "1GB",
   threads: 2,
 } as const;
@@ -92,18 +96,30 @@ async function assertSingleSelect(connection: DuckDBConnection, sql: string) {
  * Executa uma consulta de leitura com os limites da plataforma.
  * O SQL é envolvido num LIMIT externo (maxRows + 1) para detectar truncamento.
  */
-export async function runReadOnlyQuery(
-  sql: string,
-  options: {
-    timeoutMs?: number;
-    maxRows?: number;
-    signal?: AbortSignal;
-    /** Valores dos marcadores `?` (consultas prontas); nunca concatene valores no SQL. */
-    params?: DuckDBValue[];
-  } = {},
-): Promise<QueryResult> {
+type QueryOptions = {
+  timeoutMs?: number;
+  maxRows?: number;
+  signal?: AbortSignal;
+  /** Valores dos marcadores `?` (consultas prontas); nunca concatene valores no SQL. */
+  params?: DuckDBValue[];
+};
+
+export function runReadOnlyQuery(sql: string, options: QueryOptions = {}): Promise<QueryResult> {
+  return runLimited(sql, options, LIMITS.maxRows);
+}
+
+/**
+ * Consultas dos métodos analíticos, montadas pelo servidor com parâmetros. Mesmas travas
+ * (somente leitura, uma instrução SELECT, interrupção por tempo); muda só o teto de linhas do
+ * resultado, que aqui é agregado por unidade e período, e o tempo máximo (20 s, PRD 8.9).
+ */
+export function runAnalyticQuery(sql: string, options: QueryOptions = {}): Promise<QueryResult> {
+  return runLimited(sql, { ...options, timeoutMs: Math.min(options.timeoutMs ?? LIMITS.timeoutMs, LIMITS.analyticTimeoutMs) }, LIMITS.analyticMaxRows);
+}
+
+async function runLimited(sql: string, options: QueryOptions, cap: number): Promise<QueryResult> {
   const timeoutMs = options.timeoutMs ?? LIMITS.timeoutMs;
-  const maxRows = Math.min(options.maxRows ?? LIMITS.maxRows, LIMITS.maxRows);
+  const maxRows = Math.min(options.maxRows ?? cap, cap);
   const trimmed = sql.trim().replace(/;\s*$/, "");
 
   const connection = await openLockedConnection();

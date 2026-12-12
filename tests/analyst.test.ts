@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { buildPlan, PlanError, type PlanInput } from "../lib/analyst/plan.ts";
+import { anomalies, coOccurrence, correlate, leadLag, rng, type UnitPeriodCount } from "../lib/analyst/stats.ts";
 import { choosePresentation } from "../lib/analyst/presentation.ts";
 import { routeNextStep } from "../lib/analyst/routing.ts";
 import { effectiveType, evaluateTriage, filterKey, invalidUses, type TriageInput } from "../lib/analyst/triage.ts";
@@ -239,6 +240,120 @@ describe("plano", () => {
     assert.throws(() => buildPlan(catalog, { ...base, sources: [base.sources[0]] }), /cruza duas fontes/);
     assert.throws(() => buildPlan(catalog, { ...base, sources: [{ dataset: "capital", metric: "projects" }, base.sources[0]] }), /não tem localização/);
     assert.throws(() => buildPlan(catalog, { ...base, sources: [{ dataset: "cuts", metric: "permits" }, base.sources[1]] }), /métrica/);
+  });
+});
+
+describe("plano: correções para a execução", () => {
+  const base: PlanInput = {
+    question_reframed: "q",
+    hypothesis: "h",
+    sources: [{ dataset: "resurfacing", metric: "projects" }, { dataset: "cuts", metric: "cuts" }],
+    period: { from: "2026", to: "2026" },
+    spatial_unit: "centreline",
+    time_unit: "year",
+    method: "co_occurrence",
+    normalize: "none",
+    window: { months: 18, distance_m: 50 },
+    presentation: { shape: "effect" },
+  };
+
+  it("devolve o plano corrigido em spec, que a execução revalida", () => {
+    const p = buildPlan(catalog, base);
+    assert.equal(p.spec.spatial_unit, "h3_9");
+    assert.equal(p.spec.window?.months, 24);
+    assert.equal(p.spec.period.to, "2026-12-31");
+    assert.equal(p.sample.kind, "units");
+    assert.ok(p.corrections.some((c) => /trecho de via/.test(c)));
+    assert.ok(p.corrections.some((c) => /aproximada/.test(c)));
+    assert.deepEqual(buildPlan(catalog, p.spec).spec, p.spec);
+  });
+
+  it("filtro na célula vira ward; anomalia exige mês; um filtro por fonte", () => {
+    const f = buildPlan(catalog, { ...base, method: "correlate", sources: [{ dataset: "cuts", metric: "cuts", filters: [{ dimension: "client_group", value: "x" }] }, { dataset: "permits", metric: "permits" }], time_unit: "month", period: { from: "2025", to: "2025" } });
+    assert.equal(f.spec.spatial_unit, "ward");
+    assert.throws(() => buildPlan(catalog, { ...base, method: "anomalies", sources: [base.sources[0]] }), /time_unit = month/);
+    assert.throws(
+      () => buildPlan(catalog, { ...base, sources: [{ dataset: "cuts", metric: "cuts", filters: [{ dimension: "client_group", value: "a" }, { dimension: "client_group", value: "b" }] }, base.sources[0]] }),
+      /um filtro por fonte/,
+    );
+  });
+});
+
+/** Inteiro aleatório em [lo, hi]. */
+const int = (r: () => number, lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
+
+describe("métodos com efeito sintético conhecido", () => {
+  function coData(planted: boolean) {
+    const r = rng(7);
+    const a: UnitPeriodCount[] = [];
+    const b: UnitPeriodCount[] = [];
+    for (let u = 0; u < 300; u++) {
+      const unit = `u${u}`;
+      const pa = int(r, 0, 17);
+      a.push({ unit, period: pa, n: 1 });
+      for (let k = 0; k < 4; k++) b.push({ unit, period: int(r, 0, 23), n: 1 });
+      if (planted && r() < 0.5) for (let k = 0; k < 2; k++) b.push({ unit, period: pa + int(r, 0, 3), n: 1 });
+    }
+    const all = new Map<number, number>();
+    for (const x of b) all.set(x.period, (all.get(x.period) ?? 0) + 1);
+    return { a, b, all: [...all].map(([period, n]) => ({ period, n })) };
+  }
+
+  it("coocorrência: efeito plantado sai acima da faixa do acaso; ruído fica dentro", () => {
+    const e = coData(true);
+    const s = coOccurrence(e.a, e.b, e.all, { window: 3, permutations: 199, seed: 1 });
+    assert.ok((s.lift as number) > 1.3, `lift ${s.lift}`);
+    assert.ok((s.lift as number) > (s.chanceRange[1] as number));
+    assert.ok((s.pValue as number) < 0.01);
+    const n = coData(false);
+    const z = coOccurrence(n.a, n.b, n.all, { window: 3, permutations: 199, seed: 1 });
+    assert.ok((z.lift as number) >= (z.chanceRange[0] as number) && (z.lift as number) <= (z.chanceRange[1] as number), `lift ${z.lift} fora de ${z.chanceRange}`);
+    assert.ok((z.pValue as number) > 0.05);
+  });
+
+  function lagData(planted: boolean) {
+    const r = rng(11);
+    const a: number[][] = [];
+    const b: number[][] = [];
+    for (let u = 0; u < 40; u++) {
+      const ra = Array.from({ length: 48 }, () => int(r, 0, 10));
+      a.push(ra);
+      b.push(ra.map((_, t) => (planted && t >= 3 ? ra[t - 3] : int(r, 0, 10)) + int(r, 0, 4)));
+    }
+    return { a, b };
+  }
+
+  it("defasagem: B copia A com 3 meses de atraso e o pico sai em 3; ruído sem pico", () => {
+    const e = lagData(true);
+    const s = leadLag(e.a, e.b, { maxLag: 6, permutations: 99, seed: 1 });
+    assert.equal(s.bestLag, 3);
+    const peak = s.lags[3];
+    assert.ok((peak.r as number) > (peak.hi as number));
+    const n = lagData(false);
+    const z = leadLag(n.a, n.b, { maxLag: 6, permutations: 99, seed: 1 });
+    assert.ok(Math.abs(z.bestR as number) < 0.2, `r ${z.bestR}`);
+  });
+
+  it("correlação: relação plantada tem intervalo acima de zero; ruído inclui zero", () => {
+    const r = rng(3);
+    const x = Array.from({ length: 80 }, () => r() * 10);
+    const y = x.map((v) => v + r() * 6);
+    const s = correlate(x, y, { permutations: 499, bootstrap: 299, seed: 1 });
+    assert.ok((s.rho as number) > 0.5 && (s.interval[0] as number) > 0 && (s.pValue as number) < 0.01);
+    const yn = x.map(() => r() * 10);
+    const z = correlate(x, yn, { permutations: 499, bootstrap: 299, seed: 1 });
+    assert.ok((z.interval[0] as number) < 0 && (z.interval[1] as number) > 0, `intervalo ${z.interval}`);
+  });
+
+  it("anomalias: o pico plantado é o primeiro; ruído estável não gera alerta", () => {
+    const r = rng(5);
+    const series = new Map<string, Map<number, number>>();
+    for (let u = 0; u < 50; u++) series.set(`u${u}`, new Map(Array.from({ length: 36 }, (_, t) => [t, int(r, 7, 13)] as [number, number])));
+    assert.equal(anomalies(series, { from: 12, to: 35, threshold: 3, limit: 5 }).flagged, 0);
+    series.get("u7")!.set(30, 40);
+    const s = anomalies(series, { from: 12, to: 35, threshold: 3, limit: 5 });
+    assert.equal(s.items[0].unit, "u7");
+    assert.equal(s.items[0].period, 30);
   });
 });
 

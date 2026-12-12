@@ -1,0 +1,58 @@
+import { z } from "zod";
+
+import { PlanError } from "@/lib/analyst/plan";
+import { runStudy, StudyError } from "@/lib/analyst/study";
+import { getCatalog } from "@/lib/catalog";
+import { QueryTimeoutError } from "@/lib/db/connection";
+import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
+import { planInputSchema } from "@/lib/tools/analysis_plan";
+
+/**
+ * Prévia em amostra e execução completa de um plano (PRD seções 8.4 e 8.9), sem passar pelo
+ * modelo. O plano vem do cliente e é revalidado; a execução completa exige o custo aprovado
+ * e confere que ele ainda vale.
+ */
+
+export const maxDuration = 60;
+
+const REQUESTS_PER_WINDOW = 20;
+const MAX_BODY_BYTES = 20_000;
+
+export async function POST(req: Request) {
+  if (!sameOrigin(req)) return jsonError(403, "Origem não permitida.");
+  if (rateLimited(`study:${clientIp(req)}`, REQUESTS_PER_WINDOW)) {
+    return jsonError(429, "Muitas execuções em pouco tempo. Tente de novo em alguns minutos.");
+  }
+  const raw = await req.text();
+  if (raw.length > MAX_BODY_BYTES) return jsonError(413, "Plano grande demais.");
+
+  const catalog = await getCatalog();
+  const names = catalog.facts.map((d) => d.name) as [string, ...string[]];
+  const body = z
+    .object({
+      spec: planInputSchema(names),
+      mode: z.enum(["preview", "full"]),
+      approved: z.object({ rowsFull: z.number().nonnegative(), dbSecondsFull: z.number().nonnegative() }).optional(),
+    })
+    .safeParse((() => {
+      try {
+        return JSON.parse(raw);
+      } catch {
+        return null;
+      }
+    })());
+  if (!body.success) return jsonError(400, "Plano inválido.");
+
+  try {
+    const { plan, result } = await runStudy(catalog, body.data.spec, body.data.mode, {
+      approved: body.data.approved,
+      signal: req.signal,
+    });
+    return Response.json({ ok: true, cost: plan.cost, result });
+  } catch (error) {
+    if (error instanceof PlanError || error instanceof StudyError) return jsonError(422, error.message);
+    if (error instanceof QueryTimeoutError) return jsonError(504, "A consulta passou do tempo limite: reduza o período ou a área.");
+    console.error("study", error);
+    return jsonError(500, "Falha ao executar o estudo.");
+  }
+}

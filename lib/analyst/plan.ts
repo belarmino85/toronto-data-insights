@@ -65,11 +65,26 @@ export type PlanResult = {
     llmCallsFull: number;
     withinBudget: boolean;
   };
-  sample: { strategy: string; detail: string };
+  sample: Sample;
   risks: string[];
   corrections: string[];
   status: "aguardando_previa";
+  /** Plano depois das correções: é o que a prévia e a execução recebem e o servidor revalida. */
+  spec: PlanInput;
 };
+
+/**
+ * Amostra da prévia (PRD seção 8.4). Os métodos leem sinais agregados, não eventos: a amostra
+ * "aleatória de 10%" sorteia unidades espaciais (as duas fontes nas mesmas unidades, para os
+ * pares continuarem visíveis), com semente fixa.
+ */
+export type Sample =
+  | { kind: "units"; strategy: string; detail: string; fraction: number; seed: number }
+  | { kind: "wards"; strategy: string; detail: string; fraction: number; wards: string[] }
+  | { kind: "recent"; strategy: string; detail: string; fraction: number; periods: number };
+
+export const SAMPLE_SEED = 42;
+export const PREVIEW_WARDS = ["10", "23"];
 
 export class PlanError extends Error {
   constructor(message: string) {
@@ -95,7 +110,7 @@ const TIME_LABEL: Record<TimeUnit, string> = { day: "dia", month: "mês", year: 
 const GRAIN_ORDER: Record<TimeUnit, number> = { day: 0, month: 1, year: 2 };
 
 /** Orçamento do estudo completo (PRD seção 8.9). */
-export const BUDGET = { dbSecondsPerQuery: 20, llmCallsPreview: 4, llmCallsFull: 10 };
+export const BUDGET = { dbSecondsPerQuery: 20, dbSecondsPreview: 5, llmCallsPreview: 4, llmCallsFull: 10 };
 /** Linhas por segundo assumidas para o DuckDB na Vercel (medido: agregações de 1M de sinais em ~0,1 s). */
 const ROWS_PER_SECOND = 2_000_000;
 const METHOD_FACTOR: Record<Method, number> = {
@@ -121,25 +136,38 @@ function fractionInPeriod(d: DatasetInfo, from: string, to: string): number {
   return Math.min(months(lo, hi) / total, 1);
 }
 
-function sampleFor(method: Method, spatial: SpatialUnit, sizes: number[]): { strategy: string; detail: string; fraction: number } {
-  const [small, large] = [Math.min(...sizes), Math.max(...sizes)];
-  if (sizes.length >= 2 && small > 0 && large / small >= 20) {
+function sampleFor(method: Method, spatial: SpatialUnit, time: TimeUnit): Sample {
+  if (method === "co_occurrence" || (method === "correlate" && spatial === "h3_9")) {
     return {
-      strategy: "Fonte pequena inteira × amostra da grande",
-      detail: "A fonte menor entra completa; da maior, 10% dos eventos com semente fixa.",
+      kind: "units",
+      strategy: "Estatística",
+      detail: "10% das unidades espaciais, sorteadas com semente fixa (reprodutível); as duas fontes nas mesmas unidades.",
       fraction: 0.1,
+      seed: SAMPLE_SEED,
     };
   }
-  if (method === "anomalies" || method === "lead_lag") {
-    return { strategy: "Temporal", detail: "Últimos 6 meses do período.", fraction: 0.2 };
+  if (method === "anomalies" || method === "correlate" || spatial === "city") {
+    const periods = time === "year" ? 1 : 6;
+    return {
+      kind: "recent",
+      strategy: "Temporal",
+      detail: time === "year" ? "Último ano do período." : "Últimos 6 meses do período.",
+      fraction: 0.2,
+      periods,
+    };
   }
-  if (method === "correlate" || method === "co_occurrence") {
-    return { strategy: "Estatística", detail: "Amostra aleatória de 10% dos eventos, semente fixa (reprodutível).", fraction: 0.1 };
-  }
-  if (spatial !== "city") {
-    return { strategy: "Espacial", detail: "Três wards: uma central (10), uma intermediária (12) e uma periférica (23).", fraction: 3 / 25 };
-  }
-  return { strategy: "Temporal", detail: "Últimos 6 meses do período.", fraction: 0.2 };
+  return {
+    kind: "wards",
+    strategy: "Espacial",
+    detail: `Duas wards: uma central (${PREVIEW_WARDS[0]}) e uma periférica (${PREVIEW_WARDS[1]}).`,
+    fraction: PREVIEW_WARDS.length / 25,
+    wards: PREVIEW_WARDS,
+  };
+}
+
+/** Janela padrão em meses: coocorrência 12, defasagem máxima 6. */
+export function windowMonths(method: Method, window?: { months?: number }): number {
+  return window?.months ?? (method === "lead_lag" ? 6 : 12);
 }
 
 export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
@@ -164,12 +192,21 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
   });
 
   // Unidade espacial e de tempo possíveis para as fontes
-  if (input.spatial_unit !== "city") {
+  let spatialUnit = input.spatial_unit;
+  if (spatialUnit === "centreline") {
+    spatialUnit = "h3_9";
+    corrections.push("Análise por trecho de via ainda não existe nos sinais: unidade trocada para célula H3 res. 9.");
+  }
+  for (const s of input.sources) {
+    if ((s.filters ?? []).length > 1) throw new PlanError(`Use no máximo um filtro por fonte (${s.dataset}).`);
+  }
+  if (spatialUnit === "h3_9" && input.sources.some((s) => (s.filters ?? []).length > 0)) {
+    spatialUnit = "ward";
+    corrections.push("Na célula H3 só há totais: com filtro por dimensão, a unidade passa a ser ward.");
+  }
+  if (spatialUnit !== "city") {
     const noGeo = infos.filter((d) => d.strategy === "none");
     if (noGeo.length) throw new PlanError(`${noGeo.map((d) => d.name).join(", ")} não tem localização: use spatial_unit = city.`);
-  }
-  if (input.spatial_unit === "centreline" && !infos.every((d) => d.strategy === "line" || d.strategy === "geo_id_lookup")) {
-    throw new PlanError("Unidade por trecho de via exige fontes ligadas a trechos (linhas ou endereços).");
   }
   const coarse = infos.filter((d) => GRAIN_ORDER[d.granularity] > GRAIN_ORDER[input.time_unit]);
   if (coarse.length) {
@@ -183,7 +220,7 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
 
   // Normalização obrigatória ao comparar áreas
   let normalize = input.normalize;
-  const comparesAreas = input.spatial_unit === "h3_9" || input.spatial_unit === "ward";
+  const comparesAreas = spatialUnit === "h3_9" || spatialUnit === "ward";
   if (comparesAreas && normalize === "none") {
     normalize = infos.some((d) => d.strategy === "line" || d.name === "utility_cut_permits") ? "road_km" : "area_km2";
     corrections.push(`Unidades de tamanhos diferentes: normalização aplicada (${NORMALIZE_LABEL[normalize].toLowerCase()}).`);
@@ -193,8 +230,21 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
   if ((input.method === "co_occurrence" || input.method === "lead_lag" || input.method === "correlate") && infos.length < 2) {
     throw new PlanError(`${input.method} cruza duas fontes; com uma só, use anomalies ou descriptive.`);
   }
-  if (input.method === "co_occurrence" && input.spatial_unit === "city") {
-    throw new PlanError("Coocorrência precisa de unidade espacial (h3_9, ward ou centreline).");
+  if (input.method === "co_occurrence" && spatialUnit === "city") {
+    throw new PlanError("Coocorrência precisa de unidade espacial (h3_9 ou ward).");
+  }
+  if (input.method === "anomalies" && input.time_unit !== "month") {
+    throw new PlanError("Anomalias comparam com os 12 meses anteriores: use time_unit = month e fontes com data mensal.");
+  }
+  const timeUnit: TimeUnit = input.time_unit === "day" ? "month" : input.time_unit;
+  if (input.time_unit === "day") corrections.push("Os métodos trabalham por mês: unidade de tempo trocada de dia para mês.");
+  const window = input.method === "co_occurrence" || input.method === "lead_lag" ? { months: windowMonths(input.method, input.window) } : null;
+  if (input.window?.distance_m !== undefined && input.method === "co_occurrence") {
+    corrections.push(`A distância de ${input.window.distance_m} m é aproximada pela própria unidade espacial (mesma ${spatialUnit === "h3_9" ? "célula, cerca de 170 m de aresta" : "ward"}).`);
+  }
+  if (window && timeUnit === "year" && window.months % 12 !== 0) {
+    window.months = Math.max(12, Math.round(window.months / 12) * 12);
+    corrections.push(`Com dados anuais, a janela é arredondada para ${window.months / 12} ano(s).`);
   }
 
   // Apresentação pelas regras
@@ -210,7 +260,7 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
   // Custo
   const rows = infos.map((d) => Math.round((d.events ?? d.rowCount) * fractionInPeriod(d, period.from, period.to)));
   const rowsFull = rows.reduce((a, b) => a + b, 0);
-  const sample = sampleFor(input.method, input.spatial_unit, rows);
+  const sample = sampleFor(input.method, spatialUnit, timeUnit);
   const rowsPreview = Math.round(rowsFull * sample.fraction);
   const dbSecondsFull = Math.max(0.1, Math.round(((rowsFull * METHOD_FACTOR[input.method]) / ROWS_PER_SECOND) * 10) / 10);
   const withinBudget = dbSecondsFull <= BUDGET.dbSecondsPerQuery;
@@ -221,7 +271,7 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
   // Riscos: do plano, das fontes e das amostras
   for (const d of infos) {
     for (const note of d.notes) risks.push(`${d.title}: ${note}`);
-    if (d.spatialCoverage !== null && d.spatialCoverage < 0.95 && input.spatial_unit !== "city") {
+    if (d.spatialCoverage !== null && d.spatialCoverage < 0.95 && spatialUnit !== "city") {
       risks.push(`${d.title}: só ${(d.spatialCoverage * 100).toFixed(1).replace(".", ",")}% dos registros têm localização.`);
     }
   }
@@ -232,10 +282,10 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
     hypothesis: input.hypothesis,
     sources: input.sources.map((s, i) => ({ dataset: s.dataset, title: infos[i].title, metric: s.metric, filters: s.filters ?? [] })),
     period,
-    unit: `${UNIT_LABEL[input.spatial_unit]} × ${TIME_LABEL[input.time_unit]}`,
+    unit: `${UNIT_LABEL[spatialUnit]} × ${TIME_LABEL[timeUnit]}`,
     method: input.method,
     methodLabel: METHOD_LABEL[input.method],
-    window: input.window ?? null,
+    window,
     normalize,
     normalizeLabel: NORMALIZE_LABEL[normalize],
     presentation,
@@ -243,13 +293,24 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
       rowsFull,
       rowsPreview,
       dbSecondsFull,
-      llmCallsPreview: BUDGET.llmCallsPreview,
-      llmCallsFull: BUDGET.llmCallsFull,
+      // A prévia e a execução são determinísticas; a revisão crítica (Fase 6) acrescenta o revisor.
+      llmCallsPreview: 0,
+      llmCallsFull: 0,
       withinBudget,
     },
-    sample: { strategy: sample.strategy, detail: sample.detail },
+    sample,
     risks: [...new Set(risks)],
     corrections,
     status: "aguardando_previa",
+    spec: {
+      ...input,
+      sources: input.sources.map((s) => ({ dataset: s.dataset, metric: s.metric, filters: s.filters ?? [] })),
+      period,
+      spatial_unit: spatialUnit,
+      time_unit: timeUnit,
+      normalize,
+      window: window ?? undefined,
+      presentation: { ...input.presentation, shape: proposal.shape },
+    },
   };
 }
