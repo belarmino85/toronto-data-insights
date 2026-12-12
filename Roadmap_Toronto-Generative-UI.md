@@ -84,7 +84,7 @@
 - `/api/drilldown` sem LLM
 - Sessão DuckDB travada (somente leitura, sem acesso externo, limites)
 
-**Critério de saída:** Perguntas de consulta direta do conjunto de avaliação respondem com o componente correto.
+**Critério de saída:** Perguntas de consulta direta do conjunto de avaliação respondem com o componente correto. Medido em 12/12/2026 em produção (`eval/direct_questions.yml`, `node scripts/eval-chat.mjs`): 12/12 com a ferramenta e o dataset esperados, sem erro de ferramenta nem linguagem causal; tempo total por pergunta com mediana de 11,6 s e p90 de 16,3 s (modelo gratuito, várias chamadas de ferramenta por resposta). A OpenRouter aceita no máximo 3 modelos no fallback nativo: os modelos 001 a 003 vão nele e o app tenta o 004 se o grupo falhar antes do streaming. Pendente para a Fase 4: os modelos ainda narram antes de chamar ferramentas apesar do prompt.
 
 ---
 
