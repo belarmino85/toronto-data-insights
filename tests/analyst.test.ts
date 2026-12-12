@@ -335,6 +335,10 @@ describe("métodos com efeito sintético conhecido", () => {
     const n = lagData(false);
     const z = leadLag(n.a, n.b, { maxLag: 6, permutations: 99, seed: 1 });
     assert.ok(Math.abs(z.bestR as number) < 0.2, `r ${z.bestR}`);
+    // Uma série só (cidade): o pico continua em 3 e o acaso vem do deslocamento circular
+    const one = leadLag([e.a[0]], [e.b[0]], { maxLag: 6, permutations: 99, seed: 1 });
+    assert.equal(one.bestLag, 3);
+    assert.ok(one.permutations > 0 && (one.lags[3].r as number) > (one.lags[3].hi as number));
   });
 
   it("correlação: relação plantada tem intervalo acima de zero; ruído inclui zero", () => {

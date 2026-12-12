@@ -220,8 +220,15 @@ export function toMatrix(rows: UnitPeriodCount[], units: string[], periods: numb
   return m;
 }
 
-/** Remove a média de cada unidade e de cada período (tamanho da unidade e sazonalidade comum). */
+/**
+ * Remove a média de cada unidade e de cada período (tamanho da unidade e sazonalidade comum).
+ * Com menos de 3 unidades o padrão comum não é separável da própria série: só a média da unidade sai.
+ */
 function demean(m: number[][]): number[][] {
+  if (m.length < 3) return m.map((r) => {
+    const mean = r.reduce((s, v) => s + v, 0) / (r.length || 1);
+    return r.map((v) => v - mean);
+  });
   const U = m.length;
   const T = m[0]?.length ?? 0;
   const row = m.map((r) => r.reduce((s, v) => s + v, 0) / T);
@@ -235,7 +242,7 @@ function lagCorr(a: number[][], b: number[][], lag: number, order?: number[]): n
   let saa = 0;
   let sbb = 0;
   for (let i = 0; i < a.length; i++) {
-    const br = b[order ? order[i] : i];
+    const br = order ? b[order[i]] : b[i];
     for (let t = 0; t + lag < a[i].length; t++) {
       sab += a[i][t] * br[t + lag];
       saa += a[i][t] * a[i][t];
@@ -255,17 +262,29 @@ export function leadLag(a: number[][], b: number[][], opts: { maxLag: number; pe
   const T = a[0]?.length ?? 0;
   const maxLag = Math.max(0, Math.min(opts.maxLag, T - 3));
   const random = rng(opts.seed);
+  // Acaso: com 3 ou mais unidades, troca as séries de B entre unidades; com menos, desloca cada
+  // série de B circularmente por um atraso sorteado maior que a defasagem máxima.
   const idx = a.map((_, i) => i);
-  const orders = a.length > 2 ? Array.from({ length: opts.permutations }, () => shuffle(idx, random)) : [];
+  const many = a.length > 2;
+  const orders = many ? Array.from({ length: opts.permutations }, () => shuffle(idx, random)) : [];
+  const shifted =
+    !many && T > 2 * (maxLag + 1)
+      ? Array.from({ length: opts.permutations }, () =>
+          B.map((row) => {
+            const s = maxLag + 1 + Math.floor(random() * (T - 2 * (maxLag + 1) + 1));
+            return row.map((_, t) => row[(t + s) % T]);
+          }),
+        )
+      : [];
   const lags = [];
   for (let k = 0; k <= maxLag; k++) {
     const r = lagCorr(A, B, k);
-    const nulls = orders.map((o) => lagCorr(A, B, k, o)).filter(Number.isFinite);
+    const nulls = (many ? orders.map((o) => lagCorr(A, B, k, o)) : shifted.map((bs) => lagCorr(A, bs, k))).filter(Number.isFinite);
     lags.push({ lag: k, r: round(r), lo: nulls.length ? round(quantile(nulls, 0.025)) : null, hi: nulls.length ? round(quantile(nulls, 0.975)) : null });
   }
   const valid = lags.filter((l) => l.r !== null);
   const best = valid.length ? valid.reduce((m, l) => ((l.r as number) > (m.r as number) ? l : m)) : null;
-  return { lags, bestLag: best?.lag ?? null, bestR: best?.r ?? null, units: a.length, periods: T, permutations: orders.length };
+  return { lags, bestLag: best?.lag ?? null, bestR: best?.r ?? null, units: a.length, periods: T, permutations: many ? orders.length : shifted.length };
 }
 
 // --------------------------------------------------------------------------- correlação

@@ -216,8 +216,12 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
       const units = [...sa.keys()].filter((u) => (sa.get(u) ?? 0) > 0 && (sb.get(u) ?? 0) > 0).sort();
       const periods = Array.from({ length: toIdx - fromIdx + 1 }, (_, i) => fromIdx + i);
       const maxLag = Math.round((spec.window?.months ?? 6) / step);
-      const s = leadLag(toMatrix(a, units, periods), toMatrix(b, units, periods), { maxLag, permutations: preview || units.length < 5 ? 0 : 199, seed: 42 });
-      if (units.length < 5) base.warnings.push(`Só ${units.length} unidade(s) com as duas fontes: poucas séries para comparar defasagens.`);
+      const s = leadLag(toMatrix(a, units, periods), toMatrix(b, units, periods), { maxLag, permutations: preview ? 0 : 199, seed: 42 });
+      if (units.length < 3) {
+        base.caveats.push("Com uma série só (cidade ou poucas unidades), tendência e sazonalidade comuns entram na correlação; o acaso é estimado deslocando a série no tempo.");
+      } else if (units.length < 5) {
+        base.warnings.push(`Só ${units.length} unidades com as duas fontes: poucas séries para comparar defasagens.`);
+      }
       if (periods.length < maxLag + 6) base.warnings.push(`Série curta (${periods.length} períodos) para defasagens de até ${maxLag}.`);
       base.caveats.push("Correlação depois de remover o nível de cada unidade e o padrão comum de cada período (sazonalidade e tendência da cidade).");
       base.caveats.push(`Só entram unidades com registros das duas fontes no período (${units.length}).`);
