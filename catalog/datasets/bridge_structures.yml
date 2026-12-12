@@ -54,6 +54,7 @@ columns:
       Closed: "interditada"
       Rehabilitation: "em reabilitação"
       Unknown: "sem informação"
+    scale: [Good, Fair, Poor, Closed]
     caveat: "Hoje 11 Poor, 6 Rehabilitation e 3 Closed: grupos pequenos demais para estatística."
   last_insp:
     description: "Ano da última inspeção. É a data usada nas análises."

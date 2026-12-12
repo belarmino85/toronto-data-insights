@@ -67,3 +67,30 @@ export function inferRoles(columns: string[], rows: Record<string, unknown>[]): 
   // Chaves primeiro: a forma considera a ordem chaves -> medidas.
   return [...roles.filter((r) => r.role !== "medida"), ...roles.filter((r) => r.role === "medida")];
 }
+
+/** Paleta de estado (fixa, não muda com o tema): do melhor ao pior. */
+export const STATUS_COLORS = { good: "#0aac23", warning: "#fbb315", serious: "#f18a59", critical: "#dc3c3d" } as const;
+const STATUS_STEPS: Record<number, (keyof typeof STATUS_COLORS)[]> = {
+  2: ["good", "critical"],
+  3: ["good", "warning", "critical"],
+  4: ["good", "warning", "serious", "critical"],
+};
+const NEUTRAL = /^(unknown|outros|\(vazio\)|sem informa)/i;
+
+/**
+ * Cor de cada categoria, como token: com `scale` (manifesto), os valores da escala recebem a
+ * paleta de estado do melhor ao pior e os demais ficam fora dela (série distinta ou neutro);
+ * sem escala, cores categóricas em ordem fixa (a cor segue a posição da categoria).
+ */
+export function categoryColorTokens(categories: string[], scale?: string[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  const steps = scale && STATUS_STEPS[scale.length];
+  let series = 0;
+  for (const c of categories) {
+    if (NEUTRAL.test(c)) out[c] = "neutral";
+    else if (steps && scale!.includes(c)) out[c] = `status-${steps[scale!.indexOf(c)]}`;
+    else if (steps) out[c] = `series-${7 - series++}`; // fora da escala: roxo, depois verde-escuro
+    else out[c] = `series-${++series}`;
+  }
+  return out;
+}

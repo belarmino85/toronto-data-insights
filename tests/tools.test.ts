@@ -208,7 +208,7 @@ describe("ferramentas", () => {
   });
 
   it("show_points: cada ponte no mapa, colorida pela condição", async () => {
-    type Out = { points: { lat: number; lon: number; category: string }[]; categories: { name: string; count: number }[]; total: number; truncated: boolean };
+    type Out = { points: { lat: number; lon: number; category: string }[]; scale?: string[]; categories: { name: string; count: number }[]; total: number; truncated: boolean };
     const out = await run<Out>(tools.show_points, { dataset: "bridge_structures", color_by: "condition_class" });
     assert.ok(out.total > 1_000 && !out.truncated, `total ${out.total}`);
     assert.equal(out.points.length, out.total);
@@ -216,6 +216,7 @@ describe("ferramentas", () => {
     assert.ok(out.categories.some((c) => c.name === "Good"));
     assert.equal(out.categories.reduce((s, c) => s + c.count, 0), out.total);
     assert.ok(out.categories.length <= 8);
+    assert.deepEqual(out.categories.slice(0, 4).map((c) => c.name), ["Good", "Fair", "Poor", "Closed"]);
   });
 
   it("show_points: fonte grande é cortada no teto e avisa", async () => {

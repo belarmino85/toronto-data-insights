@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useMemo, useState } from "react";
 
+import { categoryColorTokens, STATUS_COLORS } from "@/lib/presentation";
 import type { ShowPointsOutput } from "@/lib/tools/show_points";
 
 import { formatValue, rangeLabel } from "../format";
@@ -13,13 +14,16 @@ const PointMapView = dynamic(() => import("./PointMapView"), {
   loading: () => <div className="h-96 w-full animate-pulse rounded-md bg-panel" />,
 });
 
-/** Cores categóricas em ordem fixa pela posição da categoria; "Outros" fica neutro. */
-function resolveColors(categories: string[]): Record<string, string> {
+/** Tokens de cor (lib/presentation.ts) para cores reais: o MapLibre não lê variáveis CSS. */
+function resolveColors(categories: string[], scale?: string[]): Record<string, string> {
   const css = getComputedStyle(document.documentElement);
+  const tokens = categoryColorTokens(categories, scale);
   const out: Record<string, string> = {};
-  categories.forEach((c, i) => {
-    out[c] = c === "Outros" ? css.getPropertyValue("--muted").trim() || "#888888" : css.getPropertyValue(`--series-${i + 1}`).trim() || "#888888";
-  });
+  for (const [c, t] of Object.entries(tokens)) {
+    if (t.startsWith("status-")) out[c] = STATUS_COLORS[t.slice(7) as keyof typeof STATUS_COLORS];
+    else if (t === "neutral") out[c] = css.getPropertyValue("--muted").trim() || "#888888";
+    else out[c] = css.getPropertyValue(`--${t}`).trim() || "#888888";
+  }
   return out;
 }
 
@@ -27,8 +31,8 @@ export function ShowPoints({ output }: { output: ShowPointsOutput }) {
   const [asTable, setAsTable] = useState(false);
   // O cartão só aparece no navegador (depois de uma pergunta); no servidor não há cores a resolver.
   const colors = useMemo(
-    () => (typeof document === "undefined" ? null : resolveColors(output.categories.map((c) => c.name))),
-    [output.categories],
+    () => (typeof document === "undefined" ? null : resolveColors(output.categories.map((c) => c.name), output.scale)),
+    [output.categories, output.scale],
   );
   const filter = output.filter ? ` · ${output.filter.dimension} = ${output.filter.value}` : "";
 

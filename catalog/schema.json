@@ -5,33 +5,61 @@
   "description": "Descreve como um dataset se liga aos eixos comuns (espaco, tempo, ativo) da plataforma. Ver PRD secao 6.2.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["name", "title_pt", "description_pt", "role", "source", "grain", "space", "time"],
+  "required": [
+    "name",
+    "title_pt",
+    "description_pt",
+    "role",
+    "source",
+    "grain",
+    "space",
+    "time"
+  ],
   "properties": {
     "name": {
       "type": "string",
       "pattern": "^[a-z][a-z0-9_]*$",
       "description": "Nome da tabela no banco; igual ao nome do arquivo do manifesto."
     },
-    "title_pt": { "type": "string", "minLength": 3 },
-    "description_pt": { "type": "string", "minLength": 10 },
+    "title_pt": {
+      "type": "string",
+      "minLength": 3
+    },
+    "description_pt": {
+      "type": "string",
+      "minLength": 10
+    },
     "role": {
-      "enum": ["fact", "reference"],
+      "enum": [
+        "fact",
+        "reference"
+      ],
       "description": "fact: gera eventos e sinais. reference: tabela de apoio (georreferencia, normalizadores), nao gera sinais."
     },
     "source": {
       "type": "string",
       "pattern": "^hf://datasets/[^/]+/[^/]+/.+\\.parquet$"
     },
-    "grain": { "type": "string", "description": "O que uma linha representa." },
-    "id": { "type": "string", "description": "Coluna que identifica o registro (apos a limpeza)." },
+    "grain": {
+      "type": "string",
+      "description": "O que uma linha representa."
+    },
+    "id": {
+      "type": "string",
+      "description": "Coluna que identifica o registro (apos a limpeza)."
+    },
     "select_columns": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Opcional: carregar apenas estas colunas. Sem ela, carrega todas menos drop_columns."
     },
     "drop_columns": {
       "type": "array",
-      "items": { "type": "string" },
+      "items": {
+        "type": "string"
+      },
       "description": "Colunas nunca carregadas (dados pessoais ou inuteis)."
     },
     "cleaning_sql": {
@@ -42,39 +70,107 @@
     "space": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["strategy"],
+      "required": [
+        "strategy"
+      ],
       "properties": {
-        "strategy": { "enum": ["point", "line", "geo_id_lookup", "none"] },
-        "geometry_column": { "type": "string", "description": "Para point e line: coluna GeoJSON." },
-        "key": { "type": "string", "description": "Para geo_id_lookup: coluna com o identificador." },
+        "strategy": {
+          "enum": [
+            "point",
+            "line",
+            "geo_id_lookup",
+            "none"
+          ]
+        },
+        "geometry_column": {
+          "type": "string",
+          "description": "Para point e line: coluna GeoJSON."
+        },
+        "key": {
+          "type": "string",
+          "description": "Para geo_id_lookup: coluna com o identificador."
+        },
         "lookups": {
           "type": "array",
-          "items": { "type": "string", "pattern": "^[a-z_]+\\.[a-z_]+$" },
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z_]+\\.[a-z_]+$"
+          },
           "description": "Para geo_id_lookup: tabela.coluna tentadas em ordem."
         },
         "min_coverage": {
-          "type": "number", "minimum": 0, "maximum": 1,
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
           "description": "Fracao minima de registros localizados; abaixo disso a ingestao falha."
         }
       },
       "allOf": [
-        { "if": { "properties": { "strategy": { "enum": ["point", "line"] } } },
-          "then": { "required": ["geometry_column"] } },
-        { "if": { "properties": { "strategy": { "const": "geo_id_lookup" } } },
-          "then": { "required": ["key", "lookups"] } }
+        {
+          "if": {
+            "properties": {
+              "strategy": {
+                "enum": [
+                  "point",
+                  "line"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "geometry_column"
+            ]
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "strategy": {
+                "const": "geo_id_lookup"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "key",
+              "lookups"
+            ]
+          }
+        }
       ]
     },
     "time": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "start": { "type": "string" },
-        "end": { "type": "string" },
-        "granularity": { "enum": ["day", "month", "year"] },
-        "min_coverage": {"type": "number", "minimum": 0, "maximum": 1, "description": "Fracao minima de registros com data valida; abaixo disso a ingestao falha (padrao 0,5)."},
+        "start": {
+          "type": "string"
+        },
+        "end": {
+          "type": "string"
+        },
+        "granularity": {
+          "enum": [
+            "day",
+            "month",
+            "year"
+          ]
+        },
+        "min_coverage": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Fracao minima de registros com data valida; abaixo disso a ingestao falha (padrao 0,5)."
+        },
         "valid_range": {
-          "type": "array", "minItems": 2, "maxItems": 2,
-          "items": { "type": "string", "pattern": "^(\\d{4}-\\d{2}-\\d{2}|today([+-]\\d+y)?)$" }
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {
+            "type": "string",
+            "pattern": "^(\\d{4}-\\d{2}-\\d{2}|today([+-]\\d+y)?)$"
+          }
         }
       }
     },
@@ -82,20 +178,40 @@
       "type": "object",
       "additionalProperties": {
         "oneOf": [
-          { "type": "string" },
-          { "type": "object", "additionalProperties": false, "required": ["from"],
-            "properties": { "from": { "type": "string" }, "map": { "type": "string", "pattern": "^catalog/maps/.+\\.yml$" } } }
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "from"
+            ],
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "map": {
+                "type": "string",
+                "pattern": "^catalog/maps/.+\\.yml$"
+              }
+            }
+          }
         ]
       }
     },
     "attributes": {
       "description": "Colunas descritivas que não viram dimensão de sinais (texto livre ou alta cardinalidade); a ingestão mede a cobertura de cada uma para a triagem.",
       "type": "object",
-      "additionalProperties": { "type": "string" }
+      "additionalProperties": {
+        "type": "string"
+      }
     },
     "metrics": {
       "type": "object",
-      "additionalProperties": { "type": "string" },
+      "additionalProperties": {
+        "type": "string"
+      },
       "description": "nome -> expressao SQL de agregacao sobre o registro."
     },
     "columns": {
@@ -104,24 +220,74 @@
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["description"],
+        "required": [
+          "description"
+        ],
         "properties": {
-          "description": { "type": "string", "minLength": 10 },
-          "unit": { "type": "string", "description": "Unidade, quando for medida (ex.: metros, CAD, dias)." },
+          "description": {
+            "type": "string",
+            "minLength": 10
+          },
+          "unit": {
+            "type": "string",
+            "description": "Unidade, quando for medida (ex.: metros, CAD, dias)."
+          },
           "values": {
             "type": "object",
-            "additionalProperties": { "type": "string" },
+            "additionalProperties": {
+              "type": "string"
+            },
             "description": "Valores codificados e o que significam."
           },
-          "caveat": { "type": "string", "description": "Armadilha de interpretação (ex.: valor declarado, não custo real)." }
+          "caveat": {
+            "type": "string",
+            "description": "Armadilha de interpretação (ex.: valor declarado, não custo real)."
+          },
+          "scale": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "maxItems": 4,
+            "uniqueItems": true,
+            "description": "Valores em ordem do melhor para o pior estado (ex.: Good, Fair, Poor, Closed). Os mapas e gráficos colorem esses valores com a paleta de estado (verde a vermelho); os demais valores ficam neutros. Cada valor precisa estar em values."
+          }
         }
       }
     },
-    "coverage_notes": { "type": "array", "items": { "type": "string" } },
-    "refresh": { "type": "string" }
+    "coverage_notes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "refresh": {
+      "type": "string"
+    }
   },
   "allOf": [
-    { "if": { "properties": { "role": { "const": "fact" } } },
-      "then": { "required": ["id", "metrics"], "properties": { "time": { "required": ["start"] } } } }
+    {
+      "if": {
+        "properties": {
+          "role": {
+            "const": "fact"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "id",
+          "metrics"
+        ],
+        "properties": {
+          "time": {
+            "required": [
+              "start"
+            ]
+          }
+        }
+      }
+    }
   ]
 }

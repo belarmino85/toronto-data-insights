@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { DatasetInfo } from "../lib/catalog.ts";
 import { NarrationFilter } from "../lib/chat/narration.ts";
 import { specFromTool, suggestNext } from "../lib/chat/suggest.ts";
-import { choosePresentation, inferRoles, mainMeasure } from "../lib/presentation.ts";
+import { categoryColorTokens, choosePresentation, inferRoles, mainMeasure } from "../lib/presentation.ts";
 import { adjustments } from "../lib/queries/adjust.ts";
 import { pointsSql, POINTS_MAX } from "../lib/queries/builders.ts";
 import { buildSpecQuery, SpecError } from "../lib/queries/spec.ts";
@@ -211,5 +211,19 @@ describe("mapa de pontos", () => {
     assert.match(q.sql, /count\(\*\) OVER \(PARTITION BY category\)/);
     assert.deepEqual(q.params, ["bridges", "10", "2024-01-01", "2025-12-31", "Bridge", POINTS_MAX]);
     assert.equal(placeholders(q.sql), q.params.length);
+  });
+});
+
+describe("cores por categoria", () => {
+  it("com escala, do verde ao vermelho; fora da escala, cor distinta; desconhecido, neutro", () => {
+    const t = categoryColorTokens(["Good", "Fair", "Poor", "Closed", "Rehabilitation", "Unknown"], ["Good", "Fair", "Poor", "Closed"]);
+    assert.deepEqual(t, {
+      Good: "status-good", Fair: "status-warning", Poor: "status-serious", Closed: "status-critical",
+      Rehabilitation: "series-7", Unknown: "neutral",
+    });
+    assert.deepEqual(categoryColorTokens(["Alto", "Baixo"], ["Alto", "Baixo"]), { Alto: "status-good", Baixo: "status-critical" });
+  });
+  it("sem escala, categóricas em ordem fixa", () => {
+    assert.deepEqual(categoryColorTokens(["Bell", "Rogers", "Outros"]), { Bell: "series-1", Rogers: "series-2", Outros: "neutral" });
   });
 });

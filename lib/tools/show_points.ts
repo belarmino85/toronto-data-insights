@@ -19,6 +19,8 @@ export type ShowPointsOutput = {
   points: { id: string; lat: number; lon: number; ward: string | null; category: string }[];
   /** categorias em ordem fixa pelo total (a cor segue a categoria); acima de 7, o resto vira "Outros" */
   categories: { name: string; count: number }[];
+  /** valores da coluna do melhor ao pior estado (manifesto): colorem com a paleta de estado */
+  scale?: string[];
   total: number;
   truncated: boolean;
   caveats: string[];
@@ -57,7 +59,11 @@ export function makeShowPoints(catalog: Catalog) {
       const { rows } = await cachedQuery(q.sql, { params: q.params, maxRows: POINTS_MAX });
       const totals = new Map<string, number>();
       for (const r of rows) totals.set(String(r.category), num(r.category_total) ?? 0);
-      const ordered = [...totals.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+      const colorColumn = input.color_by ? info.dimensions[input.color_by] : undefined;
+      const scale = colorColumn ? info.columns[colorColumn]?.scale : undefined;
+      // Com escala, a legenda segue a escala (melhor ao pior) e depois o resto por total.
+      const rank = (n: string) => (scale?.includes(n) ? scale.indexOf(n) : (scale?.length ?? 0));
+      const ordered = [...totals.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || b[1] - a[1] || a[0].localeCompare(b[0]));
       const kept = new Set(ordered.slice(0, ordered.length > MAX_CATEGORIES + 1 ? MAX_CATEGORIES : MAX_CATEGORIES + 1).map(([n]) => n));
       const others = ordered.filter(([n]) => !kept.has(n)).reduce((s, [, c]) => s + c, 0);
       const total = num(rows[0]?.total) ?? 0;
@@ -76,6 +82,7 @@ export function makeShowPoints(catalog: Catalog) {
           ward: r.ward === null ? null : String(r.ward),
           category: kept.has(String(r.category)) ? String(r.category) : OTHERS,
         })),
+        scale,
         categories: [...ordered.filter(([n]) => kept.has(n)).map(([name, count]) => ({ name, count })), ...(others ? [{ name: OTHERS, count: others }] : [])],
         total,
         truncated: total > rows.length,

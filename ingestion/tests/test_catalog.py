@@ -116,3 +116,10 @@ def test_dictionary_renders_every_dataset_column_and_concept():
             assert f"| `{col}` |" in text
     for c in concepts:
         assert f"### {c['title']}" in text
+
+
+def test_scale_values_must_be_listed_in_values(tmp_path):
+    base = FACT + "columns:\n  sample_id:\n    description: Identificador do registro.\n  cond:\n    description: Condição da estrutura.\n    values: {Good: boa, Poor: ruim}\n"
+    assert validate([_manifest(tmp_path, base + "    scale: [Good, Poor]\n")]).ok
+    report = validate([_manifest(tmp_path, base + "    scale: [Good, Bad]\n")])
+    assert any("scale fora de values" in e for e in report.errors)

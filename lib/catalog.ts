@@ -40,7 +40,14 @@ export type DatasetInfo = {
   refresh: string | null;
 };
 
-export type ColumnInfo = { description: string; unit?: string; values?: Record<string, string>; caveat?: string };
+export type ColumnInfo = {
+  description: string;
+  unit?: string;
+  values?: Record<string, string>;
+  caveat?: string;
+  /** valores do melhor ao pior estado: colorem com a paleta de estado (verde a vermelho) */
+  scale?: string[];
+};
 
 /** Conceito que aparece em mais de um dataset (catalog/concepts.yml, tabela catalog_concepts). */
 export type Concept = {

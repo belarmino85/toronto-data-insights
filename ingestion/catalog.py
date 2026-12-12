@@ -157,6 +157,11 @@ def validate(manifests: list[Manifest], schema: dict[str, Any] | None = None) ->
         if overlap:
             report.errors.append(f"{where}: colunas em select_columns e drop_columns: {sorted(overlap)}")
 
+        for col, info in (m.data.get("columns") or {}).items():
+            unknown = [v for v in info.get("scale") or [] if v not in (info.get("values") or {})]
+            if unknown:
+                report.errors.append(f"{where}: coluna '{col}': valores de scale fora de values: {unknown}")
+
     return report
 
 
