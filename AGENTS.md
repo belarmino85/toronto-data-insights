@@ -55,7 +55,7 @@ npm run dev                # http://localhost:3000
 npm run lint
 npm run test:db            # limites do banco e ferramentas do agente (node:test; requer data/toronto.duckdb; roda no CI)
 npm run test:unit          # regras do Analista (triagem, plano, apresentação, roteamento), sem banco
-npm run eval [-- URL]      # vereditos da triagem nas 32 perguntas de eval/questions.yml (usa a cota da OpenRouter)
+npm run eval [-- URL]      # vereditos da triagem nas 34 perguntas de eval/questions.yml (usa a cota da OpenRouter)
 node scripts/eval-chat.mjs [URL]  # avaliação das perguntas diretas contra um deploy (usa a cota da OpenRouter)
 node scripts/eval-study.mjs [URL] [--only q11]  # estudos: triagem -> plano -> prévia -> execução contra um deploy (usa a cota da OpenRouter)
 uv sync                    # dependências da ingestão (pyproject.toml na raiz)

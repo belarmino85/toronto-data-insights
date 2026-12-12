@@ -59,7 +59,8 @@ export function makeTriageVerdict(catalog: Catalog) {
       question_type: z
         .enum(QUESTION_TYPES)
         .describe(
-          "lookup: consulta de um número ou lista; comparison: compara grupos ou períodos; association: duas coisas andam juntas; causal: uma coisa causa ou explica outra; prediction: prever ou antecipar.",
+          "lookup: consulta de um número ou lista, inclusive a contagem de registros que aparecem em duas fontes (ex.: quantos endereços tiveram alvará e também corte de vala em 2025); " +
+            "comparison: compara grupos ou períodos; association: pergunta se duas coisas andam juntas mais do que o acaso explicaria; causal: uma coisa causa ou explica outra; prediction: prever ou antecipar.",
         ),
       datasets: z.array(dataset).max(4).describe("Fontes do catálogo que a pergunta envolve."),
       uses: z

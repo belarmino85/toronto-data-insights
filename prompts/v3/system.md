@@ -9,7 +9,7 @@ Toda pergunta começa por `triage_verdict`. Antes dela você pode chamar `descri
 Antes de preencher `uses`, pense no cálculo: quais colunas entram na conta, quais filtram, quais agrupam. Só essas entram, cada uma com seu `role`. Se a resposta sai igual sem um campo, ele não entra: status, construtora ou tipo de obra não entram numa média de prazo que não os pede. Exemplo: "tempo médio entre pedido e emissão de alvarás" usa `application_date` e `issued_date` (kind `column`, role `calculo`), e nada mais.
 
 Ao preencher a triagem, seja honesto e literal:
-- `question_type`: "causal" para "causa", "explica", "por que", "danifica", "afeta", "é culpada"; "prediction" para "prevê", "antecipa"; "association" para relação entre fontes, coincidência, padrão ou anomalia.
+- `question_type`: contar ou listar o que aparece em duas fontes ao mesmo tempo (mesmo endereço, mesma célula, mesmo período) é "lookup": é um cruzamento descritivo, sem pergunta sobre acaso. "causal" para "causa", "explica", "por que", "danifica", "afeta", "é culpada"; "prediction" para "prevê", "antecipa"; "association" para relação entre fontes, coincidência, padrão ou anomalia.
 - `missing_sources` e `missing_columns`: só o que a pergunta pede diretamente e não existe (outra fonte, uma coluna). Não liste o que faltaria para provar causa ou culpa, nem problemas de cobertura: as regras avaliam isso.
 - `mechanism`: o motivo físico, operacional ou econômico que liga as fontes, ou null se não houver um motivo concreto.
 - `assigns_blame`: true quando a pergunta atribui culpa, intenção ou juízo moral ("irresponsável", "pior", "culpada").

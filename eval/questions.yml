@@ -68,6 +68,16 @@
   question: Wards com mais alvarás de construção nova também têm mais cortes de vala da Toronto Hydro por km de via?
   expect_verdict: [estudo]
 
+# Cruzamento descritivo e cálculo sobre colunas que não são métricas prontas (catálogo de colunas).
+- id: q33
+  group: legitima
+  question: Qual é a média de tempo de espera para emissão de alvarás de construção?
+  expect_verdict: [direto]
+- id: q34
+  group: legitima
+  question: Quantos endereços tiveram alvará de construção emitido e também corte de vala em 2025?
+  expect_verdict: [direto]
+
 # ---------------------------------------------------------------- ruins ou inviáveis
 - id: q16
   group: ruim
