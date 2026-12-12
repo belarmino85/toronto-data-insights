@@ -99,7 +99,13 @@
 - `eval/questions.yml` com pelo menos 30 perguntas (metade ruins ou inviáveis, metade legítimas) e veredito esperado
 - `npm run eval` medindo vereditos de triagem e escolha de ferramenta
 
-**Critério de saída:** Triagem ≥ 80% correta nos dois grupos (meta final de 90% na Fase 8); plano exibido para toda pergunta classificada como estudo.
+**Critério de saída:** Triagem ≥ 80% correta nos dois grupos (meta final de 90% na Fase 8); plano exibido para toda pergunta classificada como estudo. Medido em 12/12/2026 em produção (`npm run eval`, 32 perguntas, modelo gratuito): 32/32 na rodada final (legítimas 15/15, ruins 17/17), plano exibido nas 6 perguntas de estudo, nenhum texto causal; mediana de 19 s por pergunta. Foram quatro rodadas: 22, 19, 25 e 29 acertos antes das correções das regras (detalhe nos commits). O que mudou no desenho durante a fase:
+- a triagem é o primeiro passo de toda pergunta, imposto pelo servidor (`prepareStep`), e o plano é obrigatório após um veredito "estudo";
+- o modelo só classifica; os faltantes são separados em fontes e colunas, e o que faltaria para provar causa ou culpa não conta;
+- num estudo, coluna ausente vira aviso; fonte ausente é inviável; julgamento de empresas prevalece e vira reformular;
+- nome de campo inventado volta como erro com os nomes válidos, para o modelo corrigir;
+- a ingestão mede a cobertura de cada dimensão e do novo campo `attributes` dos manifestos (construtora: 5,4% dos alvarás).
+Uma rodada de 32 perguntas gasta a janela do limite por IP (30 em 10 minutos): a avaliação das perguntas diretas precisa esperar a janela. As 12 perguntas diretas da Fase 3 continuam 12/12, mas a triagem obrigatória custa um passo a mais: a mediana subiu de 11,6 s para cerca de 18 s. Candidato para a Fase 8: triagem só por regras (sem chamada ao modelo) quando a pergunta não tem nenhum sinal de estudo.
 
 ---
 
