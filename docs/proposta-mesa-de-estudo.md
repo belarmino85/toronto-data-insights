@@ -1,7 +1,7 @@
 # Proposta: mesa de estudo
 
 **Data:** 12 de dezembro de 2026
-**Estado:** aprovada; M1, M2 e a parte de dados da M5 (fontes da camada Study sob demanda) concluídas em 2026-12-12; M3 e M4 são as próximas
+**Estado:** aprovada; M1, M2, M3 e a parte de dados da M5 (fontes da camada Study sob demanda) concluídas em 2026-12-12; M4 é a próxima
 **Protótipo navegável:** artefato "Toronto Data Insights - protótipo do estudo" (557 datasets reais do catálogo, filtros, slots, artefatos, caderno)
 
 ## Problema

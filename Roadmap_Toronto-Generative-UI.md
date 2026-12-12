@@ -213,7 +213,7 @@ Proposta completa em [`docs/proposta-mesa-de-estudo.md`](docs/proposta-mesa-de-e
 | :--- | :--- | :--- |
 | **M1** | Recorte comum aplicado às ferramentas e na URL; caderno com fixar e exportar; tema escuro padrão com alternância | concluída (b728a5a): recorte em `lib/chat/recorte.ts`, caderno em `lib/notebook.ts` e `components/study/` |
 | **M2** | Slots de até 5 fontes; ferramentas e prompt restritos à seleção; ficha da fonte; fontes sugeridas pela pergunta | concluída (138871a): seleção em `lib/chat/fontes.ts` e `GET /api/fontes`; termos de sugestão no campo `keywords` dos manifestos |
-| **M3** | Mapa do estudo com camadas; artefatos manipuláveis via `/api/query` | pendente |
+| **M3** | Mapa do estudo com camadas; artefatos manipuláveis via `/api/query` | concluído (df4c8a1): painel em abas (Mapa, Artefatos, Caderno); camadas por ward no período do recorte (`/api/estudo/camadas`), clique no mapa ou na tabela recorta a região; artefatos guardados no navegador, editados sem o modelo, seguem o recorte e fixam retratos no caderno |
 | **M4** | Catálogo completo com metadados diários, filtros, lentes e fila de inclusão | pendente |
 | **M5** | Estudo compartilhável por link assinado; banco em um arquivo por dataset, aberto por seleção | dados concluídos (ba7858c): 119 fontes da camada Study carregadas sob demanda como views, ver [ADR-002](docs/adr/002-fontes-study-sob-demanda.md); link assinado pendente |
 
