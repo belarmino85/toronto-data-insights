@@ -9,10 +9,12 @@ import { modelGroups } from "./llm_groups.ts";
 export { modelGroups };
 
 /**
- * Modelos na ordem NVIDIA_LLM_MODEL_001..002 (preferenciais) e depois OPENROUTER_LLM_MODEL_001..004:
- * - os modelos da NVIDIA (API compatível com OpenAI) são grupos de um modelo só;
+ * Modelos na ordem OPENROUTER_LLM_MODEL_001..004 e depois NVIDIA_LLM_MODEL_001..002:
  * - a OpenRouter troca de modelo sozinha dentro de um grupo (parâmetro `models`, no máximo 3);
+ *   pagos e gratuitos nunca dividem um grupo (lib/llm_groups.ts);
  * - se um grupo inteiro falhar antes de começar a responder, o app tenta o grupo seguinte.
+ *   Ex.: o Muse gratuito sem cota (429) passa sozinho ao Muse pago;
+ * - os modelos da NVIDIA (API compatível com OpenAI) são grupos de um modelo só, como última reserva.
  */
 
 /** Limite da OpenRouter para o parâmetro `models`. */
@@ -34,7 +36,7 @@ function nvidiaModels(): string[] {
 }
 
 export function configuredModels(): string[] {
-  return [...nvidiaModels(), ...(process.env.OPENROUTER_APIKEY?.trim() ? envList(MODEL_VARS) : [])];
+  return [...(process.env.OPENROUTER_APIKEY?.trim() ? envList(MODEL_VARS) : []), ...nvidiaModels()];
 }
 
 /** Ordem de tentativa: o modelo escolhido na interface primeiro, depois os demais na ordem configurada. */
