@@ -54,3 +54,6 @@ __pycache__/
 
 # worker do MapLibre copiado no build (scripts/copy-maplibre-worker.mjs)
 /public/maplibre/
+
+# notas pessoais do usuario (fora do git)
+/NOTAS_USER/
