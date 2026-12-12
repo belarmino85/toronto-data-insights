@@ -38,11 +38,10 @@ export async function POST(req: Request) {
 
   const [catalog, instructions] = await Promise.all([getCatalog(), systemPrompt()]);
   const tools = buildTools(catalog);
-  const { model, providerOptions } = getModel(body.model);
+  const { model } = getModel(body.model);
 
   const result = streamText({
     model,
-    providerOptions,
     instructions,
     messages: await convertToModelMessages(messages),
     tools,
