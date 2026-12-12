@@ -1,0 +1,35 @@
+/**
+ * Roteamento entre passos do agente, decidido no servidor a partir dos resultados das
+ * ferramentas (não do texto do modelo):
+ * - triagem "estudo"  -> o próximo passo é obrigatoriamente analysis_plan;
+ * - plano montado      -> o modelo só escreve, nada é executado antes da aprovação;
+ * - "reformular" ou "inviável" -> o modelo só escreve; não responde à pergunta original;
+ * - "direto"           -> ferramentas de consulta, sem plano.
+ */
+
+export type StepLike = { toolResults: { toolName: string; output: unknown }[] };
+
+export type StepRoute =
+  | { kind: "free" }
+  | { kind: "force"; toolName: string }
+  | { kind: "text_only" }
+  | { kind: "no_plan" };
+
+export function routeNextStep(steps: StepLike[]): StepRoute {
+  const results = steps.flatMap((s) => s.toolResults);
+  let triageAt = -1;
+  for (let i = results.length - 1; i >= 0; i--) {
+    if (results[i].toolName === "triage_verdict") {
+      triageAt = i;
+      break;
+    }
+  }
+  if (triageAt < 0) return { kind: "free" };
+  const verdict = (results[triageAt].output as { verdict?: string } | null)?.verdict;
+  const after = results.slice(triageAt + 1);
+  if (verdict === "estudo") {
+    return after.some((r) => r.toolName === "analysis_plan") ? { kind: "text_only" } : { kind: "force", toolName: "analysis_plan" };
+  }
+  if (verdict === "reformular" || verdict === "inviavel") return { kind: "text_only" };
+  return { kind: "no_plan" };
+}

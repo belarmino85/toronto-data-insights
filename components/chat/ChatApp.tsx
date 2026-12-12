@@ -17,17 +17,20 @@ const EXAMPLES = [
   "Como evoluíram os alvarás de construção emitidos por mês em 2026?",
   "Onde se concentram os cortes de vala da Enbridge Gas este ano?",
   "Quantos projetos de recapeamento há em 2026, comparado a 2025?",
+  "Cortes de vala acontecem em vias recém-recapeadas mais do que o acaso explica?",
   "Quais dados existem sobre pontes?",
 ];
 
-function ToolPart({ part, onAsk }: { part: ChatMessage["parts"][number]; onAsk: (p: string) => void }) {
+type Ctx = { onAsk: (p: string) => void; onDraft: (t: string) => void };
+
+function ToolPart({ part, ctx }: { part: ChatMessage["parts"][number]; ctx: Ctx }) {
   if (!part.type.startsWith("tool-")) return null;
   const name = part.type.slice(5) as ToolName;
   const p = part as { state: string; output?: unknown; errorText?: string };
   if (!(name in TOOL_COMPONENTS)) return null;
   if (p.state === "output-available") {
-    const render = TOOL_COMPONENTS[name] as (o: unknown, ctx: { onAsk: (x: string) => void }) => React.ReactNode;
-    return <>{render(p.output, { onAsk })}</>;
+    const render = TOOL_COMPONENTS[name] as (o: unknown, ctx: Ctx) => React.ReactNode;
+    return <>{render(p.output, ctx)}</>;
   }
   if (p.state === "output-error") {
     return <p className="my-1 text-xs text-muted">{TOOL_LABELS[name]}: não deu certo ({p.errorText}).</p>;
@@ -53,6 +56,15 @@ export function ChatApp({ models }: { models: string[] }) {
     // O modelo escolhido vai em cada envio; o servidor usa os demais como reserva.
     sendMessage({ text: text.trim() }, { body: { model } });
     setInput("");
+  };
+
+  const inputRef = useRef<HTMLInputElement>(null);
+  const ctx: Ctx = {
+    onAsk: ask,
+    onDraft: (text) => {
+      setInput(text);
+      inputRef.current?.focus();
+    },
   };
 
   return (
@@ -101,7 +113,7 @@ export function ChatApp({ models }: { models: string[] }) {
           <div key={m.id} className={m.role === "user" ? "my-3 flex justify-end" : "my-3"}>
             <div className={m.role === "user" ? "max-w-[80%] rounded-lg bg-panel px-3 py-2" : "w-full"}>
               {m.parts.map((part, i) =>
-                part.type === "text" ? <Markdown key={i} text={part.text} /> : <ToolPart key={i} part={part} onAsk={ask} />,
+                part.type === "text" ? <Markdown key={i} text={part.text} /> : <ToolPart key={i} part={part} ctx={ctx} />,
               )}
             </div>
           </div>
@@ -119,6 +131,7 @@ export function ChatApp({ models }: { models: string[] }) {
         }}
       >
         <input
+          ref={inputRef}
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Faça uma pergunta sobre os dados de Toronto"

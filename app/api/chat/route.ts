@@ -7,13 +7,16 @@ import {
   type UIMessage,
 } from "ai";
 
+import { routeNextStep } from "@/lib/analyst/routing";
 import { getCatalog } from "@/lib/catalog";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { getModel } from "@/lib/llm";
 import { systemPrompt } from "@/lib/prompt";
-import { buildTools } from "@/lib/tools";
+import { buildTools, TOOL_NAMES } from "@/lib/tools";
 
 export const maxDuration = 60;
+
+type ToolName = (typeof TOOL_NAMES)[number];
 
 const MAX_BODY_BYTES = 200_000;
 const MAX_MESSAGES = 40;
@@ -45,7 +48,20 @@ export async function POST(req: Request) {
     instructions,
     messages: await convertToModelMessages(messages),
     tools,
-    stopWhen: isStepCount(6),
+    stopWhen: isStepCount(8),
+    prepareStep: ({ steps }) => {
+      const route = routeNextStep(steps);
+      switch (route.kind) {
+        case "force":
+          return { activeTools: [route.toolName as ToolName], toolChoice: { type: "tool", toolName: route.toolName as ToolName } };
+        case "text_only":
+          return { activeTools: [], toolChoice: "none" };
+        case "no_plan":
+          return { activeTools: TOOL_NAMES.filter((t) => t !== "analysis_plan" && t !== "triage_verdict") };
+        default:
+          return {};
+      }
+    },
     abortSignal: req.signal,
   });
 

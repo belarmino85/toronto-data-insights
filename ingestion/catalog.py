@@ -74,6 +74,7 @@ def _referenced_columns(m: Manifest) -> set[str]:
             cols.add(time[key])
     for dim in (m.data.get("dimensions") or {}).values():
         cols.add(dim if isinstance(dim, str) else dim["from"])
+    cols.update((m.data.get("attributes") or {}).values())
     cols.update(m.data.get("select_columns") or [])
     cols.update(m.data.get("drop_columns") or [])
     if "id" in m.data:

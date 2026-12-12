@@ -23,6 +23,13 @@ export type DatasetInfo = {
   metrics: Record<string, string>;
   /** dimensão -> coluna na tabela de origem */
   dimensions: Record<string, string>;
+  /** atributos descritivos (não agregados em sinais) -> coluna */
+  attributes: Record<string, string>;
+  /** linhas na tabela do dataset e eventos no núcleo */
+  rowCount: number;
+  events: number | null;
+  /** fração preenchida de cada dimensão e atributo, medida na ingestão (null se não medida) */
+  columnCoverage: Record<string, number>;
   notes: string[];
   refresh: string | null;
 };
@@ -39,6 +46,7 @@ type Manifest = {
   time?: { granularity?: DatasetInfo["granularity"] };
   metrics?: Record<string, string>;
   dimensions?: Record<string, string | { from: string; map: string }>;
+  attributes?: Record<string, string>;
   coverage_notes?: string[];
   refresh?: string;
 };
@@ -48,11 +56,13 @@ let catalogPromise: Promise<Catalog> | null = null;
 async function loadCatalog(): Promise<Catalog> {
   const { rows } = await runReadOnlyQuery(
     `SELECT name, title_pt, description_pt, role, spatial_coverage, temporal_coverage,
-            CAST(t_min AS VARCHAR) AS t_min, CAST(t_max AS VARCHAR) AS t_max, CAST(manifest AS VARCHAR) AS manifest
+            CAST(t_min AS VARCHAR) AS t_min, CAST(t_max AS VARCHAR) AS t_max, CAST(manifest AS VARCHAR) AS manifest,
+            CAST(row_count AS DOUBLE) AS row_count, CAST(coverage AS VARCHAR) AS coverage
      FROM catalog_datasets ORDER BY name`,
   );
   const datasets = rows.map((r): DatasetInfo => {
     const m = JSON.parse(String(r.manifest)) as Manifest;
+    const cov = r.coverage ? (JSON.parse(String(r.coverage)) as { events?: number; columns?: Record<string, number> }) : {};
     const dimensions = Object.fromEntries(
       Object.entries(m.dimensions ?? {}).map(([name, spec]) => [
         name,
@@ -73,6 +83,10 @@ async function loadCatalog(): Promise<Catalog> {
       idColumn: m.id ?? null,
       metrics: m.metrics ?? {},
       dimensions,
+      attributes: m.attributes ?? {},
+      rowCount: Number(r.row_count ?? 0),
+      events: cov.events ?? null,
+      columnCoverage: cov.columns ?? {},
       notes: m.coverage_notes ?? [],
       refresh: m.refresh ?? null,
     };

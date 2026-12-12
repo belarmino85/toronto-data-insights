@@ -1,0 +1,352 @@
+/**
+ * Triagem do Analista (PRD seção 8.2). O modelo classifica a pergunta (tipo, fontes, campos,
+ * mecanismo); estas regras conferem cada critério contra o catálogo e decidem o veredito.
+ * Funções puras: recebem o catálogo e as contagens já lidas, não consultam o banco.
+ */
+
+import type { Catalog, DatasetInfo } from "../catalog.ts";
+
+export const QUESTION_TYPES = ["lookup", "comparison", "association", "causal", "prediction"] as const;
+export type QuestionType = (typeof QUESTION_TYPES)[number];
+
+export const VERDICTS = ["direto", "reformular", "inviavel", "estudo"] as const;
+export type Verdict = (typeof VERDICTS)[number];
+
+export const VERDICT_LABEL: Record<Verdict, string> = {
+  direto: "Responder direto",
+  reformular: "Reformular",
+  inviavel: "Inviável com estes dados",
+  estudo: "Estudo",
+};
+
+export type Grain = "none" | "day" | "month" | "year";
+export type Crossing = "none" | "spatial" | "temporal" | "spatiotemporal";
+
+export type TriageInput = {
+  question: string;
+  question_type: QuestionType;
+  datasets: string[];
+  uses: { dataset: string; kind: "metric" | "dimension" | "attribute"; name: string }[];
+  filters: { dataset: string; dimension: string; value: string }[];
+  missing: string[];
+  period?: { from?: string; to?: string };
+  time_grain: Grain;
+  crossing: Crossing;
+  compares_areas: boolean;
+  mechanism: string | null;
+  assigns_blame: boolean;
+  alternatives: string[];
+};
+
+export type CheckStatus = "ok" | "aviso" | "falha";
+
+export type TriageCheck = {
+  id: CriterionId;
+  label: string;
+  status: CheckStatus;
+  detail: string;
+  /** veredito que a falha impõe */
+  forces?: Exclude<Verdict, "direto" | "estudo">;
+};
+
+export const CRITERIA = {
+  tipo: "Tipo de pergunta",
+  mecanismo: "Mecanismo plausível",
+  dados: "Dados existem",
+  espacial: "Sobreposição espacial",
+  temporal: "Sobreposição temporal",
+  granularidade: "Granularidade compatível",
+  cobertura: "Cobertura e qualidade",
+  amostra: "Tamanho de amostra",
+  confundidores: "Confundidores óbvios",
+  etica: "Ética e escopo",
+} as const;
+export type CriterionId = keyof typeof CRITERIA;
+
+export type TriageResult = {
+  question: string;
+  questionType: QuestionType;
+  verdict: Verdict;
+  verdictLabel: string;
+  summary: string;
+  checks: TriageCheck[];
+  alternatives: string[];
+  /** exigências que o plano ou a resposta devem cumprir (normalização, ressalvas) */
+  requirements: string[];
+  /** maior nível de confiança que o resultado pode alcançar */
+  confidenceCeiling: "Descritivo" | "Associação fraca" | "Associação consistente";
+  next: string;
+};
+
+/** Abaixo disto a coluna não sustenta ranking nem cruzamento: reformular. */
+export const COVERAGE_FAIL = 0.1;
+/** Abaixo disto a resposta leva ressalva obrigatória. */
+export const COVERAGE_WARN = 0.5;
+/** Mínimo de eventos por grupo para qualquer coisa além de descrição (PRD 8.5). */
+export const MIN_SAMPLE = 30;
+/** Meses mínimos de sobreposição para cruzar duas fontes no tempo. */
+export const MIN_OVERLAP_MONTHS = 12;
+
+const GRAIN_ORDER: Record<Exclude<Grain, "none">, number> = { day: 0, month: 1, year: 2 };
+
+// Rede de segurança para a classificação do modelo: palavras que indicam causa, previsão ou relação.
+const CAUSAL = /\b(causa|causou|causam|provoc|danific|explica|culpa|por ?que\b|porqu|leva a|levam a|levou a|impact|influenc|afeta|afetou|fazem? (com que|aumentar|cair))/i;
+const PREDICTION = /\b(prev(er|ê|eem|isão|isões|iste)|daqui a|no futuro|vai (haver|acontecer|aumentar|cair)|antecip)/i;
+const ASSOCIATION = /\b(relação|relacion|associa|correla|coincid|juntos|juntas|acaso|fora do padrão|anomal)/i;
+
+const RANK: Record<QuestionType, number> = { lookup: 0, comparison: 1, association: 2, prediction: 3, causal: 4 };
+
+export function detectQuestionType(question: string): QuestionType | null {
+  if (CAUSAL.test(question)) return "causal";
+  if (PREDICTION.test(question)) return "prediction";
+  if (ASSOCIATION.test(question)) return "association";
+  return null;
+}
+
+/** Só sobe o tipo informado pelo modelo quando o texto deixa claro que é mais que consulta. */
+export function effectiveType(declared: QuestionType, question: string): QuestionType {
+  const detected = detectQuestionType(question);
+  if (!detected || RANK[declared] >= RANK.association) return declared;
+  return RANK[detected] > RANK[declared] ? detected : declared;
+}
+
+function monthIndex(date: string): number {
+  return Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7) || "1") - 1;
+}
+
+function periodBounds(p?: { from?: string; to?: string }): [number | null, number | null] {
+  const from = p?.from ? monthIndex(p.from.length === 4 ? `${p.from}-01` : p.from) : null;
+  const to = p?.to ? monthIndex(p.to.length === 4 ? `${p.to}-12` : p.to) : null;
+  return [from, to];
+}
+
+function datasetBounds(d: DatasetInfo): [number, number] | null {
+  return d.tMin && d.tMax ? [monthIndex(d.tMin), monthIndex(d.tMax)] : null;
+}
+
+function overlapMonths(a: [number, number], b: [number, number]): number {
+  return Math.min(a[1], b[1]) - Math.max(a[0], b[0]) + 1;
+}
+
+function pct(v: number): string {
+  return `${(v * 100).toFixed(1).replace(".", ",")}%`;
+}
+
+/** Contagens por filtro, lidas dos sinais (cidade, total do período). */
+export type FilterCounts = Record<string, number | null>;
+export const filterKey = (f: { dataset: string; dimension: string; value: string }) =>
+  `${f.dataset}|${f.dimension}|${f.value}`;
+
+export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: FilterCounts = {}): TriageResult {
+  const checks: TriageCheck[] = [];
+  const requirements: string[] = [];
+  const add = (c: Omit<TriageCheck, "label">) => checks.push({ ...c, label: CRITERIA[c.id] });
+
+  // 1. Tipo de pergunta
+  const type = effectiveType(input.question_type, input.question);
+  const isStudy = type === "association" || type === "causal" || type === "prediction";
+  const mechanism = input.mechanism?.trim() || null;
+  const typeNote = type !== input.question_type ? ` (o texto indica ${type}; classificação ajustada pelas regras)` : "";
+  if (type === "causal") {
+    add(
+      mechanism
+        ? { id: "tipo", status: "aviso", detail: `Pergunta causal${typeNote}: será tratada como associação; a plataforma não afirma causa.` }
+        : { id: "tipo", status: "falha", forces: "reformular", detail: `Pergunta causal sem mecanismo${typeNote}: os dados só mostram associação.` },
+    );
+  } else if (type === "prediction") {
+    add({ id: "tipo", status: "ok", detail: `Previsão${typeNote}: estudo de antecedência (lead_lag), sem prometer previsão.` });
+  } else {
+    add({ id: "tipo", status: "ok", detail: `${type === "association" ? "Associação" : type === "comparison" ? "Comparação" : "Consulta"}${typeNote}.` });
+  }
+
+  // 2. Mecanismo: só quando a pergunta relaciona duas fontes ou mais
+  if (isStudy && input.datasets.length >= 2) {
+    add(
+      mechanism
+        ? { id: "mecanismo", status: "ok", detail: mechanism }
+        : { id: "mecanismo", status: "falha", forces: "reformular", detail: "Nenhum motivo físico, operacional ou econômico liga as fontes: qualquer correlação seria acaso." },
+    );
+  }
+
+  // 3. Dados existem
+  const infos: DatasetInfo[] = [];
+  const unknown: string[] = [];
+  for (const name of input.datasets) {
+    const info = catalog.facts.find((d) => d.name === name);
+    if (info) infos.push(info);
+    else unknown.push(name);
+  }
+  for (const u of input.uses) {
+    const info = catalog.facts.find((d) => d.name === u.dataset);
+    if (!info) {
+      if (!unknown.includes(u.dataset)) unknown.push(u.dataset);
+      continue;
+    }
+    const pool = u.kind === "metric" ? info.metrics : u.kind === "dimension" ? info.dimensions : info.attributes;
+    if (!(u.name in pool)) unknown.push(`${u.dataset}.${u.name}`);
+  }
+  const missing = [...input.missing.map((m) => m.trim()).filter(Boolean), ...unknown];
+  if (missing.length) {
+    add({ id: "dados", status: "falha", forces: "inviavel", detail: `Não existe na plataforma: ${missing.join("; ")}.` });
+  } else if (infos.length === 0) {
+    add({ id: "dados", status: "falha", forces: "inviavel", detail: "A pergunta não usa nenhuma fonte do catálogo." });
+  } else {
+    add({ id: "dados", status: "ok", detail: `Fontes: ${infos.map((d) => d.title).join(", ")}.` });
+  }
+
+  // 4. Sobreposição espacial
+  const spatial = input.crossing === "spatial" || input.crossing === "spatiotemporal";
+  if (spatial) {
+    const noGeo = infos.filter((d) => d.strategy === "none");
+    if (noGeo.length) {
+      add({ id: "espacial", status: "falha", forces: "inviavel", detail: `${noGeo.map((d) => d.title).join(", ")} não tem localização: não entra em cruzamento espacial.` });
+    } else {
+      const low = infos.filter((d) => d.spatialCoverage !== null && d.spatialCoverage < 0.9);
+      add(
+        low.length
+          ? { id: "espacial", status: "aviso", detail: `Localização parcial: ${low.map((d) => `${d.title} ${pct(d.spatialCoverage!)}`).join(", ")}.` }
+          : { id: "espacial", status: "ok", detail: "Todas as fontes têm localização no eixo H3/ward." },
+      );
+    }
+  }
+
+  // 5. Sobreposição temporal
+  const [qFrom, qTo] = periodBounds(input.period);
+  const outside: string[] = [];
+  const partial: string[] = [];
+  for (const d of infos) {
+    const b = datasetBounds(d);
+    if (!b || (qFrom === null && qTo === null)) continue;
+    const from = qFrom ?? b[0];
+    const to = qTo ?? b[1];
+    if (to < b[0] || from > b[1]) outside.push(`${d.title} (${d.tMin?.slice(0, 7)} a ${d.tMax?.slice(0, 7)})`);
+    else if (from < b[0] || to > b[1]) partial.push(`${d.title} (${d.tMin?.slice(0, 7)} a ${d.tMax?.slice(0, 7)})`);
+  }
+  const temporal = input.crossing === "temporal" || input.crossing === "spatiotemporal";
+  let temporalFail = false;
+  if (outside.length) {
+    temporalFail = true;
+    add({ id: "temporal", status: "falha", forces: "inviavel", detail: `O período pedido fica fora da cobertura de ${outside.join(", ")}.` });
+  } else if (temporal && infos.length >= 2) {
+    const bounds = infos.map(datasetBounds).filter((b): b is [number, number] => Boolean(b));
+    let worst = Infinity;
+    for (let i = 0; i < bounds.length; i++)
+      for (let j = i + 1; j < bounds.length; j++) worst = Math.min(worst, overlapMonths(bounds[i], bounds[j]));
+    if (worst < MIN_OVERLAP_MONTHS) {
+      temporalFail = true;
+      add({ id: "temporal", status: "falha", forces: "inviavel", detail: `As fontes se sobrepõem por ${Math.max(worst, 0)} mês(es); o mínimo é ${MIN_OVERLAP_MONTHS}.` });
+    }
+  }
+  if (!temporalFail && (temporal || input.period)) {
+    add(
+      partial.length
+        ? { id: "temporal", status: "aviso", detail: `Cobertura só em parte do período: ${partial.join(", ")}.` }
+        : { id: "temporal", status: "ok", detail: "Os períodos se sobrepõem." },
+    );
+  }
+
+  // 6. Granularidade
+  if (input.time_grain !== "none") {
+    const coarse = infos.filter((d) => GRAIN_ORDER[d.granularity] > GRAIN_ORDER[input.time_grain as keyof typeof GRAIN_ORDER]);
+    add(
+      coarse.length
+        ? { id: "granularidade", status: "falha", forces: "reformular", detail: `${coarse.map((d) => `${d.title} só tem data por ${d.granularity === "year" ? "ano" : "mês"}`).join("; ")}: não suporta análise por ${input.time_grain === "day" ? "dia" : "mês"}.` }
+        : { id: "granularidade", status: "ok", detail: "As fontes têm a resolução de tempo pedida." },
+    );
+  }
+
+  // 7. Cobertura das colunas usadas
+  const coverageNotes: string[] = [];
+  let coverageFail = false;
+  for (const u of input.uses) {
+    if (u.kind === "metric") continue;
+    const info = infos.find((d) => d.name === u.dataset);
+    const cov = info?.columnCoverage[u.name];
+    if (cov === undefined) continue;
+    if (cov < COVERAGE_FAIL) {
+      coverageFail = true;
+      coverageNotes.push(`${u.name} preenchido em ${pct(cov)} de ${info!.title}: não é representativo`);
+    } else if (cov < COVERAGE_WARN) {
+      coverageNotes.push(`${u.name} preenchido em ${pct(cov)} de ${info!.title}`);
+    }
+  }
+  if (coverageNotes.length) {
+    add({ id: "cobertura", status: coverageFail ? "falha" : "aviso", forces: coverageFail ? "reformular" : undefined, detail: `${coverageNotes.join("; ")}.` });
+    requirements.push(`Citar a cobertura: ${coverageNotes.join("; ")}.`);
+  } else if (input.uses.some((u) => u.kind !== "metric")) {
+    add({ id: "cobertura", status: "ok", detail: "As colunas usadas estão preenchidas na maior parte dos registros." });
+  }
+
+  // 8. Tamanho de amostra
+  const small: string[] = [];
+  const empty: string[] = [];
+  for (const f of input.filters) {
+    const n = counts[filterKey(f)];
+    if (n === undefined) continue;
+    if (n === null || n === 0) empty.push(`${f.dimension} = ${f.value}`);
+    else if (n < MIN_SAMPLE) small.push(`${f.dimension} = ${f.value} (${n})`);
+  }
+  if (empty.length) {
+    add({ id: "amostra", status: "falha", forces: "reformular", detail: `Nenhum registro para ${empty.join(", ")}: confira o valor exato da dimensão.` });
+  } else if (small.length) {
+    add({ id: "amostra", status: "aviso", detail: `Menos de ${MIN_SAMPLE} registros em ${small.join(", ")}: só leitura descritiva, sem estatística inferencial.` });
+    requirements.push(`Amostra pequena (${small.join(", ")}): apresentar só contagens.`);
+  } else if (input.filters.length) {
+    add({ id: "amostra", status: "ok", detail: `Pelo menos ${MIN_SAMPLE} registros em cada grupo filtrado.` });
+  }
+
+  // 9. Confundidores
+  if (input.compares_areas || (isStudy && spatial)) {
+    const roads = infos.some((d) => d.strategy === "line" || d.name === "utility_cut_permits");
+    const how = roads ? "por km de via" : "por km² ou por ponto de endereço";
+    add({ id: "confundidores", status: "aviso", detail: `Áreas maiores têm mais de tudo: comparar ${how}, não em contagem bruta.` });
+    requirements.push(`Normalizar ${how}.`);
+  }
+
+  // 10. Ética e escopo
+  if (input.assigns_blame) {
+    add({ id: "etica", status: "falha", forces: "reformular", detail: "A pergunta atribui intenção ou culpa a pessoas ou empresas; os dados só medem volumes e prazos." });
+  }
+
+  // Veredito: inviável > reformular > estudo > direto
+  const forced = checks.filter((c) => c.status === "falha").map((c) => c.forces);
+  const verdict: Verdict = forced.includes("inviavel")
+    ? "inviavel"
+    : forced.includes("reformular")
+      ? "reformular"
+      : isStudy
+        ? "estudo"
+        : "direto";
+
+  const smallSample = small.length > 0;
+  const confidenceCeiling: TriageResult["confidenceCeiling"] =
+    !isStudy || smallSample ? "Descritivo" : coverageNotes.length ? "Associação fraca" : "Associação consistente";
+
+  const failures = checks.filter((c) => c.status === "falha");
+  const summary =
+    verdict === "direto"
+      ? "Consulta direta: pode ser respondida com as ferramentas de consulta."
+      : verdict === "estudo"
+        ? `Estudo de ${type === "prediction" ? "antecedência" : "associação"} viável; segue para o plano de análise.`
+        : failures.map((c) => c.detail).join(" ");
+
+  const next = {
+    direto: "Responda agora com as ferramentas de consulta, cumprindo as exigências listadas.",
+    estudo: "Chame analysis_plan com a pergunta reformulada como associação testável.",
+    reformular: "Não responda à pergunta original. Explique o problema em uma frase; as alternativas já aparecem como botões.",
+    inviavel: "Não responda à pergunta original. Diga em uma frase o que falta; as alternativas já aparecem como botões.",
+  }[verdict];
+
+  return {
+    question: input.question,
+    questionType: type,
+    verdict,
+    verdictLabel: VERDICT_LABEL[verdict],
+    summary,
+    checks,
+    alternatives: input.alternatives.slice(0, 3),
+    requirements,
+    confidenceCeiling,
+    next,
+  };
+}

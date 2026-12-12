@@ -88,6 +88,11 @@
         ]
       }
     },
+    "attributes": {
+      "description": "Colunas descritivas que não viram dimensão de sinais (texto livre ou alta cardinalidade); a ingestão mede a cobertura de cada uma para a triagem.",
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
     "metrics": {
       "type": "object",
       "additionalProperties": { "type": "string" },

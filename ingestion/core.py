@@ -364,6 +364,23 @@ def build_normalizers(con: duckdb.DuckDBPyConnection, geo: bool) -> None:
 # --------------------------------------------------------------------------- cobertura
 
 
+def column_coverage(con: duckdb.DuckDBPyConnection, m: Manifest) -> dict[str, float]:
+    """Fração de linhas com valor preenchido (não nulo, não vazio) em cada dimensão e atributo."""
+    cols = {
+        name: (spec if isinstance(spec, str) else name)
+        for name, spec in (m.data.get("dimensions") or {}).items()
+    }
+    cols.update(m.data.get("attributes") or {})
+    if not cols:
+        return {}
+    exprs = ", ".join(
+        f"count(nullif(trim(CAST({_q(col)} AS VARCHAR)), ''))" for col in cols.values()
+    )
+    row = con.execute(f"SELECT count(*), {exprs} FROM {_q(m.name)}").fetchone()
+    total = row[0] or 0
+    return {name: round(row[i + 1] / total, 4) if total else 0.0 for i, name in enumerate(cols)}
+
+
 def measure_coverage(con: duckdb.DuckDBPyConnection, manifests: list[Manifest]) -> dict[str, dict]:
     out: dict[str, dict] = {}
     for m in (m for m in manifests if m.role == "fact"):
@@ -384,6 +401,7 @@ def measure_coverage(con: duckdb.DuckDBPyConnection, manifests: list[Manifest]) 
         )
         out[m.name] = {
             "events": n,
+            "columns": column_coverage(con, m),
             "spatial": round(row[1] / n, 4) if n and m.space.get("strategy") != "none" else None,
             "h3": round(row[2] / n, 4) if n and m.space.get("strategy") != "none" else None,
             "ward": round(row[3] / n, 4) if n and m.space.get("strategy") != "none" else None,

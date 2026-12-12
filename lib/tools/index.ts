@@ -3,6 +3,7 @@ import "server-only";
 import type { InferUITools } from "ai";
 
 import type { Catalog } from "../catalog.ts";
+import { makeAnalysisPlan } from "./analysis_plan.ts";
 import { makeDescribeCatalog } from "./describe_catalog.ts";
 import { makeKpiSummary } from "./kpi_summary.ts";
 import { makeRankBy } from "./rank_by.ts";
@@ -10,6 +11,7 @@ import { runQuery } from "./run_query.ts";
 import { makeShowOnMap } from "./show_on_map.ts";
 import { suggestNextSteps } from "./suggest_next_steps.ts";
 import { makeTrendOverTime } from "./trend_over_time.ts";
+import { makeTriageVerdict } from "./triage_verdict.ts";
 
 /**
  * Ferramentas do agente. Regra do projeto: cada ferramenta tem um componente de mesmo nome
@@ -24,6 +26,8 @@ export function buildTools(catalog: Catalog) {
     kpi_summary: makeKpiSummary(catalog),
     run_query: runQuery,
     suggest_next_steps: suggestNextSteps,
+    triage_verdict: makeTriageVerdict(catalog),
+    analysis_plan: makeAnalysisPlan(catalog),
   };
 }
 
@@ -37,4 +41,6 @@ export const TOOL_NAMES = [
   "kpi_summary",
   "run_query",
   "suggest_next_steps",
+  "triage_verdict",
+  "analysis_plan",
 ] as const;

@@ -42,6 +42,7 @@ CUTS = _m({
               "min_coverage": 0.5},
     "time": {"start": "d0", "end": "d1", "granularity": "day", "valid_range": ["2000-01-01", "today+5y"]},
     "dimensions": {"kind": "kind_src"},
+    "attributes": {"note": "note_src"},
     "metrics": {"cuts": "count(*)", "cut_days": "sum(date_diff('day', t_start, coalesce(t_end, t_start)) + 1)"},
 })
 
@@ -74,10 +75,10 @@ def _world(con):
     con.execute(
         """
         CREATE TABLE cuts AS SELECT * FROM (VALUES
-            ('a', 1,    DATE '2024-01-10', DATE '2024-01-12', 'gas',   'x@y'),
-            ('b', 7,    DATE '2024-01-20', DATE '9960-01-01', 'water', 'x@y'),
-            ('c', NULL, DATE '1890-01-01', NULL,              'gas',   'x@y')
-        ) t(permit, geo_id, d0, d1, kind_src, contact_email)
+            ('a', 1,    DATE '2024-01-10', DATE '2024-01-12', 'gas',   'x@y', 'ok'),
+            ('b', 7,    DATE '2024-01-20', DATE '9960-01-01', 'water', 'x@y', '  '),
+            ('c', NULL, DATE '1890-01-01', NULL,              'gas',   'x@y', NULL)
+        ) t(permit, geo_id, d0, d1, kind_src, contact_email, note_src)
         """
     )
 
@@ -133,6 +134,9 @@ def test_events_signals_and_normalizers(con):
         "AND dimension = 'kind' AND dim_value = 'gas'"
     ).fetchone()[0]
     assert gas == 1
+
+    # Cobertura por coluna: texto em branco conta como vazio.
+    assert core.column_coverage(con, CUTS) == {"kind": 1.0, "note": round(1 / 3, 4)}
 
     road_km = con.execute("SELECT sum(road_km) FROM normalizers WHERE unit_type = 'h3_9'").fetchone()[0]
     assert road_km == pytest.approx(1.10574, rel=1e-3)  # a trilha não conta como via

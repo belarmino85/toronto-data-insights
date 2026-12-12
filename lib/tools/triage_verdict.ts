@@ -1,0 +1,115 @@
+import "server-only";
+
+import { tool } from "ai";
+import { z } from "zod";
+
+import { evaluateTriage, filterKey, QUESTION_TYPES, type FilterCounts, type TriageResult } from "../analyst/triage.ts";
+import type { Catalog, DatasetInfo } from "../catalog.ts";
+import { runReadOnlyQuery } from "../db/connection.ts";
+import { periodEnd, periodStart } from "../queries/builders.ts";
+import { num, periodValue } from "./shared.ts";
+
+export type TriageVerdictOutput = TriageResult;
+
+/** Métrica de contagem do dataset (para medir o tamanho de amostra de um filtro). */
+function countMetric(info: DatasetInfo): string | null {
+  const entries = Object.entries(info.metrics);
+  return (entries.find(([, expr]) => /^count\(\*\)$/i.test(expr.trim())) ?? entries[0])?.[0] ?? null;
+}
+
+async function filterCounts(
+  catalog: Catalog,
+  filters: { dataset: string; dimension: string; value: string }[],
+  period?: { from?: string; to?: string },
+): Promise<FilterCounts> {
+  const out: FilterCounts = {};
+  await Promise.all(
+    filters.map(async (f) => {
+      const info = catalog.facts.find((d) => d.name === f.dataset);
+      const metric = info && countMetric(info);
+      if (!info || !metric || !(f.dimension in info.dimensions)) return;
+      const params: (string | number)[] = [f.dataset, metric, f.dimension, f.value];
+      let where = "dataset = ? AND metric = ? AND unit_type = 'city' AND dimension = ? AND dim_value = ?";
+      if (period?.from) {
+        where += " AND period >= CAST(? AS DATE)";
+        params.push(periodStart(period.from));
+      }
+      if (period?.to) {
+        where += " AND period <= CAST(? AS DATE)";
+        params.push(periodEnd(period.to));
+      }
+      const { rows } = await runReadOnlyQuery(`SELECT sum(value) AS n FROM signals WHERE ${where}`, { params });
+      out[filterKey(f)] = num(rows[0]?.n) ?? 0;
+    }),
+  );
+  return out;
+}
+
+export function makeTriageVerdict(catalog: Catalog) {
+  const names = catalog.facts.map((d) => d.name) as [string, ...string[]];
+  const dataset = z.enum(names);
+  return tool({
+    description:
+      "Triagem do Analista. Use ANTES de responder qualquer pergunta que peça relação entre fontes, " +
+      "causa, explicação, previsão, padrão, comparação com o acaso, ou que julgue pessoas e empresas; " +
+      "e sempre que tiver dúvida se os dados sustentam a pergunta. Você classifica a pergunta; regras " +
+      "conferem o catálogo e decidem o veredito (direto, reformular, inviável ou estudo). Mostra um cartão.",
+    inputSchema: z.object({
+      question: z.string().describe("A pergunta do usuário, como ele escreveu."),
+      question_type: z
+        .enum(QUESTION_TYPES)
+        .describe(
+          "lookup: consulta de um número ou lista; comparison: compara grupos ou períodos; association: duas coisas andam juntas; causal: uma coisa causa ou explica outra; prediction: prever ou antecipar.",
+        ),
+      datasets: z.array(dataset).max(4).describe("Fontes do catálogo que a pergunta envolve."),
+      uses: z
+        .array(
+          z.object({
+            dataset,
+            kind: z.enum(["metric", "dimension", "attribute"]),
+            name: z.string().describe("Nome exato da métrica, dimensão ou atributo no catálogo (describe_catalog)."),
+          }),
+        )
+        .describe("Campos do catálogo de que a resposta depende."),
+      filters: z
+        .array(z.object({ dataset, dimension: z.string(), value: z.string().describe("Valor exato da dimensão.") }))
+        .describe("Filtros por valor de dimensão (ex.: client_group = Enbridge Gas)."),
+      missing: z
+        .array(z.string())
+        .describe(
+          "O que a pergunta precisa e NÃO existe no catálogo: fontes (clima, tráfego, população), colunas (área em m², custo real) ou períodos. Vazio se tudo existe.",
+        ),
+      period: z.object({ from: periodValue.optional(), to: periodValue.optional() }).optional(),
+      time_grain: z.enum(["none", "day", "month", "year"]).describe("Resolução de tempo que a pergunta exige."),
+      crossing: z
+        .enum(["none", "spatial", "temporal", "spatiotemporal"])
+        .describe("Como as fontes se relacionam na pergunta: no mesmo lugar, no mesmo período, ou os dois."),
+      compares_areas: z.boolean().describe("A pergunta compara wards, células ou trechos entre si?"),
+      mechanism: z
+        .string()
+        .nullable()
+        .describe("Motivo físico, operacional ou econômico plausível para a relação; null se não houver."),
+      assigns_blame: z.boolean().describe("A pergunta atribui intenção, culpa ou juízo moral a pessoas ou empresas?"),
+      alternatives: z
+        .array(z.string().max(200))
+        .min(2)
+        .max(3)
+        .describe("2 a 3 perguntas próximas que os dados do catálogo sustentam, com métricas objetivas."),
+    }),
+    execute: async (input): Promise<TriageVerdictOutput> => {
+      const counts = await filterCounts(catalog, input.filters, input.period);
+      return evaluateTriage(catalog, { ...input, mechanism: input.mechanism ?? null }, counts);
+    },
+    toModelOutput: ({ output }) => ({
+      type: "json",
+      value: {
+        verdict: output.verdict,
+        question_type: output.questionType,
+        problems: output.checks.filter((c) => c.status !== "ok").map((c) => `${c.label}: ${c.detail}`),
+        requirements: output.requirements,
+        confidence_ceiling: output.confidenceCeiling,
+        next: output.next,
+      },
+    }),
+  });
+}

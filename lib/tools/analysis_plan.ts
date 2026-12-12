@@ -1,0 +1,71 @@
+import "server-only";
+
+import { tool } from "ai";
+import { z } from "zod";
+
+import { buildPlan, METHODS, type PlanResult } from "../analyst/plan.ts";
+import { COMPONENTS, SHAPES } from "../analyst/presentation.ts";
+import type { Catalog } from "../catalog.ts";
+import { normalizeSchema, periodValue } from "./shared.ts";
+
+export type AnalysisPlanOutput = PlanResult;
+
+export function makeAnalysisPlan(catalog: Catalog) {
+  const names = catalog.facts.map((d) => d.name) as [string, ...string[]];
+  return tool({
+    description:
+      "Plano de análise do Analista, para perguntas que a triagem classificou como estudo. " +
+      "Regras validam fontes, unidade e método, aplicam a normalização obrigatória, escolhem a forma de " +
+      "apresentação e estimam o custo. Mostra o plano ao usuário; nada é executado antes da aprovação.",
+    inputSchema: z.object({
+      question_reframed: z.string().describe("Pergunta precisa e testável, em termos de associação, nunca de causa."),
+      hypothesis: z.string().describe("Hipótese verificável, ex.: 'Cortes ocorrem em trechos recapeados nos 24 meses seguintes mais do que o esperado ao acaso'."),
+      sources: z
+        .array(
+          z.object({
+            dataset: z.enum(names),
+            metric: z.string(),
+            filters: z.array(z.object({ dimension: z.string(), value: z.string() })).optional(),
+          }),
+        )
+        .min(1)
+        .max(3),
+      period: z.object({ from: periodValue, to: periodValue }),
+      spatial_unit: z.enum(["h3_9", "ward", "centreline", "city"]),
+      time_unit: z.enum(["day", "month", "year"]),
+      method: z
+        .enum(METHODS)
+        .describe(
+          "co_occurrence: A e B juntos no espaço e no tempo além do acaso; lead_lag: A antecede B; correlate: duas métricas andam juntas entre unidades; anomalies: o que fugiu do padrão; descriptive: só contagens.",
+        ),
+      normalize: normalizeSchema,
+      window: z
+        .object({ distance_m: z.number().int().min(0).max(2000).optional(), months: z.number().int().min(0).max(60).optional() })
+        .optional()
+        .describe("Janela de coocorrência ou de defasagem."),
+      presentation: z.object({
+        shape: z.enum(SHAPES),
+        proposed: z.enum(COMPONENTS).optional(),
+        items: z.number().int().optional(),
+        parts: z.number().int().optional(),
+        sums_to_100: z.boolean().optional(),
+        points: z.number().int().optional(),
+      }),
+      risks: z.array(z.string()).max(6).optional().describe("Riscos além dos da triagem e das fontes."),
+    }),
+    execute: async (input): Promise<AnalysisPlanOutput> => buildPlan(catalog, input),
+    toModelOutput: ({ output }) => ({
+      type: "json",
+      value: {
+        status: output.status,
+        method: output.method,
+        normalize: output.normalize,
+        presentation: output.presentation.component,
+        corrections: output.corrections,
+        cost: output.cost,
+        sample: output.sample.strategy,
+        next: "O plano está na tela. Em no máximo duas frases, destaque as correções e o principal risco; a prévia e a execução dependem da aprovação do usuário.",
+      },
+    }),
+  });
+}

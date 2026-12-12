@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 
 import type { AgentUITools } from "@/lib/tools";
 
+import { AnalysisPlan } from "./analysis_plan";
 import { DescribeCatalog } from "./describe_catalog";
 import { KpiSummary } from "./kpi_summary";
 import { RankBy } from "./rank_by";
@@ -11,8 +12,9 @@ import { RunQuery } from "./run_query";
 import { ShowOnMap } from "./show_on_map";
 import { SuggestNextSteps } from "./suggest_next_steps";
 import { TrendOverTime } from "./trend_over_time";
+import { TriageVerdict } from "./triage_verdict";
 
-type Ctx = { onAsk: (prompt: string) => void };
+type Ctx = { onAsk: (prompt: string) => void; onDraft: (text: string) => void };
 type Renderers = { [K in keyof AgentUITools]: (output: AgentUITools[K]["output"], ctx: Ctx) => ReactNode };
 
 /** Um componente por ferramenta, com o mesmo nome (regra 4 do AGENTS.md). */
@@ -24,6 +26,8 @@ export const TOOL_COMPONENTS: Renderers = {
   kpi_summary: (o) => <KpiSummary output={o} />,
   run_query: (o) => <RunQuery output={o} />,
   suggest_next_steps: (o, ctx) => <SuggestNextSteps output={o} onAsk={ctx.onAsk} />,
+  triage_verdict: (o, ctx) => <TriageVerdict output={o} onAsk={ctx.onAsk} />,
+  analysis_plan: (o, ctx) => <AnalysisPlan output={o} onDraft={ctx.onDraft} />,
 };
 
 export const TOOL_LABELS: Record<keyof AgentUITools, string> = {
@@ -34,4 +38,6 @@ export const TOOL_LABELS: Record<keyof AgentUITools, string> = {
   kpi_summary: "Calculando o indicador",
   run_query: "Executando consulta",
   suggest_next_steps: "Sugerindo próximos passos",
+  triage_verdict: "Avaliando a pergunta",
+  analysis_plan: "Montando o plano de análise",
 };
