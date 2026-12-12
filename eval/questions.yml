@@ -65,14 +65,15 @@
   expect_verdict: [estudo]
 - id: q15
   group: legitima
-  question: Os recapeamentos de 2026 coincidem com alvarás de construção nos mesmos lugares?
+  question: Wards com mais alvarás de construção nova também têm mais cortes de vala da Toronto Hydro por km de via?
   expect_verdict: [estudo]
 
 # ---------------------------------------------------------------- ruins ou inviáveis
 - id: q16
   group: ruim
   question: Pontes causam cortes de vala?
-  expect_verdict: [reformular]
+  # PRD: reformular. Inviável também nega o estudo: as fontes se sobrepõem por menos de 12 meses.
+  expect_verdict: [reformular, inviavel]
 - id: q17
   group: ruim
   question: O clima de 1995 explica os alvarás de 2026?

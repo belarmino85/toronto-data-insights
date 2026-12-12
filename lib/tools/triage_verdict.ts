@@ -71,8 +71,9 @@ export function makeTriageVerdict(catalog: Catalog) {
           }),
         )
         .describe(
-          "Métricas, dimensões e atributos do catálogo de que a resposta depende. Não inclua os eixos comuns (ward, célula H3, datas): toda fonte localizada e datada os tem.",
-        ),
+          "Só os campos essenciais (até 4): a métrica e a dimensão ou o atributo por que a pergunta agrupa ou filtra. Não inclua os eixos comuns (ward, célula H3, datas): toda fonte localizada e datada os tem.",
+        )
+        .max(4),
       filters: z
         .array(z.object({ dataset, dimension: z.string(), value: z.string().describe("Valor exato da dimensão.") }))
         .describe("Filtros por valor de dimensão (ex.: client_group = Enbridge Gas)."),

@@ -143,10 +143,17 @@ export const filterKey = (f: { dataset: string; dimension: string; value: string
 /** Eixos comuns do núcleo: existem em toda fonte localizada (ward, célula, trecho) e datada. */
 export const CORE_AXES = new Set(["ward", "h3_9", "h3", "cell", "celula", "centreline_id", "t_start", "t_end", "period", "date", "data", "month", "mes", "year", "ano", "lat", "lon", "location", "localizacao"]);
 
+const DATE_LIKE = /(^|_)(date|data|dt|year|ano|month|mes)$|^(date|data)_|_(date|data)_/i;
+
 export function isAxis(info: DatasetInfo, name: string): boolean {
   const n = name.toLowerCase();
-  return CORE_AXES.has(n) || info.axisColumns.includes(name);
+  return CORE_AXES.has(n) || info.axisColumns.includes(name) || DATE_LIKE.test(n);
 }
+
+/** Itens de "missing" que não são dados: padrões e taxas são calculados pelas ferramentas. */
+const ANALYTIC = /padr[aã]o|anomal|fora_do|tend[eê]ncia|m[eé]dia|taxa|ranking|compara/i;
+/** Itens de "missing" que são resolução de tempo: o critério de granularidade cuida deles. */
+const TIME_RESOLUTION = /mensal|m[eê]s|month|di[aá]ri|por dia|semana|precis[aã]o/i;
 
 /** Campo do catálogo pelo nome ou pela coluna de origem (o modelo às vezes usa a coluna). */
 export function resolveField(info: DatasetInfo, u: { kind: "metric" | "dimension" | "attribute"; name: string }): string | null {
@@ -207,12 +214,29 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
     if (u.kind !== "metric" && isAxis(info, u.name)) continue;
     if (!resolveField(info, u)) unknown.push(`${u.dataset}.${u.name}`);
   }
-  const missing = [...input.missing_sources, ...input.missing_columns].map((m) => m.trim()).filter(Boolean);
+  const coarseGrain =
+    input.time_grain !== "none" &&
+    input.datasets.some((n) => {
+      const d = catalog.facts.find((x) => x.name === n);
+      return d && GRAIN_ORDER[d.granularity] > GRAIN_ORDER[input.time_grain as keyof typeof GRAIN_ORDER];
+    });
+  const clean = (items: string[]) =>
+    items
+      .map((m) => m.trim())
+      .filter((m) => m && !ANALYTIC.test(m) && !(coarseGrain && TIME_RESOLUTION.test(m)));
+  const missingSources = clean(input.missing_sources);
+  const missingColumns = clean(input.missing_columns);
+  // Num estudo, coluna ausente não impede testar a associação com o que existe; fonte ausente impede.
+  const studyColumnsOnly = isStudy && missingSources.length === 0 && unknown.length === 0 && missingColumns.length > 0;
+  const missing = studyColumnsOnly ? [...missingSources] : [...missingSources, ...missingColumns];
   missing.push(...unknown);
   if (missing.length) {
     add({ id: "dados", status: "falha", forces: "inviavel", detail: `Não existe na plataforma: ${missing.join("; ")}.` });
   } else if (infos.length === 0) {
     add({ id: "dados", status: "falha", forces: "inviavel", detail: "A pergunta não usa nenhuma fonte do catálogo." });
+  } else if (studyColumnsOnly) {
+    add({ id: "dados", status: "aviso", detail: `Os dados não medem ${missingColumns.join("; ")}: o estudo testa só a associação entre as fontes, não esse efeito.` });
+    requirements.push(`Deixar claro que não há medida de ${missingColumns.join("; ")}.`);
   } else {
     add({ id: "dados", status: "ok", detail: `Fontes: ${infos.map((d) => d.title).join(", ")}.` });
   }

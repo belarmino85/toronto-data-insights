@@ -148,6 +148,24 @@ describe("triagem", () => {
     assert.equal(evaluateTriage(catalog, q({ question: "x", datasets: ["permits"], uses: [{ dataset: "permits", kind: "attribute", name: "area_m2" }] })).verdict, "inviavel");
   });
 
+  it("num estudo, coluna ausente vira aviso; fonte ausente continua inviável", () => {
+    const base = { question: "Cortes de vala danificam vias recém-recapeadas?", question_type: "causal" as const, datasets: ["cuts", "resurfacing"], crossing: "spatiotemporal" as const, mechanism: "escavação reabre o pavimento" };
+    const r = evaluateTriage(catalog, q({ ...base, missing_columns: ["condição do pavimento após o corte"] }));
+    assert.equal(r.verdict, "estudo");
+    assert.equal(r.checks.find((c) => c.id === "dados")?.status, "aviso");
+    assert.equal(evaluateTriage(catalog, q({ ...base, missing_sources: ["inspeções de pavimento"] })).verdict, "inviavel");
+    assert.equal(evaluateTriage(catalog, q({ question: "Qual o custo por m²?", datasets: ["permits"], missing_columns: ["área em m²"] })).verdict, "inviavel");
+  });
+
+  it("padrões e resolução de tempo não contam como coluna ausente", () => {
+    const r = evaluateTriage(catalog, q({ question: "Quais meses tiveram cortes fora do padrão?", datasets: ["cuts"], missing_columns: ["fora_do_padrao"], time_grain: "month" }));
+    assert.equal(r.verdict, "estudo");
+    const g = evaluateTriage(catalog, q({ question: "Recapeamento em cada mês de 2026", datasets: ["resurfacing"], time_grain: "month", missing_columns: ["data mensal de início"] }));
+    assert.equal(g.verdict, "reformular");
+    const d = evaluateTriage(catalog, q({ question: "Valor declarado em 2025", datasets: ["permits"], uses: [{ dataset: "permits", kind: "attribute", name: "issue_date" }] }));
+    assert.equal(d.verdict, "direto");
+  });
+
   it("culpa prevalece sobre dados faltantes", () => {
     const r = evaluateTriage(catalog, q({ question: "A Enbridge é culpada pelos buracos?", question_type: "causal", datasets: ["cuts"], assigns_blame: true, missing_sources: ["registro de buracos"] }));
     assert.equal(r.verdict, "reformular");
