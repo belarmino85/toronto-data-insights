@@ -1,6 +1,6 @@
 # ADR-001 — Banco analítico
 
-**Status:** Proposto — opção A medida no Linux; falta medir A2 (download no cold start) num deploy de teste na Vercel
+**Status:** Aceito — A2 (banco baixado de um Blob privado da Vercel no cold start), medido num deploy de teste em 11/12/2026
 **Data:** 11 de dezembro de 2026
 **Restrição do responsável:** custo zero (decidido em 11/12/2026). ClickHouse Cloud e qualquer opção paga estão descartados.
 
@@ -49,6 +49,20 @@ Linux (CI, workflow `phase1-poc.yml`, execução de 11/12/2026, banco embutido �
 
 Achado do CI: o rastreamento de arquivos do Next.js inclui `duckdb.node`, mas **não** a `libduckdb.so` (96,5 MB) que ele carrega em tempo de execução. Sem a entrada em `outputFileTracingIncludes` (`next.config.ts`), a função quebra na Vercel. O workflow agora falha se `/api/health` não responder.
 
+Vercel (deploy de teste, plano Hobby, região `iad1`, opção A2 — banco num Blob store privado na mesma região, baixado para o diretório temporário no primeiro acesso da instância):
+
+| Medida | Valor |
+| :--- | ---: |
+| Pacote da função | sem o banco (85 MB a menos que na opção A); build e deploy concluídos sem aviso de tamanho |
+| Envio do banco ao Blob (88,4 MB, da máquina local) | 13,8 s |
+| **Primeiro acesso (cold start)**, medido no cliente | **4,0 s** |
+| ├ Download do banco do Blob | 2,4 s (~37 MB/s) |
+| └ Download + abertura + consulta, no servidor | 2,9 s |
+| Requisições seguintes, no servidor | 4–5 ms (consulta: 2 ms) |
+| Requisições seguintes, no cliente (Brasil → `iad1`) | ~0,4 s, quase tudo latência de rede |
+
+Os dois critérios de aceite foram atendidos: cold start de 4,0 s (limite 5 s) e consulta quente de 5 ms (limite 300 ms). A folga do cold start é pequena: o banco não pode crescer muito sem as reduções de tamanho do item 4 da análise.
+
 ## Análise
 
 1. **A opção A funciona e é rápida, mas não tem folga.** O pacote medido tem 214 MB de 250 MB. Sobram 36 MB para as dependências das próximas fases (AI SDK, assistant-ui, mapas) e para as tabelas de eventos e sinais da Fase 2, que devem somar dezenas de MB. O limite será atingido na Fase 2.
@@ -57,9 +71,13 @@ Achado do CI: o rastreamento de arquivos do Next.js inclui `duckdb.node`, mas **
 3. **Variante A2 — banco baixado no cold start.** A ingestão publica o arquivo `.duckdb` como artefato (ex: um repositório de dataset próprio no Hugging Face ou um GitHub Release). A função baixa o arquivo para `/tmp` (limite de 512 MB) na primeira requisição e reutiliza enquanto a instância vive. Vantagens: o pacote fica com só o binário (~100 MB); a atualização dos dados não exige deploy; o banco pode crescer até ~400 MB. Custo: alguns segundos a mais no cold start, a medir.
 4. **Redução de tamanho disponível:** pontos podem guardar latitude e longitude em vez de GeoJSON em texto; colunas de texto longo que o agente não usa (`description`) podem ficar fora da tabela principal.
 
-## Decisão proposta
+## Decisão
 
-Adotar **A2** (arquivo DuckDB baixado no cold start), mantendo **B (MotherDuck)** como alternativa com o mesmo SQL. Critérios de aceite, a medir no CI e num deploy de teste na Vercel:
+Adotar **A2**, mantendo **B (MotherDuck)** como alternativa com o mesmo SQL. O arquivo fica num Blob store privado da Vercel ligado ao projeto (`DUCKDB_BLOB_PATHNAME`); a credencial é injetada pela Vercel e nunca passa pelo código. Atualizar os dados passa a ser enviar um arquivo novo ao Blob, sem novo deploy. Uma instância que já baixou o arquivo segue com a versão antiga até ser reciclada; a Fase 2 deve versionar o nome do arquivo para trocas controladas.
+
+Limites do plano Hobby a observar: cada cold start transfere o banco inteiro do Blob. Se a cota mensal de transferência do Blob ficar apertada, a alternativa é B.
+
+Critérios de aceite (atendidos na medição acima):
 
 - cold start total (download + abertura + primeira consulta) ≤ 5 s;
 - consulta quente da rota de saúde ≤ 300 ms;

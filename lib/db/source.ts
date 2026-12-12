@@ -45,12 +45,10 @@ async function downloadFromBlob(pathname: string): Promise<DbSourceInfo> {
     createWriteStream(partial),
   );
   await rename(partial, target);
-  return {
-    mode: "blob",
-    path: target,
-    downloadMs: Math.round(performance.now() - started),
-    bytes: result.blob.size,
-  };
+  const downloadMs = Math.round(performance.now() - started);
+  // O tamanho vem do arquivo gravado: no download em fluxo o Blob nem sempre informa o tamanho.
+  const { size } = await stat(target);
+  return { mode: "blob", path: target, downloadMs, bytes: size };
 }
 
 /** Resolve o caminho do banco uma vez por instância. */
