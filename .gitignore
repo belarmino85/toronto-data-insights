@@ -51,3 +51,6 @@ __pycache__/
 .pytest_cache/
 !.env.example
 /data/build_report.json
+
+# worker do MapLibre copiado no build (scripts/copy-maplibre-worker.mjs)
+/public/maplibre/

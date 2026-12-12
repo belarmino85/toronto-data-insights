@@ -6,6 +6,8 @@ import { cellToBoundary } from "h3-js";
 import * as maplibregl from "maplibre-gl";
 import { useEffect, useMemo, useRef } from "react";
 
+import { configureMapWorker } from "./mapWorker";
+
 /** Rampa sequencial azul (paleta de referência), do mais claro ao mais escuro. */
 export const SEQUENTIAL = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
 const BASEMAP = "https://tiles.openfreemap.org/styles/positron";
@@ -48,6 +50,7 @@ export default function MapView({ cells, breaks, format, onSelect }: Props) {
 
   useEffect(() => {
     if (!ref.current) return;
+    configureMapWorker();
     const map = new maplibregl.Map({
       container: ref.current,
       style: BASEMAP,

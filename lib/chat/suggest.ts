@@ -37,6 +37,10 @@ export function specFromTool(tool: string, input: Record<string, unknown>, datas
     }
     case "show_on_map":
       return { ...base, group_by: ["celula_h3"] };
+    case "show_points": {
+      const color = column(input.color_by);
+      return { ...base, group_by: color ? ["celula_h3", color] : ["celula_h3"] };
+    }
     case "kpi_summary":
       return { ...base, group_by: [] };
     default:

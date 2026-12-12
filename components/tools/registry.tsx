@@ -11,6 +11,7 @@ import { QueryData } from "./query_data";
 import { RankBy } from "./rank_by";
 import { RunQuery } from "./run_query";
 import { ShowOnMap } from "./show_on_map";
+import { ShowPoints } from "./show_points";
 import { SuggestNextSteps } from "./suggest_next_steps";
 import { TrendOverTime } from "./trend_over_time";
 import { TriageVerdict } from "./triage_verdict";
@@ -24,6 +25,7 @@ export const TOOL_COMPONENTS: Renderers = {
   rank_by: (o) => <RankBy output={o} />,
   trend_over_time: (o) => <TrendOverTime output={o} />,
   show_on_map: (o) => <ShowOnMap output={o} />,
+  show_points: (o) => <ShowPoints output={o} />,
   kpi_summary: (o) => <KpiSummary output={o} />,
   query_data: (o) => <QueryData output={o} />,
   run_query: (o) => <RunQuery output={o} />,
@@ -37,6 +39,7 @@ export const TOOL_LABELS: Record<keyof AgentUITools, string> = {
   rank_by: "Montando o ranking",
   trend_over_time: "Montando a série temporal",
   show_on_map: "Montando o mapa",
+  show_points: "Marcando os pontos no mapa",
   kpi_summary: "Calculando o indicador",
   query_data: "Calculando",
   run_query: "Executando consulta",

@@ -6,6 +6,7 @@ import { NarrationFilter } from "../lib/chat/narration.ts";
 import { specFromTool, suggestNext } from "../lib/chat/suggest.ts";
 import { choosePresentation, inferRoles, mainMeasure } from "../lib/presentation.ts";
 import { adjustments } from "../lib/queries/adjust.ts";
+import { pointsSql, POINTS_MAX } from "../lib/queries/builders.ts";
 import { buildSpecQuery, SpecError } from "../lib/queries/spec.ts";
 
 const permits = {
@@ -199,5 +200,16 @@ describe("ajustes por clique", () => {
     assert.ok(!adjustments(base).some((x) => x.label === "Por km²"));
     const c = adjustments({ dataset: "permits", measures: [{ op: "count" }], cross: { dataset: "cuts", by: "endereco" } });
     assert.equal(c.find((x) => x.label === "Só os sem correspondência")?.spec.cross?.mode, "sem");
+  });
+});
+
+describe("mapa de pontos", () => {
+  it("um ponto por registro, categoria entre aspas, valores como parâmetro e teto de pontos", () => {
+    const q = pointsSql({ dataset: "bridges", idColumn: "str_id", colorColumn: "condition_class", filter: { column: "str_type", value: "Bridge" }, ward: "10", from: "2024", to: "2025", limit: 999_999 });
+    assert.match(q.sql, /DISTINCT ON \(e\.event_id\)/);
+    assert.match(q.sql, /CAST\(s\."condition_class" AS VARCHAR\)/);
+    assert.match(q.sql, /count\(\*\) OVER \(PARTITION BY category\)/);
+    assert.deepEqual(q.params, ["bridges", "10", "2024-01-01", "2025-12-31", "Bridge", POINTS_MAX]);
+    assert.equal(placeholders(q.sql), q.params.length);
   });
 });

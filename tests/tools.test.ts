@@ -207,6 +207,23 @@ describe("ferramentas", () => {
     assert.ok(Number(rows[0].cells) > 1_000);
   });
 
+  it("show_points: cada ponte no mapa, colorida pela condição", async () => {
+    type Out = { points: { lat: number; lon: number; category: string }[]; categories: { name: string; count: number }[]; total: number; truncated: boolean };
+    const out = await run<Out>(tools.show_points, { dataset: "bridge_structures", color_by: "condition_class" });
+    assert.ok(out.total > 1_000 && !out.truncated, `total ${out.total}`);
+    assert.equal(out.points.length, out.total);
+    assert.ok(out.points.every((p) => p.lat > 43.5 && p.lat < 43.9 && p.lon > -79.7 && p.lon < -79.1));
+    assert.ok(out.categories.some((c) => c.name === "Good"));
+    assert.equal(out.categories.reduce((s, c) => s + c.count, 0), out.total);
+    assert.ok(out.categories.length <= 8);
+  });
+
+  it("show_points: fonte grande é cortada no teto e avisa", async () => {
+    const out = await run<{ points: unknown[]; total: number; truncated: boolean }>(tools.show_points, { dataset: "utility_cut_permits", color_by: "client_group" });
+    assert.ok(out.truncated);
+    assert.equal(out.points.length, 5000);
+  });
+
   it("run_query executa SELECT e recusa escrita", async () => {
     const ok = await run<{ rows: unknown[] }>(tools.run_query, { purpose: "teste", sql: "SELECT count(*) AS n FROM events" });
     assert.equal(ok.rows.length, 1);

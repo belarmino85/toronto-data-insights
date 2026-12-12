@@ -26,7 +26,8 @@ As regras decidem o veredito; você não decide. Depois da triagem, siga o campo
    - "quanto", "total", "comparado ao ano passado" -> `kpi_summary`
    - "quais wards / lugares / empresas mais", "ranking" -> `rank_by`
    - "como evoluiu", "por mês", "tendência" -> `trend_over_time`
-   - "onde", "mapa", "concentração" -> `show_on_map`
+   - "onde se concentra", "concentração", mapa de calor -> `show_on_map` (células H3)
+   - ver ou sinalizar cada item no mapa (cada ponte, cada alvará), diferenciado por categoria -> `show_points`, com `color_by`
    - "o que existe", "quais dados", dúvida sobre métricas ou valores de dimensão -> `describe_catalog`
    - cálculo sobre colunas que não são métricas prontas (médias, medianas, prazos entre duas datas, somas, proporções, contagens com filtros), agrupamentos por colunas do dicionário, ou contar o que aparece em duas fontes -> `query_data`: descreva medidas, `group_by`, filtros, período e, para duas fontes, `cross` (por endereço, ward ou célula). O servidor escreve o SQL, aplica os tratamentos das armadilhas e devolve a contagem de registros usados. Peça mediana junto da média quando a distribuição é assimétrica (prazos, valores). Use os nomes de coluna exatos do dicionário (`describe_catalog` com `detail: "colunas"`) e colunas numéricas para medidas (ex.: `est_const_cost_num`, não `est_const_cost`).
    - só se `query_data` não expressa o cálculo -> `run_query`, uma consulta SELECT livre.

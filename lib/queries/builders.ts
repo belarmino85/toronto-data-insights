@@ -242,3 +242,51 @@ ORDER BY t_start DESC NULLS LAST, e.event_id LIMIT ?`,
     params,
   };
 }
+
+export type PointsInput = {
+  dataset: string;
+  idColumn: string;
+  /** coluna da categoria que colore os pontos */
+  colorColumn?: string;
+  filter?: { column: string; value: string };
+  ward?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+};
+
+export const POINTS_MAX = 5000;
+
+/** Um ponto por registro (lat/lon do núcleo de eventos), com a categoria e o total por categoria. */
+export function pointsSql(i: PointsInput): Query {
+  const params: Query["params"] = [i.dataset];
+  const where = ["e.dataset = ?", "e.lat IS NOT NULL", "e.lon IS NOT NULL"];
+  if (i.ward) {
+    where.push("e.ward = ?");
+    params.push(i.ward);
+  }
+  if (i.from) {
+    where.push("e.t_start >= CAST(? AS DATE)");
+    params.push(periodStart(i.from));
+  }
+  if (i.to) {
+    where.push("e.t_start <= CAST(? AS DATE)");
+    params.push(periodEnd(i.to));
+  }
+  if (i.filter) {
+    where.push(`lower(CAST(s.${quoteIdent(i.filter.column)} AS VARCHAR)) = lower(?)`);
+    params.push(i.filter.value);
+  }
+  const category = i.colorColumn ? `coalesce(CAST(s.${quoteIdent(i.colorColumn)} AS VARCHAR), '(vazio)')` : "'registros'";
+  params.push(Math.min(Math.max(i.limit ?? POINTS_MAX, 1), POINTS_MAX));
+  return {
+    sql: `WITH p AS (
+  SELECT DISTINCT ON (e.event_id) e.event_id AS id, e.lat, e.lon, e.ward, ${category} AS category
+  FROM events e JOIN ${quoteIdent(i.dataset)} s ON CAST(s.${quoteIdent(i.idColumn)} AS VARCHAR) = e.event_id
+  WHERE ${where.join(" AND ")}
+)
+SELECT id, lat, lon, ward, category, count(*) OVER (PARTITION BY category) AS category_total, count(*) OVER () AS total
+FROM p ORDER BY id LIMIT ?`,
+    params,
+  };
+}

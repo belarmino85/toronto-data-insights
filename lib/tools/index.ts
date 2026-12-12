@@ -10,6 +10,7 @@ import { makeQueryData } from "./query_data.ts";
 import { makeRankBy } from "./rank_by.ts";
 import { runQuery } from "./run_query.ts";
 import { makeShowOnMap } from "./show_on_map.ts";
+import { makeShowPoints } from "./show_points.ts";
 import { suggestNextSteps } from "./suggest_next_steps.ts";
 import { makeTrendOverTime } from "./trend_over_time.ts";
 import { makeTriageVerdict } from "./triage_verdict.ts";
@@ -24,6 +25,7 @@ export function buildTools(catalog: Catalog) {
     rank_by: makeRankBy(catalog),
     trend_over_time: makeTrendOverTime(catalog),
     show_on_map: makeShowOnMap(catalog),
+    show_points: makeShowPoints(catalog),
     kpi_summary: makeKpiSummary(catalog),
     query_data: makeQueryData(catalog),
     run_query: runQuery,
@@ -40,6 +42,7 @@ export const TOOL_NAMES = [
   "rank_by",
   "trend_over_time",
   "show_on_map",
+  "show_points",
   "kpi_summary",
   "query_data",
   "run_query",
