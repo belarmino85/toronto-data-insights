@@ -62,6 +62,13 @@ npm run ingest:build       # gera data/toronto.duckdb
 
 Use `python -m pytest`, não o executável `pytest`: nesta máquina o Controle de Aplicativos do Windows bloqueia executáveis e binários nativos do ambiente virtual. Pelo mesmo motivo, as extensões `spatial`/`h3` e o binário do DuckDB para Node não carregam localmente; o workflow `phase1-poc.yml` roda tudo no Linux (ver `docs/adr/001-banco-analitico.md`).
 
+## Configuração e segredos
+
+- Variáveis em `.env.example` (só nomes). Os valores ficam em `.env.local`, que não vai para o git.
+- LLM: OpenRouter (`OPENROUTER_APIKEY`). Use `OPENROUTER_LLM_MODEL_001` a `004` **nessa ordem**, passando ao seguinte quando o anterior falhar.
+- `vercel env pull`, `vercel link` e `vercel blob create-store` **sobrescrevem** `.env.local` e apagam as chaves da OpenRouter. Antes de rodá-los, guarde as chaves; prefira `vercel env pull .env.vercel.local`.
+- Deploy: projeto `toronto-data-insights` no time Vercel ARXEN (Hobby), banco no Blob privado `toronto-db`. Sem ligação com o GitHub: o deploy é feito pela CLI.
+
 ## Fonte de dados
 
 `hf://datasets/belarminodrive/toronto-infrastructure-lakehouse/` (público, sem token), publicado pelo repositório `toronto-infrastructure-lakehouse`.

@@ -60,6 +60,7 @@ Vercel (deploy de teste, plano Hobby, região `iad1`, opção A2 — banco num B
 | └ Download + abertura + consulta, no servidor | 2,9 s |
 | Requisições seguintes, no servidor | 4–5 ms (consulta: 2 ms) |
 | Requisições seguintes, no cliente (Brasil → `iad1`) | ~0,4 s, quase tudo latência de rede |
+| Segundo deploy: primeiro acesso no cliente / download | 3,2 s / 2,0 s (88.354.816 bytes) |
 
 Os dois critérios de aceite foram atendidos: cold start de 4,0 s (limite 5 s) e consulta quente de 5 ms (limite 300 ms). A folga do cold start é pequena: o banco não pode crescer muito sem as reduções de tamanho do item 4 da análise.
 
