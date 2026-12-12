@@ -1,6 +1,6 @@
 # Dicionário de dados
 
-O que o app carrega no banco (`data/toronto.duckdb`), coluna a coluna, com o significado em linguagem simples. Vale para quem usa o app e para o modelo de linguagem, que só vê o que está aqui.
+O que o app carrega no banco (`data/toronto.duckdb`), coluna a coluna, com o significado em linguagem simples. Serve para quem usa o app e como referência para o contexto do modelo de linguagem (hoje o modelo recebe só o catálogo resumido: métricas, dimensões, atributos e ressalvas de cada dataset).
 
 Fonte: lakehouse público `belarminodrive/toronto-infrastructure-lakehouse` (dados abertos da cidade de Toronto). Contagens e preenchimento medidos no banco de 12/12/2026. "Preenchido" é a fração de linhas com valor.
 
