@@ -271,6 +271,21 @@ Implementado sem serviço novo (nenhum armazenamento compartilhado, nenhum login
 | Consultas por turno | `lib/analyst/routing.ts` | Depois de 3 `run_query`, o modelo responde com o que tem |
 | Saída e custo | `app/api/chat/route.ts` | `maxOutputTokens` 4.000 por chamada; log `chat_turn` com passos, tokens, tokens de cache, custo informado pela OpenRouter e consultas |
 
-Pendente, por depender de decisão da seção 8: sessão anônima com cookie e Turnstile, consulta estruturada (`query_spec`, fase D completa) e apresentação escolhida por regras (fase E).
+Fases D e E (mesmo dia):
+
+| Item | Onde | Observação |
+| :--- | :--- | :--- |
+| Consulta estruturada | `lib/queries/spec.ts`, `lib/tools/query_data.ts` | O modelo descreve medidas (contagem, soma, média, mediana, percentil 90, mínimo, máximo, percentual, prazo entre datas, idade a partir de ano), até 2 agrupamentos (colunas ou ward, mês, ano, célula), filtros, período e cruzamento; o servidor escreve o SQL |
+| Cruzamento | `lib/queries/spec.ts` | Por endereço (colunas do conceito `ponto_de_endereco`), ward ou célula (núcleo de eventos), com período e filtros próprios da outra fonte, em modo "com" ou "sem" par |
+| Tratamentos automáticos | `lib/queries/spec.ts` | Prazos sem uma das datas ou negativos, anos fora de 1800 a ano seguinte, ano em texto convertido, contagem por registro único; cada um listado no resultado, junto da contagem de registros usados |
+| Cache de resultados | `lib/db/cache.ts` | Por SQL normalizado e parâmetros, 1 h, 300 entradas; vale também para `run_query` |
+| Apresentação por regras | `lib/presentation.ts`, `components/tools/ResultView.tsx` | Número, barras, linha ou tabela; troca para tabela por clique; também para `run_query` |
+| Sugestões em código | `lib/chat/suggest.ts` | Recorte não usado, ward, tempo, cruzamento pelo conceito, estudo depois de um cruzamento; o modelo não vê mais `suggest_next_steps` |
+| Cartão "Entendi assim" | `lib/analyst/triage.ts` (`describeUnderstanding`) | Fontes, campos, filtros, período e recorte da ficha, montados em código |
+| Prompt v4 | `prompts/v4/system.md` | `query_data` como caminho padrão para cálculos sobre colunas; `run_query` só como saída de emergência |
+
+Medição em produção: as perguntas de prazo de alvará, endereços com alvará e corte em 2025, idade das pontes por tipo e demolições com corte da Toronto Hydro saíram com uma consulta cada e 4 chamadas ao modelo (catálogo, triagem, consulta, texto), com custo de US$ 0 a 0,0019 por pergunta, contra US$ 0,0148 da pergunta de cruzamento na medição da seção 2.2. Os números conferem com os do banco.
+
+Pendente: sessão anônima com cookie e Turnstile (decisão da seção 8); botões do cartão "Entendi assim" que editam a ficha sem chamar o modelo; sugestões a partir das ferramentas prontas (hoje só `query_data` alimenta os recortes); mapa coroplético por ward na apresentação por regras.
 
 Decisão sobre cotas persistentes (2026-12-12): por ora fica a cota por instância, sem serviço novo. O Upstash Redis no plano gratuito está registrado como upgrade futuro no Roadmap (v1.1): cota diária por sessão e por IP compartilhada entre as instâncias, com uma ADR antes de entrar, por ser um serviço externo novo. A troca fica restrita a `overDailyQuota` em `lib/chat/budget.ts`.
