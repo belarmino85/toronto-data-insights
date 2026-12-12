@@ -271,4 +271,6 @@ Implementado sem serviço novo (nenhum armazenamento compartilhado, nenhum login
 | Consultas por turno | `lib/analyst/routing.ts` | Depois de 3 `run_query`, o modelo responde com o que tem |
 | Saída e custo | `app/api/chat/route.ts` | `maxOutputTokens` 4.000 por chamada; log `chat_turn` com passos, tokens, tokens de cache, custo informado pela OpenRouter e consultas |
 
-Pendente, por depender de decisão da seção 8: sessão anônima com cookie e Turnstile, cotas persistentes (armazenamento compartilhado), consulta estruturada (`query_spec`, fase D completa) e apresentação escolhida por regras (fase E).
+Pendente, por depender de decisão da seção 8: sessão anônima com cookie e Turnstile, consulta estruturada (`query_spec`, fase D completa) e apresentação escolhida por regras (fase E).
+
+Decisão sobre cotas persistentes (2026-12-12): por ora fica a cota por instância, sem serviço novo. O Upstash Redis no plano gratuito está registrado como upgrade futuro no Roadmap (v1.1): cota diária por sessão e por IP compartilhada entre as instâncias, com uma ADR antes de entrar, por ser um serviço externo novo. A troca fica restrita a `overDailyQuota` em `lib/chat/budget.ts`.

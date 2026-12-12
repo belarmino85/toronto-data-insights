@@ -211,6 +211,7 @@ Uma rodada de 32 perguntas gasta a janela do limite por IP (30 em 10 minutos): a
 - Módulos Permit Audit e Bridge Preservation sobre o mesmo núcleo
 - Limites de bairros e wards publicados no lakehouse (exploração por bairro)
 - Novos datasets por manifesto: tráfego, clima, autuações, pipeline de desenvolvimento, Committee of Adjustment
+- Cotas persistentes do chat no Upstash Redis (plano gratuito): cota diária por sessão e por IP compartilhada entre as instâncias, no lugar da contagem em memória de `lib/chat/budget.ts` (ver `docs/estudo-jornada-custo-guardrails.md`, seção 9; requer ADR, pois é um serviço externo novo)
 
 ---
 
