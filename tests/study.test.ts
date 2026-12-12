@@ -5,10 +5,11 @@ import { before, describe, it } from "node:test";
 import type { PlanInput } from "../lib/analyst/plan.ts";
 import { runStudy, StudyError } from "../lib/analyst/study.ts";
 import { getCatalog, type Catalog } from "../lib/catalog.ts";
+import { scopeCatalog } from "../lib/chat/fontes.ts";
 
 let catalog: Catalog;
 before(async () => {
-  catalog = await getCatalog();
+  catalog = scopeCatalog(await getCatalog(), null);
 });
 
 // Pergunta do critério de saída da Fase 5.

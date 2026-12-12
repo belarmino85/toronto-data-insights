@@ -6,6 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { trimHistory } from "@/lib/chat/history";
 import { suggestFontes, type Ficha, type FichaConcept, type FonteSugerida } from "@/lib/chat/fontes";
+
+/** Curadas primeiro: nas sugestões, a fonte com dicionário revisado vence a automática. */
+const byOrigin = (fs: Ficha[]) => [...fs.filter((f) => f.origin !== "study"), ...fs.filter((f) => f.origin === "study")];
 import { describeRecorte } from "@/lib/chat/recorte";
 import { entryFromTool, NOTEBOOK_TOOLS, recorteOfOutput } from "@/lib/notebook";
 import type { AgentUITools } from "@/lib/tools";
@@ -130,7 +133,7 @@ export function ChatApp({ models }: { models: string[] }) {
     const fontes = opts.fontes ?? selected;
     // Com fontes escolhidas, uma pergunta que parece usar outra fonte passa antes pelo cartão.
     if (!opts.skipCheck && fontes.length) {
-      const sugestoes = suggestFontes(text, estudo.fichas, fontes);
+      const sugestoes = suggestFontes(text, byOrigin(estudo.fichas), fontes);
       if (sugestoes.length) {
         setPending({ text: text.trim(), sugestoes });
         setInput("");
@@ -143,7 +146,7 @@ export function ChatApp({ models }: { models: string[] }) {
     setPending(null);
     setInput("");
   };
-  const hint = selected.length === 0 && input.trim().length > 3 ? suggestFontes(input, estudo.fichas, []) : [];
+  const hint = selected.length === 0 && input.trim().length > 3 ? suggestFontes(input, byOrigin(estudo.fichas), []) : [];
 
   const inputRef = useRef<HTMLInputElement>(null);
   const ctx: Ctx = {
@@ -303,7 +306,7 @@ export function ChatApp({ models }: { models: string[] }) {
       )}
       <p className="pt-2 text-[11px] text-muted">
         Próximas perguntas: {describeRecorte(recorte.ward || recorte.from || recorte.to ? recorte : null, wardName)} ·{" "}
-        {selected.length ? `${selected.length} ${selected.length === 1 ? "fonte" : "fontes"} do estudo` : "todas as fontes"}
+        {selected.length ? `${selected.length} ${selected.length === 1 ? "fonte" : "fontes"} do estudo` : "fontes curadas"}
       </p>
       <form
         className="flex gap-2 border-t border-border py-3"

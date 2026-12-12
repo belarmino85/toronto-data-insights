@@ -511,6 +511,20 @@ describe("fontes do estudo", () => {
     assert.match(fontesInstruction(["cuts"], () => "Cortes"), /Cortes/);
   });
 
+  it("na triagem, fonte que existe mas está fora do estudo não é dita inexistente", () => {
+    const withKw: Catalog = { ...full, facts: full.facts.map((d) => (d.name === "cuts" ? { ...d, keywords: ["corte de vala", "vala"] } : d)) };
+    const c = scopeCatalog(withKw, ["bridges"]);
+    assert.ok(c.outside!.some((d) => d.name === "cuts"));
+    const r = evaluateTriage(c, q({ question: "Cortes de vala perto de pontes", question_type: "association", datasets: ["bridges", "cuts"], missing_sources: ["cortes de vala", "registro de buracos"], mechanism: "m", crossing: "spatial" }));
+    assert.equal(r.verdict, "inviavel");
+    const detail = r.checks.find((x) => x.id === "dados")!.detail;
+    assert.match(detail, /Fora das fontes do estudo: .*\(adicione no topo da tela\)/);
+    assert.match(detail, /Não existe na plataforma: registro de buracos\./);
+    assert.doesNotMatch(detail, /Não existe na plataforma: .*cuts/);
+    // sem escolha de fontes, o texto continua o mesmo
+    assert.match(evaluateTriage(full, q({ question: "x", datasets: ["cuts"], missing_sources: ["buracos"] })).checks.find((x) => x.id === "dados")!.detail, /^Não existe na plataforma: buracos\.$/);
+  });
+
   it("sugere fontes fora do estudo pelo começo das palavras, com o motivo", () => {
     const fs = [
       { name: "bridges", title: "Pontes", keywords: ["ponte", "viaduto"] },

@@ -8,7 +8,7 @@ import {
 } from "ai";
 
 import { MAX_STEPS, routeNextStep } from "@/lib/analyst/routing";
-import { getCatalog } from "@/lib/catalog";
+import { getCatalog, getCatalogFor } from "@/lib/catalog";
 import { paidAllowed, overDailyQuota } from "@/lib/chat/budget";
 import { modelHistory, researchStage, sanitizeInput, signContext, TurnRecorder } from "@/lib/chat/context";
 import {
@@ -82,8 +82,15 @@ export async function POST(req: Request) {
 
   const [fullCatalog, basePrompt] = await Promise.all([getCatalog(), systemPrompt(researchStage(input.history))]);
   // Fontes do estudo (até 5): o modelo e as ferramentas veem só elas e os eixos de referência
-  // (lib/chat/fontes.ts). Sem seleção, o catálogo todo.
+  // (lib/chat/fontes.ts). Sem seleção, as fontes curadas. Fontes da camada Study escolhidas são
+  // carregadas aqui, antes de o modelo ver o catálogo (lib/db/study.ts).
   const fontes = parseFontes(body.fontes, fullCatalog.facts.map((d) => d.name));
+  try {
+    if (fontes) await getCatalogFor(fontes);
+  } catch (error) {
+    console.error("study_sources", error);
+    return jsonError(503, `Não foi possível carregar as fontes do estudo agora: ${error instanceof Error ? error.message : "erro"}`);
+  }
   const catalog = scopeCatalog(fullCatalog, fontes);
   const titleOf = (n: string) => fullCatalog.datasets.find((d) => d.name === n)?.title ?? n;
   // Recorte do estudo (região e período do topo da tela): validado contra o catálogo e aplicado

@@ -1,6 +1,8 @@
 import "server-only";
 
-import { runReadOnlyQuery } from "./db/connection.ts";
+import { runReadOnlyQuery, loadStudySources } from "./db/connection.ts";
+import { getStudyManifest } from "./db/study.ts";
+import { studyDatasetInfo } from "./db/study_sql.ts";
 
 /**
  * Catálogo lido do banco (tabela catalog_datasets, gerada dos manifestos).
@@ -13,6 +15,8 @@ export type DatasetInfo = {
   title: string;
   description: string;
   role: "fact" | "reference";
+  /** curada (manifesto do app, banco do CI) ou automática (camada Study do lakehouse, sob demanda) */
+  origin?: "curated" | "study";
   spatialCoverage: number | null;
   temporalCoverage: number | null;
   tMin: string | null;
@@ -65,6 +69,8 @@ export type Catalog = {
   facts: DatasetInfo[];
   concepts: Concept[];
   wards: { ward: string; name: string }[];
+  /** fatos que existem na plataforma mas ficaram fora das fontes do estudo (scopeCatalog) */
+  outside?: Pick<DatasetInfo, "name" | "title" | "keywords">[];
 };
 
 type Manifest = {
@@ -108,6 +114,7 @@ async function loadCatalog(): Promise<Catalog> {
       title: String(r.title_pt),
       description: String(r.description_pt),
       role: r.role === "fact" ? "fact" : "reference",
+      origin: "curated",
       spatialCoverage: r.spatial_coverage === null ? null : Number(r.spatial_coverage),
       temporalCoverage: r.temporal_coverage === null ? null : Number(r.temporal_coverage),
       tMin: (r.t_min as string | null) ?? null,
@@ -136,6 +143,11 @@ async function loadCatalog(): Promise<Catalog> {
   const concepts = await runReadOnlyQuery(
     "SELECT name, title, description, how_to_cross, CAST(columns AS VARCHAR) AS columns FROM catalog_concepts ORDER BY name",
   ).catch(() => ({ rows: [] as Record<string, unknown>[] }));
+  // Fontes automáticas da camada Study: só as que o banco curado não tem. Sem o manifesto
+  // (lakehouse fora do ar), o catálogo segue só com as curadas.
+  const known = new Set(datasets.map((d) => d.name));
+  const study = (await getStudyManifest().catch(() => [])).filter((e) => !known.has(e.name)).map(studyDatasetInfo);
+  datasets.push(...study);
   return {
     datasets,
     facts: datasets.filter((d) => d.role === "fact" && Object.keys(d.metrics).length > 0),
@@ -156,6 +168,41 @@ export function getCatalog(): Promise<Catalog> {
     catalogPromise = null;
   });
   return catalogPromise;
+}
+
+/**
+ * Catálogo pronto para consultar as fontes pedidas: carrega as fontes Study entre elas (arquivos
+ * no disco, views no banco do estudo) e completa as fichas com tipos de coluna e dimensões.
+ */
+export async function getCatalogFor(names: readonly string[]): Promise<Catalog> {
+  const catalog = await getCatalog();
+  const study = catalog.facts.filter((d) => d.origin === "study" && names.includes(d.name));
+  if (!study.length) return catalog;
+  const entries = (await getStudyManifest()).filter((e) => study.some((d) => d.name === e.name));
+  const meta = await loadStudySources(entries);
+  for (const d of study) {
+    const m = meta.get(d.name);
+    if (!m) continue;
+    d.columnTypes = m.columnTypes;
+    d.dimensions = m.dimensions;
+    d.columnCoverage = m.coverage;
+  }
+  return catalog;
+}
+
+/** Nomes de dataset citados num corpo de requisição (campos `dataset` e `datasets`, em qualquer nível). */
+export function referencedDatasets(value: unknown, out: string[] = [], depth = 0): string[] {
+  if (depth > 6 || !value || typeof value !== "object") return out;
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (k === "dataset" && typeof v === "string") {
+      if (!out.includes(v)) out.push(v);
+    } else if (k === "datasets" && Array.isArray(v)) {
+      for (const x of v) if (typeof x === "string" && !out.includes(x)) out.push(x);
+    } else if (typeof v === "object") {
+      referencedDatasets(v, out, depth + 1);
+    }
+  }
+  return out.slice(0, 10);
 }
 
 export class CatalogError extends Error {

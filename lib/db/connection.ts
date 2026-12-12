@@ -8,7 +8,21 @@ import {
   type Json,
 } from "@duckdb/node-api";
 
+import os from "node:os";
+import path from "node:path";
+
 import { resolveDbSource } from "./source.ts";
+import { ensureStudyFiles, presentStudyFiles, STUDY_DIR } from "./study.ts";
+import {
+  eventsSelect,
+  exposedColumns,
+  pickDimensions,
+  quote,
+  signalsSelect,
+  viewSql,
+  type ColumnStats,
+  type StudyEntry,
+} from "./study_sql.ts";
 
 /**
  * Conexão DuckDB travada (PRD seção 11). O banco impõe os limites, não o prompt:
@@ -46,6 +60,11 @@ export class QueryTimeoutError extends Error {
 let instancePromise: Promise<DuckDBInstance> | null = null;
 
 async function getInstance(): Promise<DuckDBInstance> {
+  if (extended) return extended.instance;
+  return getCoreInstance();
+}
+
+async function getCoreInstance(): Promise<DuckDBInstance> {
   // As travas valem para a instância inteira: `lock_configuration` é global no DuckDB,
   // então tudo é definido aqui, na criação, e nenhuma conexão consegue alterar depois.
   instancePromise ??= resolveDbSource().then((source) =>
@@ -63,6 +82,124 @@ async function getInstance(): Promise<DuckDBInstance> {
     instancePromise = null;
   });
   return instancePromise;
+}
+
+/** Tipos de coluna e dimensões automáticas de uma fonte Study carregada. */
+export type StudyMeta = { columnTypes: Record<string, string>; dimensions: Record<string, string>; coverage: Record<string, number> };
+
+type Extended = { key: string; entries: StudyEntry[]; instance: Promise<DuckDBInstance>; meta: Promise<Map<string, StudyMeta>> };
+let extended: Extended | null = null;
+let building: Promise<unknown> = Promise.resolve();
+
+const lit = (s: string) => `'${s.replaceAll("'", "''")}'`;
+
+/**
+ * Banco do estudo com fontes da camada Study (Roadmap, M5). Instância em memória que:
+ * 1. anexa o banco curado em modo somente leitura e o espelha no esquema principal;
+ * 2. cria uma view por fonte Study sobre o arquivo local (sem colunas pessoais) e estende
+ *    `events` e `signals` com as linhas dessas fontes, no mesmo formato do núcleo;
+ * 3. só então trava: leitura de arquivos restrita ao diretório da camada Study, acesso externo
+ *    desligado e configuração travada. Todo SQL do modelo roda depois da trava, como no núcleo
+ *    (uma instrução SELECT, tempo e linhas limitados).
+ */
+export async function buildStudyInstance(
+  corePath: string,
+  files: readonly { entry: StudyEntry; path: string }[],
+  studyDir: string = STUDY_DIR,
+): Promise<{ instance: DuckDBInstance; meta: Map<string, StudyMeta> }> {
+  const instance = await DuckDBInstance.create(":memory:", {
+    threads: String(LIMITS.threads),
+    memory_limit: LIMITS.memoryLimit,
+    temp_directory: path.join(os.tmpdir(), "tdi-spill").replaceAll("\\", "/"),
+    autoinstall_known_extensions: "false",
+    autoload_known_extensions: "false",
+  });
+  const meta = new Map<string, StudyMeta>();
+  const c = await instance.connect();
+  try {
+    await c.run(`ATTACH ${lit(corePath.replaceAll("\\", "/"))} AS core (READ_ONLY)`);
+    const core = (
+      await c.runAndReadAll(
+        `SELECT table_name AS name FROM duckdb_tables() WHERE database_name = 'core' AND schema_name = 'main'
+         UNION SELECT view_name FROM duckdb_views() WHERE database_name = 'core' AND schema_name = 'main' AND NOT internal`,
+      )
+    ).getRowObjectsJson().map((r) => String(r.name));
+    for (const t of core) {
+      if (t === "events" || t === "signals") continue;
+      await c.run(`CREATE VIEW main.${quote(t)} AS SELECT * FROM core.main.${quote(t)}`);
+    }
+    const events = [`SELECT * FROM core.main.events`];
+    const signals = [`SELECT * FROM core.main.signals`];
+    for (const { entry, path: file } of files) {
+      if (core.includes(entry.name)) continue;
+      const src = `read_parquet(${lit(file)})`;
+      const described = (await c.runAndReadAll(`DESCRIBE SELECT * FROM ${src}`)).getRowObjectsJson();
+      const cols = exposedColumns(described.map((r) => ({ name: String(r.column_name), type: String(r.column_type) })));
+      const text = cols.filter((x) => x.type.startsWith("VARCHAR")).slice(0, 60);
+      let stats: ColumnStats[] = [];
+      if (text.length) {
+        const row = (
+          await c.runAndReadAll(
+            `SELECT ${text.map((x, i) => `approx_count_distinct(${quote(x.name)}) AS d${i}, count(${quote(x.name)}) AS f${i}`).join(", ")} FROM ${src}`,
+          )
+        ).getRowObjectsJson()[0];
+        stats = text.map((x, i) => ({ name: x.name, type: x.type, distinct: Number(row[`d${i}`]), filled: Number(row[`f${i}`]) }));
+      }
+      const dimensions = pickDimensions(stats, entry.rows);
+      await c.run(viewSql(entry, file.replaceAll("\\", "/"), cols));
+      const types = (await c.runAndReadAll(`DESCRIBE ${quote(entry.name)}`)).getRowObjectsJson();
+      meta.set(entry.name, {
+        columnTypes: Object.fromEntries(types.map((r) => [String(r.column_name), String(r.column_type)])),
+        dimensions,
+        coverage: Object.fromEntries(stats.filter((s) => s.name in dimensions).map((s) => [s.name, entry.rows ? s.filled / entry.rows : 0])),
+      });
+      events.push(`SELECT * FROM (${eventsSelect(entry)})`);
+      signals.push(`SELECT * FROM (${signalsSelect(entry, dimensions)})`);
+    }
+    await c.run(`CREATE VIEW main.events AS ${events.join("\nUNION ALL BY NAME\n")}`);
+    await c.run(`CREATE VIEW main.signals AS ${signals.join("\nUNION ALL BY NAME\n")}`);
+    await c.run(`SET allowed_directories = [${lit(studyDir.replace(/\/?$/, "/"))}]`);
+    await c.run("SET enable_external_access = false");
+    await c.run("SET lock_configuration = true");
+  } catch (error) {
+    c.closeSync();
+    instance.closeSync();
+    throw error;
+  }
+  c.closeSync();
+  return { instance, meta };
+}
+
+/**
+ * Garante as fontes Study pedidas e passa a usar um banco que as inclui, junto com as que já
+ * estavam carregadas e continuam no disco. Devolve os tipos e dimensões de cada fonte Study.
+ */
+export function loadStudySources(entries: readonly StudyEntry[]): Promise<Map<string, StudyMeta>> {
+  const job = building.then(async () => {
+    if (!entries.length) return extended ? extended.meta : new Map<string, StudyMeta>();
+    await ensureStudyFiles(entries);
+    const byName = new Map([...(extended?.entries ?? []), ...entries].map((e) => [e.name, e]));
+    const present = await presentStudyFiles([...byName.values()]);
+    const list = [...byName.values()].filter((e) => present.has(e.name)).sort((a, b) => a.name.localeCompare(b.name));
+    const key = list.map((e) => `${e.name}:${present.get(e.name)}`).join("|");
+    if (extended?.key === key) return extended.meta;
+    const core = await resolveDbSource();
+    const built = buildStudyInstance(core.path, list.map((entry) => ({ entry, path: present.get(entry.name)! })));
+    const next: Extended = { key, entries: list, instance: built.then((b) => b.instance), meta: built.then((b) => b.meta) };
+    await next.meta;
+    const previous = extended;
+    extended = next;
+    // Consultas em curso na instância anterior terminam em até 20 s (tempo máximo por consulta).
+    if (previous) setTimeout(() => void previous.instance.then((i) => i.closeSync()).catch(() => {}), 60_000).unref?.();
+    return next.meta;
+  });
+  building = job.catch(() => {});
+  return job;
+}
+
+/** Fontes Study carregadas no banco em uso (para a rota de saúde). */
+export function loadedStudySources(): string[] {
+  return extended?.entries.map((e) => e.name) ?? [];
 }
 
 /** Abre uma conexão nova numa instância já travada. */

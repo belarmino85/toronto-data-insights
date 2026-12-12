@@ -5,6 +5,7 @@
  */
 
 import type { Catalog, DatasetInfo } from "../catalog.ts";
+import { outsideSource } from "../chat/fontes.ts";
 
 export const QUESTION_TYPES = ["lookup", "comparison", "association", "causal", "prediction"] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
@@ -297,7 +298,19 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
   const missing = studyColumnsOnly ? [...missingSources] : [...missingSources, ...missingColumns];
   missing.push(...unknown);
   if (missing.length) {
-    add({ id: "dados", status: "falha", forces: "inviavel", detail: `Não existe na plataforma: ${missing.join("; ")}.` });
+    // Num estudo com fontes escolhidas, o que existe na plataforma mas ficou de fora é dito assim.
+    const outside: string[] = [];
+    const absent: string[] = [];
+    for (const m of missing) {
+      const d = catalog.outside?.length ? outsideSource(m, catalog.outside) : null;
+      if (!d) absent.push(m);
+      else if (!outside.includes(d.title)) outside.push(d.title);
+    }
+    const parts = [
+      outside.length ? `Fora das fontes do estudo: ${outside.join("; ")} (adicione no topo da tela).` : "",
+      absent.length ? `Não existe na plataforma: ${absent.join("; ")}.` : "",
+    ].filter(Boolean);
+    add({ id: "dados", status: "falha", forces: "inviavel", detail: parts.join(" ") });
   } else if (infos.length === 0) {
     add({ id: "dados", status: "falha", forces: "inviavel", detail: "A pergunta não usa nenhuma fonte do catálogo." });
   } else if (studyColumnsOnly) {

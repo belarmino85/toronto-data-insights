@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 
-import { getCatalog } from "@/lib/catalog";
+import { getCatalogFor, referencedDatasets } from "@/lib/catalog";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { executeQuerySpec, querySpecSchema, type QueryDataInput } from "@/lib/tools/query_data";
 
@@ -19,8 +19,9 @@ export async function POST(req: Request) {
   const raw = await req.text();
   if (raw.length > MAX_BODY_BYTES) return jsonError(413, "Consulta grande demais.");
   try {
-    const catalog = await getCatalog();
-    const parsed = querySpecSchema(catalog).safeParse((JSON.parse(raw) as { spec?: unknown }).spec);
+    const spec = (JSON.parse(raw) as { spec?: unknown }).spec;
+    const catalog = await getCatalogFor(referencedDatasets({ spec }));
+    const parsed = querySpecSchema(catalog).safeParse(spec);
     if (!parsed.success) return jsonError(400, `Consulta inválida: ${parsed.error.issues[0]?.message ?? "formato"}.`);
     return Response.json({ ok: true, output: await executeQuerySpec(catalog, parsed.data as QueryDataInput) });
   } catch (error) {

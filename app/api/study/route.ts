@@ -2,7 +2,7 @@ import { z } from "zod";
 
 import { PlanError } from "@/lib/analyst/plan";
 import { runStudy, StudyError } from "@/lib/analyst/study";
-import { getCatalog } from "@/lib/catalog";
+import { getCatalogFor, referencedDatasets } from "@/lib/catalog";
 import { QueryTimeoutError } from "@/lib/db/connection";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { planInputSchema } from "@/lib/tools/analysis_plan";
@@ -26,7 +26,15 @@ export async function POST(req: Request) {
   const raw = await req.text();
   if (raw.length > MAX_BODY_BYTES) return jsonError(413, "Plano grande demais.");
 
-  const catalog = await getCatalog();
+  const json: unknown = (() => {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  })();
+  const catalog = await getCatalogFor(referencedDatasets(json)).catch(() => null);
+  if (!catalog) return jsonError(503, "Não foi possível carregar as fontes do estudo agora.");
   const names = catalog.facts.map((d) => d.name) as [string, ...string[]];
   const body = z
     .object({
@@ -34,13 +42,7 @@ export async function POST(req: Request) {
       mode: z.enum(["preview", "full"]),
       approved: z.object({ rowsFull: z.number().nonnegative(), dbSecondsFull: z.number().nonnegative() }).optional(),
     })
-    .safeParse((() => {
-      try {
-        return JSON.parse(raw);
-      } catch {
-        return null;
-      }
-    })());
+    .safeParse(json);
   if (!body.success) return jsonError(400, "Plano inválido.");
 
   try {

@@ -82,6 +82,54 @@ export function FichaCard({ f, others, concepts }: { f: Ficha; others: Ficha[]; 
   );
 }
 
+const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Lista para escolher uma fonte: busca pelo título e grupos curadas / camada Study. */
+function FontePicker({ available, onPick }: { available: Ficha[]; onPick: (name: string) => void }) {
+  const [q, setQ] = useState("");
+  const terms = fold(q).split(/\s+/).filter(Boolean);
+  const hits = available.filter((f) => terms.every((t) => fold(`${f.title} ${f.name}`).includes(t)));
+  const groups = [
+    { label: "Curadas: dicionário revisado e testes de dados", items: hits.filter((f) => f.origin !== "study") },
+    { label: "Camada Study do lakehouse: eixos automáticos, carregadas ao escolher", items: hits.filter((f) => f.origin === "study") },
+  ].filter((g) => g.items.length > 0);
+  return (
+    <div>
+      {available.length > 8 && (
+        <input
+          type="search"
+          autoFocus
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder={`Buscar entre ${available.length} fontes`}
+          aria-label="Buscar fonte"
+          className="mb-2 h-8 w-full rounded-md border border-border bg-panel px-2 text-sm outline-none focus:border-accent"
+        />
+      )}
+      <div className="max-h-80 overflow-y-auto pr-1">
+        {groups.length === 0 && <p className="px-2 py-1.5 text-xs text-muted">Nenhuma fonte com esse nome.</p>}
+        {groups.map((g) => (
+          <section key={g.label} className="mb-2 last:mb-0">
+            <h4 className="px-2 pb-1 text-[11px] uppercase tracking-wide text-muted">{g.label}</h4>
+            <ul className="space-y-0.5">
+              {g.items.map((f) => (
+                <li key={f.name}>
+                  <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-panel" onClick={() => onPick(f.name)}>
+                    <span className="block text-sm">{f.title}</span>
+                    <span className="block text-xs text-muted">
+                      {period(f)} · {nf.format(f.rowCount)} registros · {location(f)}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** Slots do estudo: até 5 fontes; os eixos de referência não ocupam slot. */
 export function FontesBar({ fichas, eixos, concepts, selected }: { fichas: Ficha[]; eixos: string[]; concepts: FichaConcept[]; selected: string[] }) {
   const [open, setOpen] = useState<string | null>(null);
@@ -129,30 +177,22 @@ export function FontesBar({ fichas, eixos, concepts, selected }: { fichas: Ficha
           + Fonte
         </button>
       )}
-      {chosen.length === 0 && <span className="text-xs text-muted">nenhuma escolhida: o chat usa todas as {fichas.length || ""} fontes</span>}
+      {chosen.length === 0 && (
+        <span className="text-xs text-muted">
+          nenhuma escolhida: o chat usa as {fichas.filter((f) => f.origin !== "study").length || ""} fontes curadas
+        </span>
+      )}
 
       {open && (
         <div className="absolute left-0 top-full z-20 mt-1 w-[min(26rem,calc(100vw-2rem))] rounded-lg border border-border bg-background p-3 shadow-xl">
           {open === "+" ? (
-            <ul className="space-y-1">
-              {available.map((f) => (
-                <li key={f.name}>
-                  <button
-                    type="button"
-                    className="w-full rounded-md px-2 py-1.5 text-left hover:bg-panel"
-                    onClick={() => {
-                      setFontes([...selected, f.name]);
-                      close();
-                    }}
-                  >
-                    <span className="block text-sm">{f.title}</span>
-                    <span className="block text-xs text-muted">
-                      {period(f)} · {nf.format(f.rowCount)} registros · {location(f)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <FontePicker
+              available={available}
+              onPick={(name) => {
+                setFontes([...selected, name]);
+                close();
+              }}
+            />
           ) : (
             (() => {
               const f = chosen.find((x) => x.name === open);

@@ -19,7 +19,8 @@ async function run<T>(t: { execute?: unknown }, input: unknown): Promise<T> {
 }
 
 before(async () => {
-  catalog = await getCatalog();
+  // O chat sem fontes escolhidas vê só as curadas; as da camada Study têm testes próprios.
+  catalog = scopeCatalog(await getCatalog(), null);
   tools = buildTools(catalog);
 });
 

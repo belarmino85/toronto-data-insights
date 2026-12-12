@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 
-import { runReadOnlyQuery } from "@/lib/db/connection";
+import { loadedStudySources, runReadOnlyQuery } from "@/lib/db/connection";
 import { resolveDbSource } from "@/lib/db/source";
 
 const processStartedAt = Date.now();
@@ -27,6 +27,7 @@ export async function GET() {
       dbPathname: source.pathname,
       dbDownloadMs: source.downloadMs,
       dbBytes: source.bytes,
+      studySources: loadedStudySources(),
       msSinceProcessStart: Date.now() - processStartedAt,
       totalMs: Math.round(performance.now() - started),
       queryMs: result.elapsedMs,

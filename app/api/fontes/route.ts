@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
       metrics: Object.keys(d.metrics),
       notes: d.notes,
       keywords: d.keywords,
+      origin: d.origin ?? "curated",
     }));
     const eixos = catalog.datasets.filter((d) => d.role === "reference").map((d) => d.title);
     const concepts = catalog.concepts.map((c) => ({ name: c.name, title: c.title, columns: c.columns.map((col) => ({ dataset: col.dataset })) }));

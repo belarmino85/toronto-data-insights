@@ -1,6 +1,6 @@
 import { connection, type NextRequest } from "next/server";
 
-import { getCatalog, resolveFact } from "@/lib/catalog";
+import { getCatalogFor, resolveFact } from "@/lib/catalog";
 import { runReadOnlyQuery } from "@/lib/db/connection";
 import { clientIp, jsonError, rateLimited } from "@/lib/http/guard";
 import { drilldownSql } from "@/lib/queries/builders";
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
   const to = p.get("to") ?? undefined;
   if (!cell && !ward) return jsonError(400, "Informe cell ou ward.");
   try {
-    const catalog = await getCatalog();
+    const catalog = await getCatalogFor([dataset]);
     const info = resolveFact(catalog, dataset);
     if (!info.idColumn) return jsonError(400, "Dataset sem identificador.");
     if (ward && !catalog.wards.some((w) => w.ward === ward)) return jsonError(400, "Ward inválido.");

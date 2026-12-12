@@ -27,14 +27,16 @@ export function parseFontes(raw: unknown, facts: readonly string[]): string[] | 
  * com as colunas das fontes que restam e somem quando sobra menos de uma fonte para cruzar.
  */
 export function scopeCatalog(catalog: Catalog, fontes: string[] | null): Catalog {
-  if (!fontes) return catalog;
-  const keep = (d: DatasetInfo) => d.role === "reference" || fontes.includes(d.name);
+  // Sem escolha, o estudo usa as fontes curadas; as da camada Study entram só quando escolhidas.
+  if (!fontes && !catalog.facts.some((d) => d.origin === "study")) return catalog;
+  const keep = (d: DatasetInfo) => d.role === "reference" || (fontes ? fontes.includes(d.name) : d.origin !== "study");
   const datasets = catalog.datasets.filter(keep);
   const names = new Set(datasets.map((d) => d.name));
   const concepts = catalog.concepts
     .map((c) => ({ ...c, columns: c.columns.filter((col) => names.has(col.dataset)) }))
     .filter((c) => c.columns.length > 0);
-  return { ...catalog, datasets, facts: catalog.facts.filter(keep), concepts };
+  const outside = catalog.facts.filter((d) => !keep(d)).map(({ name, title, keywords }) => ({ name, title, keywords }));
+  return { ...catalog, datasets, facts: catalog.facts.filter(keep), concepts, outside };
 }
 
 /** Nota acrescentada às instruções do modelo quando o estudo tem fontes escolhidas. */
@@ -69,6 +71,21 @@ export function suggestFontes(question: string, facts: readonly Matchable[], sel
   return out;
 }
 
+/**
+ * Fonte fora do estudo a que um item citado como ausente se refere: pelo nome, pelo título ou por
+ * um termo de sugestão. Serve para a triagem dizer "fora das fontes do estudo" em vez de
+ * "não existe na plataforma".
+ */
+export function outsideSource(item: string, outside: readonly Matchable[]): Matchable | null {
+  const t = strip(item.trim());
+  if (!t) return null;
+  for (const d of outside) {
+    if (t === d.name || t.includes(strip(d.title)) || strip(d.title).includes(t)) return d;
+    if (d.keywords.some((k) => new RegExp(`(^|[^a-z0-9])${escape(k)}`).test(t))) return d;
+  }
+  return null;
+}
+
 /** Como duas fontes se cruzam: eixos comuns que as duas têm. Vazio quando não cruzam. */
 export function crossAxes(
   a: Pick<DatasetInfo, "name" | "strategy" | "tMin">,
@@ -88,6 +105,6 @@ export function crossAxes(
 /** O que o navegador recebe de cada fonte (GET /api/fontes) para slots, ficha e sugestões. */
 export type Ficha = Pick<
   DatasetInfo,
-  "name" | "title" | "description" | "tMin" | "tMax" | "granularity" | "strategy" | "spatialCoverage" | "rowCount" | "refresh" | "notes" | "keywords"
+  "name" | "title" | "description" | "tMin" | "tMax" | "granularity" | "strategy" | "spatialCoverage" | "rowCount" | "refresh" | "notes" | "keywords" | "origin"
 > & { metrics: string[] };
 export type FichaConcept = { name: string; title: string; columns: { dataset: string }[] };
