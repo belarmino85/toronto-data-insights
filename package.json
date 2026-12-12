@@ -16,6 +16,7 @@
     "docs:dictionary": "uv run python -m ingestion.dictionary --db data/toronto.duckdb"
   },
   "dependencies": {
+    "@ai-sdk/openai-compatible": "^3.0.105",
     "@ai-sdk/react": "^4.0.200",
     "@duckdb/node-api": "^2.0.1-r.1",
     "@openrouter/ai-sdk-provider": "^3.1.0",
