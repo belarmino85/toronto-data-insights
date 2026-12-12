@@ -273,6 +273,7 @@ describe("plano: correções para a execução", () => {
     assert.equal(f.spec.spatial_unit, "ward");
     assert.throws(() => buildPlan(catalog, { ...base, method: "anomalies", sources: [base.sources[0]] }), /time_unit = month/);
     assert.throws(() => buildPlan(catalog, { ...base, method: "lead_lag" }), /co_occurrence/);
+    assert.equal(buildPlan(catalog, { ...base, spatial_unit: "ward" }).spec.spatial_unit, "h3_9");
     assert.throws(
       () => buildPlan(catalog, { ...base, sources: [{ dataset: "cuts", metric: "cuts", filters: [{ dimension: "client_group", value: "a" }, { dimension: "client_group", value: "b" }] }, base.sources[0]] }),
       /um filtro por fonte/,

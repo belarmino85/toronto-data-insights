@@ -200,7 +200,16 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
   for (const s of input.sources) {
     if ((s.filters ?? []).length > 1) throw new PlanError(`Use no máximo um filtro por fonte (${s.dataset}).`);
   }
-  if (spatialUnit === "h3_9" && input.sources.some((s) => (s.filters ?? []).length > 0)) {
+  const hasFilters = input.sources.some((s) => (s.filters ?? []).length > 0);
+  if (input.method === "co_occurrence" && spatialUnit === "ward") {
+    if (!hasFilters) {
+      spatialUnit = "h3_9";
+      corrections.push("Coocorrência compara o mesmo lugar: ward é grande demais, unidade trocada para célula H3 res. 9.");
+    } else {
+      risks.push("Com filtro por dimensão a coocorrência fica por ward, grande demais para \"mesmo lugar\": a razão tende a 1.");
+    }
+  }
+  if (spatialUnit === "h3_9" && hasFilters) {
     spatialUnit = "ward";
     corrections.push("Na célula H3 só há totais: com filtro por dimensão, a unidade passa a ser ward.");
   }
