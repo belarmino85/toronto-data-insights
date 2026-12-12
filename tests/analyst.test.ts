@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { buildPlan, PlanError, type PlanInput } from "../lib/analyst/plan.ts";
+import { trimHistory } from "../lib/chat/history.ts";
 import { anomalies, coOccurrence, correlate, leadLag, rng, type UnitPeriodCount } from "../lib/analyst/stats.ts";
 import { choosePresentation } from "../lib/analyst/presentation.ts";
 import { routeNextStep } from "../lib/analyst/routing.ts";
@@ -387,5 +388,17 @@ describe("triagem de uma fonte só", () => {
     const r = evaluateTriage(catalog, q({ question: "Quais meses de 2025 tiveram cortes de vala fora do padrão?", question_type: "association", datasets: ["cuts"], time_grain: "month", period: { from: "2025", to: "2025" } }));
     assert.equal(r.verdict, "estudo");
     assert.equal(r.checks.find((c) => c.id === "mecanismo"), undefined);
+  });
+});
+
+describe("histórico enviado ao servidor", () => {
+  const msg = (role: string, kb: number) => ({ role, text: "x".repeat(kb * 1000) });
+  it("corta pelo tamanho, começa numa pergunta e sempre mantém a última", () => {
+    const conv = [msg("user", 1), msg("assistant", 400), msg("user", 1), msg("assistant", 400), msg("user", 1)];
+    const t = trimHistory(conv, { maxMessages: 20, maxBytes: 500_000 });
+    assert.equal(t.length, 3);
+    assert.equal(t[0].role, "user");
+    assert.equal(trimHistory([msg("user", 900)], { maxMessages: 20, maxBytes: 10 }).length, 1);
+    assert.equal(trimHistory(Array.from({ length: 30 }, (_, i) => msg(i % 2 ? "assistant" : "user", 1))).length, 20);
   });
 });

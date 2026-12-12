@@ -18,7 +18,8 @@ export const maxDuration = 60;
 
 type ToolName = (typeof TOOL_NAMES)[number];
 
-const MAX_BODY_BYTES = 200_000;
+// O cliente já corta o histórico em ~1,5 MB (lib/chat/history.ts); o teto da Vercel é 4,5 MB.
+const MAX_BODY_BYTES = 3_000_000;
 const MAX_MESSAGES = 40;
 const REQUESTS_PER_WINDOW = 30;
 
@@ -46,7 +47,8 @@ export async function POST(req: Request) {
   const result = streamText({
     model,
     instructions,
-    messages: await convertToModelMessages(messages),
+    // Com as ferramentas, os resultados antigos chegam ao modelo na forma compacta (toModelOutput).
+    messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
     tools,
     stopWhen: isStepCount(8),
     prepareStep: ({ steps }) => {

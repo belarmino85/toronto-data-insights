@@ -4,6 +4,7 @@ import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport, type UIDataTypes, type UIMessage } from "ai";
 import { useEffect, useRef, useState } from "react";
 
+import { trimHistory } from "@/lib/chat/history";
 import type { AgentUITools } from "@/lib/tools";
 
 import { TOOL_COMPONENTS, TOOL_LABELS } from "../tools/registry";
@@ -38,12 +39,30 @@ function ToolPart({ part, ctx }: { part: ChatMessage["parts"][number]; ctx: Ctx 
   return <p className="my-1 animate-pulse text-xs text-muted">{TOOL_LABELS[name]}...</p>;
 }
 
+/** A rota responde {ok:false, error}; mostra só a frase. */
+function errorText(message: string): string {
+  try {
+    const parsed = JSON.parse(message) as { error?: unknown };
+    if (typeof parsed.error === "string") return parsed.error;
+  } catch {
+    // não era JSON
+  }
+  return message;
+}
+
 export function ChatApp({ models }: { models: string[] }) {
   const [model, setModel] = useState(models[0] ?? "");
   const [input, setInput] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
 
-  const [transport] = useState(() => new DefaultChatTransport<ChatMessage>({ api: "/api/chat" }));
+  const [transport] = useState(
+    () =>
+      new DefaultChatTransport<ChatMessage>({
+        api: "/api/chat",
+        // Envia só o fim da conversa que cabe no limite; a tela continua com tudo.
+        prepareSendMessagesRequest: ({ messages, body }) => ({ body: { ...body, messages: trimHistory(messages) } }),
+      }),
+  );
   const { messages, sendMessage, status, stop, error, setMessages } = useChat<ChatMessage>({ transport });
   const busy = status === "submitted" || status === "streaming";
 
@@ -119,7 +138,14 @@ export function ChatApp({ models }: { models: string[] }) {
           </div>
         ))}
         {status === "submitted" && <p className="animate-pulse text-xs text-muted">Pensando...</p>}
-        {error && <p className="my-2 text-xs text-red-600">Erro: {error.message}</p>}
+        {error && (
+          <p role="alert" className="my-2 text-xs text-red-600">
+            Erro: {errorText(error.message)}{" "}
+            <button type="button" className="underline" onClick={() => setMessages([])}>
+              Começar nova conversa
+            </button>
+          </p>
+        )}
         <div ref={endRef} />
       </main>
 
