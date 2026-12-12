@@ -7,7 +7,7 @@ import { buildPlan, PlanError, type PlanInput } from "../lib/analyst/plan.ts";
 import { trimHistory } from "../lib/chat/history.ts";
 import { anomalies, coOccurrence, correlate, leadLag, rng, type UnitPeriodCount } from "../lib/analyst/stats.ts";
 import { choosePresentation } from "../lib/analyst/presentation.ts";
-import { MAX_STEPS, routeNextStep } from "../lib/analyst/routing.ts";
+import { MAX_QUERIES_PER_TURN, MAX_STEPS, routeNextStep } from "../lib/analyst/routing.ts";
 import { answeredAndSuggested } from "../lib/chat/stop.ts";
 import { effectiveType, evaluateTriage, filterKey, invalidUses, type TriageInput } from "../lib/analyst/triage.ts";
 import type { Catalog, DatasetInfo } from "../lib/catalog.ts";
@@ -426,14 +426,17 @@ describe("triagem de uma fonte só", () => {
 });
 
 describe("histórico enviado ao servidor", () => {
-  const msg = (role: string, kb: number) => ({ role, text: "x".repeat(kb * 1000) });
-  it("corta pelo tamanho, começa numa pergunta e sempre mantém a última", () => {
-    const conv = [msg("user", 1), msg("assistant", 400), msg("user", 1), msg("assistant", 400), msg("user", 1)];
-    const t = trimHistory(conv, { maxMessages: 20, maxBytes: 500_000 });
+  const big = { type: "tool-run_query", output: { rows: "x".repeat(400_000) } };
+  const msg = (role: string) => ({ role, parts: [{ type: "text", text: "oi" }, big], metadata: { ctx: "abc" } });
+  it("envia só texto das perguntas e metadado das respostas, começando numa pergunta", () => {
+    const t = trimHistory([msg("assistant"), msg("user"), msg("assistant"), msg("user")]);
     assert.equal(t.length, 3);
     assert.equal(t[0].role, "user");
-    assert.equal(trimHistory([msg("user", 900)], { maxMessages: 20, maxBytes: 10 }).length, 1);
-    assert.equal(trimHistory(Array.from({ length: 30 }, (_, i) => msg(i % 2 ? "assistant" : "user", 1))).length, 20);
+    assert.deepEqual(t[0].parts, [{ type: "text", text: "oi" }]);
+    assert.deepEqual(t[1].parts, []);
+    assert.deepEqual(t[1].metadata, { ctx: "abc" });
+    assert.ok(JSON.stringify(t).length < 1000);
+    assert.equal(trimHistory(Array.from({ length: 30 }, (_, i) => msg(i % 2 ? "assistant" : "user"))).length, 10);
   });
 });
 
@@ -465,5 +468,11 @@ describe("limite de passos", () => {
     const query = { toolResults: [{ toolName: "run_query", output: {} }] };
     assert.equal(routeNextStep([triage, query]).kind, "no_plan");
     assert.deepEqual(routeNextStep([triage, ...Array(MAX_STEPS - 2).fill(query)]), { kind: "text_only" });
+  });
+  it("depois de MAX_QUERIES_PER_TURN consultas, só responde com o que tem", () => {
+    const triage = { toolResults: [{ toolName: "triage_verdict", output: { verdict: "direto" } }] };
+    const query = { toolResults: [{ toolName: "run_query", output: {} }] };
+    assert.equal(routeNextStep([triage, ...Array(MAX_QUERIES_PER_TURN - 1).fill(query)]).kind, "no_plan");
+    assert.equal(routeNextStep([triage, ...Array(MAX_QUERIES_PER_TURN).fill(query)]).kind, "no_more_queries");
   });
 });

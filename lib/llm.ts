@@ -39,9 +39,17 @@ export function configuredModels(): string[] {
   return [...(process.env.OPENROUTER_APIKEY?.trim() ? envList(MODEL_VARS) : []), ...nvidiaModels()];
 }
 
-/** Ordem de tentativa: o modelo escolhido na interface primeiro, depois os demais na ordem configurada. */
-export function modelOrder(preferred?: string | null): string[] {
-  const models = configuredModels();
+/** Modelo cobrado por uso: OpenRouter sem o sufixo :free. A NVIDIA usa créditos de desenvolvedor, sem cobrança. */
+export function isPaidModel(model: string): boolean {
+  return !model.endsWith(":free") && !nvidiaModels().includes(model);
+}
+
+/**
+ * Ordem de tentativa: o modelo escolhido na interface primeiro, depois os demais na ordem configurada.
+ * Sem `allowPaid`, os modelos pagos saem da lista (orçamento diário esgotado).
+ */
+export function modelOrder(preferred?: string | null, allowPaid = true): string[] {
+  const models = configuredModels().filter((m) => allowPaid || !isPaidModel(m));
   if (preferred && models.includes(preferred)) {
     return [preferred, ...models.filter((m) => m !== preferred)];
   }
@@ -84,8 +92,8 @@ function fallbackModel(groups: Group[]): LanguageModelV4 {
   };
 }
 
-export function getModel(preferred?: string | null) {
-  const order = modelOrder(preferred);
+export function getModel(preferred?: string | null, { allowPaid = true }: { allowPaid?: boolean } = {}) {
+  const order = modelOrder(preferred, allowPaid);
   if (order.length === 0) {
     throw new Error("Nenhum LLM configurado (OPENROUTER_APIKEY e OPENROUTER_LLM_MODEL_001, ou NVIDIA_APIKEY e NVIDIA_LLM_MODEL_001).");
   }
@@ -104,7 +112,9 @@ export function getModel(preferred?: string | null) {
   const groups: Group[] = [];
   let run: string[] = [];
   const flush = () => {
-    for (const models of modelGroups(run)) groups.push({ model: openrouter!(models[0]) as LanguageModelV4, models, provider: "openrouter" });
+    // usage.include: a OpenRouter devolve tokens e custo de cada chamada (registro de custo por turno).
+    for (const models of modelGroups(run))
+      groups.push({ model: openrouter!(models[0], { usage: { include: true } }) as LanguageModelV4, models, provider: "openrouter" });
     run = [];
   };
   for (const m of order) {

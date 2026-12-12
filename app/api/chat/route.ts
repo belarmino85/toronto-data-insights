@@ -1,14 +1,24 @@
 import {
-  convertToModelMessages,
+  createUIMessageStream,
   createUIMessageStreamResponse,
+  generateText,
   isStepCount,
   streamText,
   toUIMessageStream,
-  type UIMessage,
 } from "ai";
 
 import { MAX_STEPS, routeNextStep } from "@/lib/analyst/routing";
 import { getCatalog } from "@/lib/catalog";
+import { paidAllowed, overDailyQuota } from "@/lib/chat/budget";
+import { modelHistory, researchStage, sanitizeInput, signContext, TurnRecorder } from "@/lib/chat/context";
+import {
+  EXAMPLE_QUESTIONS,
+  GREETING_REPLY,
+  OUT_OF_SCOPE_REPLY,
+  parseScopeAnswer,
+  SCOPE_CLASSIFIER_PROMPT,
+  scopeByRules,
+} from "@/lib/chat/scope";
 import { answeredAndSuggested } from "@/lib/chat/stop";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { getModel } from "@/lib/llm";
@@ -19,38 +29,61 @@ export const maxDuration = 60;
 
 type ToolName = (typeof TOOL_NAMES)[number];
 
-// O cliente já corta o histórico em ~1,5 MB (lib/chat/history.ts); o teto da Vercel é 4,5 MB.
-const MAX_BODY_BYTES = 3_000_000;
-const MAX_MESSAGES = 40;
+// O cliente manda só as perguntas e os resumos assinados (lib/chat/history.ts); 200 KB sobra.
+const MAX_BODY_BYTES = 200_000;
 const REQUESTS_PER_WINDOW = 30;
+/** Tokens de saída por chamada ao modelo: resposta curta mais o raciocínio do modelo. */
+const MAX_OUTPUT_TOKENS = 4_000;
+
+/** Segredo do HMAC dos resumos de turno. Sem ele, cada pergunta começa sem contexto. */
+function contextSecret(): string | null {
+  return process.env.CONTEXT_SECRET?.trim() || null;
+}
 
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return jsonError(403, "Origem não permitida.");
-  if (rateLimited(`chat:${clientIp(req)}`, REQUESTS_PER_WINDOW)) {
+  const ip = clientIp(req);
+  if (rateLimited(`chat:${ip}`, REQUESTS_PER_WINDOW)) {
     return jsonError(429, "Muitas perguntas em pouco tempo. Tente de novo em alguns minutos.");
   }
   const raw = await req.text();
   if (raw.length > MAX_BODY_BYTES) return jsonError(413, "Conversa longa demais: comece uma nova.");
 
-  let body: { messages?: UIMessage[]; model?: string };
+  let body: { messages?: unknown; model?: string };
   try {
     body = JSON.parse(raw);
   } catch {
     return jsonError(400, "Requisição inválida.");
   }
-  const messages = Array.isArray(body.messages) ? body.messages.slice(-MAX_MESSAGES) : [];
-  if (messages.length === 0) return jsonError(400, "Nenhuma mensagem.");
+  const secret = contextSecret();
+  const input = sanitizeInput(body.messages, secret);
+  if (!input.ok) return jsonError(input.status, input.error);
+  if (overDailyQuota(ip)) return jsonError(429, "Limite diário de perguntas atingido. Volte amanhã.");
 
-  const [catalog, instructions] = await Promise.all([getCatalog(), systemPrompt()]);
+  const allowPaid = await paidAllowed();
+
+  // Fase B: fora do tema ou cumprimento não chegam ao modelo principal.
+  let scope = scopeByRules(input.question, input.history.length > 0);
+  if (scope === "duvida") scope = await classifyScope(input.question, body.model, allowPaid);
+  if (scope === "saudacao") return fixedReply(GREETING_REPLY);
+  if (scope === "fora") {
+    console.info(JSON.stringify({ evt: "chat_out_of_scope", chars: input.question.length }));
+    return fixedReply(OUT_OF_SCOPE_REPLY);
+  }
+
+  const [catalog, instructions] = await Promise.all([getCatalog(), systemPrompt(researchStage(input.history))]);
   const tools = buildTools(catalog);
-  const { model } = getModel(body.model);
+  const { model } = getModel(body.model, { allowPaid });
+  const recorder = new TurnRecorder(input.question);
+  const usage = { steps: 0, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, costUsd: 0 };
 
   const result = streamText({
     model,
     instructions,
-    // Com as ferramentas, os resultados antigos chegam ao modelo na forma compacta (toModelOutput).
-    messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
+    // Só os resumos assinados dos turnos anteriores voltam ao modelo (lib/chat/context.ts).
+    messages: modelHistory(input.history, input.question),
     tools,
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
     // As sugestões fecham a resposta, desde que o resultado já tenha sido comentado.
     stopWhen: [isStepCount(MAX_STEPS), answeredAndSuggested],
     prepareStep: ({ steps }) => {
@@ -64,6 +97,8 @@ export async function POST(req: Request) {
           return { activeTools: [], toolChoice: "none" };
         case "no_plan":
           return { activeTools: TOOL_NAMES.filter((t) => t !== "analysis_plan" && t !== "triage_verdict") };
+        case "no_more_queries":
+          return { activeTools: TOOL_NAMES.filter((t) => t !== "analysis_plan" && t !== "triage_verdict" && t !== "run_query") };
         default:
           return {};
       }
@@ -71,7 +106,81 @@ export async function POST(req: Request) {
     abortSignal: req.signal,
   });
 
+  // Observa o turno para montar o resumo assinado e o registro de custo.
+  const observed = result.stream.pipeThrough(
+    new TransformStream({
+      transform(part, controller) {
+        recorder.observe(part as Parameters<TurnRecorder["observe"]>[0]);
+        if (part.type === "finish-step") {
+          usage.steps++;
+          usage.inputTokens += part.usage.inputTokens ?? 0;
+          usage.outputTokens += part.usage.outputTokens ?? 0;
+          usage.cachedInputTokens += part.usage.inputTokenDetails?.cacheReadTokens ?? 0;
+          const cost = (part.providerMetadata?.openrouter as { usage?: { cost?: number } } | undefined)?.usage?.cost;
+          if (typeof cost === "number") usage.costUsd += cost;
+        }
+        controller.enqueue(part);
+      },
+    }),
+  );
+
   return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
+    stream: toUIMessageStream({
+      stream: observed,
+      messageMetadata: ({ part }) => {
+        if (part.type !== "finish") return undefined;
+        console.info(
+          JSON.stringify({ evt: "chat_turn", stage: researchStage(input.history), queries: recorder.queries, paid: allowPaid, ...usage }),
+        );
+        return secret ? { ctx: signContext(recorder.summary(), secret) } : undefined;
+      },
+      onError: (error) => friendlyError(error),
+    }),
   });
+}
+
+/** Classificação de escopo nos casos que as regras não resolvem: uma chamada curta, sem ferramentas. */
+async function classifyScope(question: string, preferred: string | undefined, allowPaid: boolean): Promise<"dentro" | "fora"> {
+  try {
+    const { model } = getModel(preferred, { allowPaid });
+    const { text } = await generateText({
+      model,
+      instructions: SCOPE_CLASSIFIER_PROMPT,
+      prompt: `Mensagem: """${question}"""\nResposta (DENTRO ou FORA):`,
+      maxOutputTokens: 400,
+      abortSignal: AbortSignal.timeout(8_000),
+    });
+    return parseScopeAnswer(text);
+  } catch {
+    // Sem classificador, a pergunta segue: a triagem ainda recusa o que não tem dados.
+    return "dentro";
+  }
+}
+
+/** Resposta fixa, sem modelo: texto e sugestões clicáveis no formato do componente de sugestões. */
+function fixedReply(text: string) {
+  return createUIMessageStreamResponse({
+    stream: createUIMessageStream({
+      execute: ({ writer }) => {
+        writer.write({ type: "start" });
+        writer.write({ type: "text-start", id: "t" });
+        writer.write({ type: "text-delta", id: "t", delta: text });
+        writer.write({ type: "text-end", id: "t" });
+        const toolCallId = "fixed-suggestions";
+        const input = { suggestions: EXAMPLE_QUESTIONS };
+        writer.write({ type: "tool-input-available", toolCallId, toolName: "suggest_next_steps", input });
+        writer.write({ type: "tool-output-available", toolCallId, output: input });
+        writer.write({ type: "finish" });
+      },
+    }),
+  });
+}
+
+function friendlyError(error: unknown): string {
+  const msg = error instanceof Error ? error.message : String(error);
+  if (/429|rate limit|quota|limit exceeded/i.test(msg)) {
+    return "O assistente atingiu o limite de uso por agora. Tente de novo mais tarde.";
+  }
+  console.error(error);
+  return "Não foi possível responder agora. Tente de novo.";
 }
