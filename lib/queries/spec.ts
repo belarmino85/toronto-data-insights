@@ -99,12 +99,15 @@ function numericExpr(ds: Ds, column: string, treatments: string[]): { expr: stri
   checkColumn(ds, column, "medida");
   if (isVirtual(column)) throw new SpecError(`${column} é um eixo de agrupamento, não uma medida.`);
   const t = typeOf(ds, column);
-  if (t && !NUMERIC.test(t)) {
+  const yearText = t && !NUMERIC.test(t) && YEAR_NAME.test(column);
+  if (t && !NUMERIC.test(t) && !yearText) {
     throw new SpecError(
       `A coluna ${column} é ${t}, não numérica. Colunas numéricas de ${ds.name}: ${numericColumns(ds).join(", ") || "nenhuma"}.`,
     );
   }
-  const expr = `CAST(${col("b", column)} AS DOUBLE)`;
+  // Ano gravado como texto: converte e ignora o que não é número.
+  if (yearText) treatments.push(`${column} está em texto: valores que não são um ano foram ignorados.`);
+  const expr = yearText ? `TRY_CAST(${col("b", column)} AS DOUBLE)` : `CAST(${col("b", column)} AS DOUBLE)`;
   if (YEAR_NAME.test(column)) {
     treatments.push(`Anos de ${column} fora de ${MIN_YEAR} a ${new Date().getUTCFullYear() + 1} foram excluídos (erros de digitação).`);
     return { expr, guard: `${expr} BETWEEN ${MIN_YEAR} AND ${new Date().getUTCFullYear() + 1}` };

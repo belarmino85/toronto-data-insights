@@ -26,7 +26,7 @@ const cuts = {
 const bridges = {
   name: "bridges", title: "Pontes", role: "fact", idColumn: "str_id", strategy: "point", granularity: "year", dimensions: {},
   columns: { str_id: { description: "Id." }, year_built: { description: "Ano de construção." }, str_type: { description: "Tipo." } },
-  columnTypes: { str_id: "VARCHAR", year_built: "BIGINT", str_type: "VARCHAR" },
+  columnTypes: { str_id: "VARCHAR", year_built: "VARCHAR", str_type: "VARCHAR" },
 } as unknown as DatasetInfo;
 const concepts = [{ name: "ponto_de_endereco", columns: [{ dataset: "permits", column: "geo_id", format: "" }, { dataset: "cuts", column: "geo_id", format: "" }] }];
 const placeholders = (sql: string) => (sql.match(/\?/g) ?? []).length;
@@ -69,6 +69,7 @@ describe("consulta estruturada", () => {
   it("idade a partir de ano exclui anos implausíveis; série por ano vem ordenada no tempo", () => {
     const q = buildSpecQuery({ dataset: "bridges", measures: [{ op: "avg", age_from_year: "year_built" }], group_by: ["ano"] }, bridges, { concepts });
     assert.match(q.sql, /BETWEEN 1800 AND/);
+    assert.match(q.sql, /TRY_CAST\(b\."year_built" AS DOUBLE\)/);
     assert.match(q.sql, /ORDER BY 1/);
     assert.ok(q.timeKey);
   });
