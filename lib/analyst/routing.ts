@@ -4,7 +4,9 @@
  * - triagem "estudo"  -> o próximo passo é obrigatoriamente analysis_plan;
  * - plano montado      -> o modelo só escreve, nada é executado antes da aprovação;
  * - "reformular" ou "inviável" -> o modelo só escreve; não responde à pergunta original;
- * - "direto"           -> ferramentas de consulta, sem plano.
+ * - "direto"           -> ferramentas de consulta, sem plano;
+ * - sem triagem ainda  -> a triagem é o primeiro passo de toda pergunta (PRD seção 7); antes
+ *   dela o modelo só pode consultar o catálogo, uma vez.
  */
 
 export type StepLike = { toolResults: { toolName: string; output: unknown }[] };
@@ -13,7 +15,8 @@ export type StepRoute =
   | { kind: "free" }
   | { kind: "force"; toolName: string }
   | { kind: "text_only" }
-  | { kind: "no_plan" };
+  | { kind: "no_plan" }
+  | { kind: "triage_first"; tools: string[] };
 
 export function routeNextStep(steps: StepLike[]): StepRoute {
   const results = steps.flatMap((s) => s.toolResults);
@@ -24,7 +27,11 @@ export function routeNextStep(steps: StepLike[]): StepRoute {
       break;
     }
   }
-  if (triageAt < 0) return { kind: "free" };
+  if (triageAt < 0) {
+    return results.length === 0
+      ? { kind: "triage_first", tools: ["triage_verdict", "describe_catalog"] }
+      : { kind: "force", toolName: "triage_verdict" };
+  }
   const verdict = (results[triageAt].output as { verdict?: string } | null)?.verdict;
   const after = results.slice(triageAt + 1);
   if (verdict === "estudo") {

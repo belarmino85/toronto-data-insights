@@ -23,7 +23,8 @@ export function datasetEnum(catalog: Catalog) {
       catalog.facts
         .map(
           (d) =>
-            `${d.name}: métricas [${Object.keys(d.metrics).join(", ")}], dimensões [${Object.keys(d.dimensions).join(", ") || "nenhuma"}]`,
+            `${d.name}: métricas [${Object.keys(d.metrics).join(", ")}], dimensões [${Object.keys(d.dimensions).join(", ") || "nenhuma"}]` +
+            (Object.keys(d.attributes).length ? `, atributos [${Object.keys(d.attributes).join(", ")}]` : ""),
         )
         .join("; "),
   );

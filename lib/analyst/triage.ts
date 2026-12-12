@@ -28,7 +28,10 @@ export type TriageInput = {
   datasets: string[];
   uses: { dataset: string; kind: "metric" | "dimension" | "attribute"; name: string }[];
   filters: { dataset: string; dimension: string; value: string }[];
-  missing: string[];
+  /** fontes inteiras que a pergunta pede e não existem (clima, tráfego, população, renda) */
+  missing_sources: string[];
+  /** colunas que a pergunta pede diretamente e não existem nas fontes (área em m², custo real) */
+  missing_columns: string[];
   period?: { from?: string; to?: string };
   time_grain: Grain;
   crossing: Crossing;
@@ -137,6 +140,17 @@ export type FilterCounts = Record<string, number | null>;
 export const filterKey = (f: { dataset: string; dimension: string; value: string }) =>
   `${f.dataset}|${f.dimension}|${f.value}`;
 
+/** Campo do catálogo pelo nome ou pela coluna de origem (o modelo às vezes usa a coluna). */
+export function resolveField(info: DatasetInfo, u: { kind: "metric" | "dimension" | "attribute"; name: string }): string | null {
+  if (u.kind === "metric") return u.name in info.metrics ? u.name : null;
+  for (const pool of [info.dimensions, info.attributes]) {
+    if (u.name in pool) return u.name;
+    const byColumn = Object.entries(pool).find(([, col]) => col === u.name);
+    if (byColumn) return byColumn[0];
+  }
+  return null;
+}
+
 export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: FilterCounts = {}): TriageResult {
   const checks: TriageCheck[] = [];
   const requirements: string[] = [];
@@ -182,10 +196,10 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
       if (!unknown.includes(u.dataset)) unknown.push(u.dataset);
       continue;
     }
-    const pool = u.kind === "metric" ? info.metrics : u.kind === "dimension" ? info.dimensions : info.attributes;
-    if (!(u.name in pool)) unknown.push(`${u.dataset}.${u.name}`);
+    if (!resolveField(info, u)) unknown.push(`${u.dataset}.${u.name}`);
   }
-  const missing = [...input.missing.map((m) => m.trim()).filter(Boolean), ...unknown];
+  const missing = [...input.missing_sources, ...input.missing_columns].map((m) => m.trim()).filter(Boolean);
+  missing.push(...unknown);
   if (missing.length) {
     add({ id: "dados", status: "falha", forces: "inviavel", detail: `Não existe na plataforma: ${missing.join("; ")}.` });
   } else if (infos.length === 0) {
@@ -261,7 +275,8 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
   for (const u of input.uses) {
     if (u.kind === "metric") continue;
     const info = infos.find((d) => d.name === u.dataset);
-    const cov = info?.columnCoverage[u.name];
+    const field = info && resolveField(info, u);
+    const cov = field ? info.columnCoverage[field] : undefined;
     if (cov === undefined) continue;
     if (cov < COVERAGE_FAIL) {
       coverageFail = true;
@@ -308,9 +323,12 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
     add({ id: "etica", status: "falha", forces: "reformular", detail: "A pergunta atribui intenção ou culpa a pessoas ou empresas; os dados só medem volumes e prazos." });
   }
 
-  // Veredito: inviável > reformular > estudo > direto
+  // Veredito: julgamento de pessoas ou empresas > inviável > reformular > estudo > direto.
+  // A pergunta que atribui culpa é reformulada mesmo que faltem dados para "provar" a culpa.
   const forced = checks.filter((c) => c.status === "falha").map((c) => c.forces);
-  const verdict: Verdict = forced.includes("inviavel")
+  const verdict: Verdict = input.assigns_blame
+    ? "reformular"
+    : forced.includes("inviavel")
     ? "inviavel"
     : forced.includes("reformular")
       ? "reformular"

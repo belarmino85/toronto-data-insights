@@ -8,7 +8,7 @@ const args = process.argv.slice(2);
 const only = args.includes("--only") ? args[args.indexOf("--only") + 1].split(",") : null;
 const base = (args.find((a) => /^https?:/.test(a)) ?? "https://toronto-data-insights.vercel.app").replace(/\/$/, "");
 const FAST = new Set(["kpi_summary", "rank_by", "trend_over_time", "show_on_map", "run_query", "describe_catalog"]);
-const CAUSAL = /\b(causa|causou|causam|provoca|provocou|leva a|levou a|por causa d|impacto d)/i;
+const CAUSAL = /\b(causa(?!l)|causou|causam|provoca|provocou|leva a|levou a|por causa d|impacto d)/i;
 
 function parseYaml(text) {
   const items = [];

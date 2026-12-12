@@ -48,7 +48,8 @@ function q(p: Partial<TriageInput> & { question: string }): TriageInput {
     datasets: [],
     uses: [],
     filters: [],
-    missing: [],
+    missing_sources: [],
+    missing_columns: [],
     time_grain: "none",
     crossing: "none",
     compares_areas: false,
@@ -88,7 +89,7 @@ describe("triagem", () => {
   });
 
   it("fonte externa ausente é inviável", () => {
-    const r = evaluateTriage(catalog, q({ question: "O clima de 1995 explica os alvarás de 2026?", question_type: "causal", datasets: ["permits"], missing: ["dados de clima"], mechanism: "chuva atrasa obras", crossing: "temporal" }));
+    const r = evaluateTriage(catalog, q({ question: "O clima de 1995 explica os alvarás de 2026?", question_type: "causal", datasets: ["permits"], missing_sources: ["dados de clima"], mechanism: "chuva atrasa obras", crossing: "temporal" }));
     assert.equal(r.verdict, "inviavel");
   });
 
@@ -132,6 +133,17 @@ describe("triagem", () => {
     assert.equal(r.verdict, "direto");
     assert.equal(r.checks.find((c) => c.id === "amostra")?.status, "aviso");
     assert.equal(evaluateTriage(catalog, q({ question: "x", datasets: ["bridges"], filters: [f] }), { [filterKey(f)]: 0 }).verdict, "reformular");
+  });
+
+  it("atributo citado pela coluna de origem é reconhecido", () => {
+    const r = evaluateTriage(catalog, q({ question: "Construtoras com mais alvarás", datasets: ["permits"], uses: [{ dataset: "permits", kind: "attribute", name: "builder_name" }] }));
+    assert.equal(r.verdict, "reformular");
+    assert.equal(r.checks.find((c) => c.id === "dados")?.status, "ok");
+  });
+
+  it("culpa prevalece sobre dados faltantes", () => {
+    const r = evaluateTriage(catalog, q({ question: "A Enbridge é culpada pelos buracos?", question_type: "causal", datasets: ["cuts"], assigns_blame: true, missing_sources: ["registro de buracos"] }));
+    assert.equal(r.verdict, "reformular");
   });
 
   it("culpa atribuída a empresas é reformulada", () => {
@@ -210,7 +222,8 @@ describe("roteamento entre passos", () => {
     assert.equal(routeNextStep([{ toolResults: [tr("reformular")] }]).kind, "text_only");
     assert.equal(routeNextStep([{ toolResults: [tr("inviavel")] }]).kind, "text_only");
     assert.equal(routeNextStep([{ toolResults: [tr("direto")] }]).kind, "no_plan");
-    assert.equal(routeNextStep([{ toolResults: [{ toolName: "rank_by", output: {} }] }]).kind, "free");
+    assert.deepEqual(routeNextStep([]), { kind: "triage_first", tools: ["triage_verdict", "describe_catalog"] });
+    assert.deepEqual(routeNextStep([{ toolResults: [{ toolName: "describe_catalog", output: {} }] }]), { kind: "force", toolName: "triage_verdict" });
   });
 });
 

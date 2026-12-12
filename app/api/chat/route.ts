@@ -54,6 +54,8 @@ export async function POST(req: Request) {
       switch (route.kind) {
         case "force":
           return { activeTools: [route.toolName as ToolName], toolChoice: { type: "tool", toolName: route.toolName as ToolName } };
+        case "triage_first":
+          return { activeTools: route.tools as ToolName[], toolChoice: "required" };
         case "text_only":
           return { activeTools: [], toolChoice: "none" };
         case "no_plan":

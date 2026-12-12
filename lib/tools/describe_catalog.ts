@@ -17,6 +17,10 @@ export type DescribeCatalogOutput = {
     location: string;
     metrics: Record<string, string>;
     dimensions: Record<string, string[]>;
+    /** atributos descritivos (não agregáveis em ranking pelas ferramentas rápidas) */
+    attributes: string[];
+    /** fração preenchida de cada dimensão e atributo */
+    columnCoverage: Record<string, number>;
     caveats: string[];
     refresh: string | null;
   }[];
@@ -60,6 +64,8 @@ export function makeDescribeCatalog(catalog: Catalog) {
               Object.keys(d.dimensions).map(async (dim) => [dim, await dimensionValues(d.name, dim, 15)] as const),
             ),
           ),
+          attributes: Object.keys(d.attributes),
+          columnCoverage: d.columnCoverage,
           caveats: caveats(d),
           refresh: d.refresh,
         })),

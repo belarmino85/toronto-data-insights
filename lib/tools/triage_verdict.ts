@@ -67,20 +67,29 @@ export function makeTriageVerdict(catalog: Catalog) {
           z.object({
             dataset,
             kind: z.enum(["metric", "dimension", "attribute"]),
-            name: z.string().describe("Nome exato da métrica, dimensão ou atributo no catálogo (describe_catalog)."),
+            name: z.string().describe("Nome da métrica, dimensão ou atributo como aparece no catálogo (ex.: builder, não builder_name)."),
           }),
         )
         .describe("Campos do catálogo de que a resposta depende."),
       filters: z
         .array(z.object({ dataset, dimension: z.string(), value: z.string().describe("Valor exato da dimensão.") }))
         .describe("Filtros por valor de dimensão (ex.: client_group = Enbridge Gas)."),
-      missing: z
+      missing_sources: z
         .array(z.string())
         .describe(
-          "O que a pergunta precisa e NÃO existe no catálogo: fontes (clima, tráfego, população), colunas (área em m², custo real) ou períodos. Vazio se tudo existe.",
+          "Fontes inteiras que a pergunta cita e a plataforma não tem (ex.: clima, tráfego, população, renda, acidentes, buracos). " +
+            "NÃO liste o que faltaria para provar causa ou culpa, nem problemas de cobertura: isso as regras avaliam. Vazio se as fontes citadas existem.",
+        ),
+      missing_columns: z
+        .array(z.string())
+        .describe(
+          "Colunas que a pergunta pede diretamente e não existem nas fontes do catálogo (ex.: área em m², custo real, data de conserto). " +
+            "Mesma regra: nada sobre provar causa ou culpa, nada sobre cobertura. Vazio se o que a pergunta pede existe.",
         ),
       period: z.object({ from: periodValue.optional(), to: periodValue.optional() }).optional(),
-      time_grain: z.enum(["none", "day", "month", "year"]).describe("Resolução de tempo que a pergunta exige."),
+      time_grain: z
+        .enum(["none", "day", "month", "year"])
+        .describe("Resolução de tempo que a pergunta pede explicitamente (\"por mês\", \"cada dia\"). Se a pergunta não pede, none."),
       crossing: z
         .enum(["none", "spatial", "temporal", "spatiotemporal"])
         .describe("Como as fontes se relacionam na pergunta: no mesmo lugar, no mesmo período, ou os dois."),
