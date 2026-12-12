@@ -121,7 +121,12 @@ Uma rodada de 32 perguntas gasta a janela do limite por IP (30 em 10 minutos): a
 - Fluxo de aprovação: botões Executar completo / Ajustar plano / Cancelar; orçamento aprovado verificado no servidor
 - Cache de resultados por (plano, versão dos dados)
 
-**Critério de saída:** Pergunta "cortes de vala acontecem em vias recém-recapeadas mais do que o acaso explica?" percorre triagem → plano → prévia → aprovação → execução.
+**Critério de saída:** Pergunta "cortes de vala acontecem em vias recém-recapeadas mais do que o acaso explica?" percorre triagem → plano → prévia → aprovação → execução. Verificado em 12/12/2026 em produção, pela interface (botões Gerar prévia e Executar completo) e por `scripts/eval-study.mjs`. Na rodada final do script, 5 das 6 perguntas de estudo de `eval/questions.yml` percorreram o fluxo inteiro; a sexta (q15) ficou sem resposta do modelo no chat e passou ao ser repetida. Prévias e execuções completas levam de 0,2 a 1,8 s. Na pergunta do critério, por célula H3 e com janela de 2 anos: 33.356 pares contra 33.698 esperados ao acaso, razão 0,99, dentro da faixa do acaso (0,989 a 1,01); o nível segue Descritivo até a revisão crítica da Fase 6. Decisões tomadas na fase (detalhe no PRD, seções 8.4, 8.8 e 8.9):
+- os métodos rodam no servidor por botão, não como ferramentas do modelo; a prévia e a execução não fazem nenhuma chamada ao modelo;
+- o SQL só agrega `signals`; a estatística roda em funções puras com semente fixa, testadas com efeito plantado e com ruído puro;
+- a amostra sorteia unidades espaciais, não eventos;
+- o servidor refaz o plano e recusa executar se o custo aprovado mudou;
+- regras novas do plano: coocorrência na mesma célula, defasagem só com série mensal, normalização só onde unidades se comparam entre si.
 
 ---
 

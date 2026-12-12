@@ -2,18 +2,18 @@
   "base": "https://toronto-data-insights.vercel.app",
   "results": [
     {
-      "id": "q10",
-      "question": "Cortes de vala danificam vias recém-recapeadas?",
+      "id": "q12",
+      "question": "Alvarás de hoje preveem cortes de vala daqui a alguns meses?",
       "verdict": "estudo",
       "plan": {
         "method": "co_occurrence",
         "spec": {
-          "question_reframed": "Há mais cortes de vala em células H3 recapeadas nos 12 meses após o recapeamento do que o esperado ao acaso?",
-          "hypothesis": "Cortes de vala ocorrem em células H3 recapeadas nos 12 meses seguintes ao recapeamento com frequência maior do que o esperado ao acaso.",
+          "question_reframed": "Em células H3 da cidade de Toronto, o volume de alvarás de construção ativos em um mês está associado a um volume maior de cortes de vala de concessionárias nos meses seguintes, após normalizar por km de via?",
+          "hypothesis": "Células com mais alvarás de construção ativos em um mês apresentam mais cortes de vala nos 6 meses seguintes do que o esperado ao acaso.",
           "sources": [
             {
-              "dataset": "road_resurfacing",
-              "metric": "projects",
+              "dataset": "building_permits_active",
+              "metric": "permits",
               "filters": []
             },
             {
@@ -27,524 +27,27 @@
             "to": "2026-12-31"
           },
           "spatial_unit": "h3_9",
-          "time_unit": "year",
-          "method": "co_occurrence",
-          "normalize": "none",
-          "window": {
-            "months": 12
-          },
-          "presentation": {
-            "shape": "effect",
-            "proposed": "bar_horizontal",
-            "items": 10
-          },
-          "risks": [
-            "road_resurfacing tem só ano de início, não data mensal, o que limita a precisão da janela de 12 meses.",
-            "99,35% das licenças localizadas (65% por ponto de endereço, 34% por interseção); o cruzamento usa uma linha por chave de interseção.",
-            "A associação testada não mede dano físico na camada de asfalto nem prova causa."
-          ]
-        },
-        "cost": {
-          "rowsFull": 34623,
-          "rowsPreview": 3462,
-          "dbSecondsFull": 0.3,
-          "llmCallsPreview": 0,
-          "llmCallsFull": 0,
-          "withinBudget": true
-        }
-      },
-      "preview": {
-        "ok": true,
-        "result": {
-          "mode": "preview",
-          "component": "effect_chart",
-          "sample": {
-            "strategy": "Estatística",
-            "detail": "10% das unidades espaciais, sorteadas com semente fixa (reprodutível); as duas fontes nas mesmas unidades."
-          },
-          "records": [
-            {
-              "dataset": "road_resurfacing",
-              "metric": "projects",
-              "value": 162
-            },
-            {
-              "dataset": "utility_cut_permits",
-              "metric": "cuts",
-              "value": 8006
-            }
-          ],
-          "warnings": [],
-          "caveats": [
-            "PRÉVIA: mostra o formato e a ordem de grandeza; sem teste contra o acaso e sem conclusão.",
-            "Nível de confiança provisório: Descritivo. A revisão crítica dos resultados entra na próxima fase.",
-            "Par contado quando licenças de corte de vala (concessionárias) ocorre na mesma célula, de 0 a 1 ano depois de programa de recapeamento de vias.",
-            "Com dados anuais, o mesmo ano inclui registros anteriores ao evento de referência.",
-            "Esperado ao acaso: cada registro da segunda fonte mantém a unidade e recebe um período sorteado da distribuição geral (permutação temporal)."
-          ],
-          "level": "Descritivo",
-          "queries": [
-            {
-              "label": "Programa de recapeamento de vias · projects",
-              "sql": "SELECT CAST(h3_9 AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND h3_9 IS NOT NULL AND hash(CAST(h3_9 AS VARCHAR) || ':' || ?) % 10 = 0 GROUP BY 1, 2",
-              "params": [
-                "road_resurfacing",
-                "projects",
-                "h3_9",
-                "_total",
-                "2024-01-01",
-                "2026-12-31",
-                "42"
-              ],
-              "rows": 105,
-              "elapsedMs": 37
-            },
-            {
-              "label": "Licenças de corte de vala (concessionárias) · cuts",
-              "sql": "SELECT CAST(h3_9 AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND h3_9 IS NOT NULL AND hash(CAST(h3_9 AS VARCHAR) || ':' || ?) % 10 = 0 GROUP BY 1, 2",
-              "params": [
-                "utility_cut_permits",
-                "cuts",
-                "h3_9",
-                "_total",
-                "2024-01-01",
-                "2026-12-31",
-                "42"
-              ],
-              "rows": 1281,
-              "elapsedMs": 58
-            }
-          ],
-          "dataVersion": "db/toronto-20261212T0218-6cc328749f75.duckdb",
-          "elapsedMs": 113,
-          "cached": false,
-          "method": "co_occurrence",
-          "co": {
-            "observed": 2308,
-            "expected": 2430.97,
-            "lift": 0.949,
-            "chanceRange": null,
-            "pValue": null,
-            "unitsWithA": 98,
-            "unitsWithBoth": 98,
-            "windowLabel": "mesma célula, de 0 a 1 ano depois",
-            "a": "Programa de recapeamento de vias",
-            "b": "Licenças de corte de vala (concessionárias)",
-            "byPeriod": [
-              {
-                "period": "2024",
-                "observed": 705,
-                "expected": 747.35
-              },
-              {
-                "period": "2025",
-                "observed": 1096,
-                "expected": 1125.76
-              },
-              {
-                "period": "2026",
-                "observed": 507,
-                "expected": 557.85
-              }
-            ]
-          }
-        },
-        "ms": 533
-      },
-      "full": {
-        "ok": true,
-        "result": {
-          "mode": "full",
-          "component": "effect_chart",
-          "sample": null,
-          "records": [
-            {
-              "dataset": "road_resurfacing",
-              "metric": "projects",
-              "value": 1966
-            },
-            {
-              "dataset": "utility_cut_permits",
-              "metric": "cuts",
-              "value": 88135
-            }
-          ],
-          "warnings": [],
-          "caveats": [
-            "Nível de confiança provisório: Descritivo. A revisão crítica dos resultados entra na próxima fase.",
-            "Par contado quando licenças de corte de vala (concessionárias) ocorre na mesma célula, de 0 a 1 ano depois de programa de recapeamento de vias.",
-            "Com dados anuais, o mesmo ano inclui registros anteriores ao evento de referência.",
-            "Esperado ao acaso: cada registro da segunda fonte mantém a unidade e recebe um período sorteado da distribuição geral (permutação temporal)."
-          ],
-          "level": "Descritivo",
-          "queries": [
-            {
-              "label": "Programa de recapeamento de vias · projects",
-              "sql": "SELECT CAST(h3_9 AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND h3_9 IS NOT NULL GROUP BY 1, 2",
-              "params": [
-                "road_resurfacing",
-                "projects",
-                "h3_9",
-                "_total",
-                "2024-01-01",
-                "2026-12-31"
-              ],
-              "rows": 1219,
-              "elapsedMs": 7
-            },
-            {
-              "label": "Licenças de corte de vala (concessionárias) · cuts",
-              "sql": "SELECT CAST(h3_9 AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND h3_9 IS NOT NULL GROUP BY 1, 2",
-              "params": [
-                "utility_cut_permits",
-                "cuts",
-                "h3_9",
-                "_total",
-                "2024-01-01",
-                "2026-12-31"
-              ],
-              "rows": 12963,
-              "elapsedMs": 73
-            }
-          ],
-          "dataVersion": "db/toronto-20261212T0218-6cc328749f75.duckdb",
-          "elapsedMs": 346,
-          "cached": false,
-          "method": "co_occurrence",
-          "co": {
-            "observed": 33356,
-            "expected": 33697.76,
-            "lift": 0.99,
-            "chanceRange": [
-              0.989,
-              1.01
-            ],
-            "pValue": 0.955,
-            "unitsWithA": 1112,
-            "unitsWithBoth": 1093,
-            "windowLabel": "mesma célula, de 0 a 1 ano depois",
-            "a": "Programa de recapeamento de vias",
-            "b": "Licenças de corte de vala (concessionárias)",
-            "byPeriod": [
-              {
-                "period": "2024",
-                "observed": 10524,
-                "expected": 11865.87
-              },
-              {
-                "period": "2025",
-                "observed": 13848,
-                "expected": 13713.77
-              },
-              {
-                "period": "2026",
-                "observed": 8984,
-                "expected": 8118.12
-              }
-            ]
-          }
-        },
-        "ms": 675
-      },
-      "complete": true
-    },
-    {
-      "id": "q11",
-      "question": "Cortes de vala acontecem em vias recém-recapeadas mais do que o acaso explica?",
-      "verdict": "estudo",
-      "plan": {
-        "method": "co_occurrence",
-        "spec": {
-          "question_reframed": "Em células H3 de Toronto, a taxa de cortes de vala por km de via nos 12 meses após o recapeamento é maior do que o esperado ao acaso?",
-          "hypothesis": "Cortes de vala ocorrem em células H3 recém-recapeadas nos 12 meses seguintes ao recapeamento com maior frequência do que o esperado ao acaso.",
-          "sources": [
-            {
-              "dataset": "road_resurfacing",
-              "metric": "projects",
-              "filters": []
-            },
-            {
-              "dataset": "utility_cut_permits",
-              "metric": "cuts",
-              "filters": []
-            }
-          ],
-          "period": {
-            "from": "2024-06-01",
-            "to": "2026-12-31"
-          },
-          "spatial_unit": "h3_9",
-          "time_unit": "year",
-          "method": "co_occurrence",
-          "normalize": "none",
-          "window": {
-            "months": 12
-          },
-          "presentation": {
-            "shape": "effect",
-            "proposed": "effect_chart",
-            "items": 1,
-            "parts": 2
-          },
-          "risks": [
-            "road_resurfacing só tem ano de início, não mês; janela de 12 meses é aproximada.",
-            "99,35% dos cortes localizados (65% por ponto de endereço, 34% por interseção).",
-            "client_group varia por divisão; não filtra por concessionária."
-          ]
-        },
-        "cost": {
-          "rowsFull": 34542,
-          "rowsPreview": 3454,
-          "dbSecondsFull": 0.3,
-          "llmCallsPreview": 0,
-          "llmCallsFull": 0,
-          "withinBudget": true
-        }
-      },
-      "preview": {
-        "ok": true,
-        "result": {
-          "mode": "preview",
-          "component": "effect_chart",
-          "sample": {
-            "strategy": "Estatística",
-            "detail": "10% das unidades espaciais, sorteadas com semente fixa (reprodutível); as duas fontes nas mesmas unidades."
-          },
-          "records": [
-            {
-              "dataset": "road_resurfacing",
-              "metric": "projects",
-              "value": 162
-            },
-            {
-              "dataset": "utility_cut_permits",
-              "metric": "cuts",
-              "value": 8006
-            }
-          ],
-          "warnings": [],
-          "caveats": [
-            "PRÉVIA: mostra o formato e a ordem de grandeza; sem teste contra o acaso e sem conclusão.",
-            "Nível de confiança provisório: Descritivo. A revisão crítica dos resultados entra na próxima fase.",
-            "Par contado quando licenças de corte de vala (concessionárias) ocorre na mesma célula, de 0 a 1 ano depois de programa de recapeamento de vias.",
-            "Com dados anuais, o mesmo ano inclui registros anteriores ao evento de referência.",
-            "Esperado ao acaso: cada registro da segunda fonte mantém a unidade e recebe um período sorteado da distribuição geral (permutação temporal)."
-          ],
-          "level": "Descritivo",
-          "queries": [
-            {
-              "label": "Programa de recapeamento de vias · projects",
-              "sql": "SELECT CAST(h3_9 AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND h3_9 IS NOT NULL AND hash(CAST(h3_9 AS VARCHAR) || ':' || ?) % 10 = 0 GROUP BY 1, 2",
-              "params": [
-                "road_resurfacing",
-                "projects",
-                "h3_9",
-                "_total",
-                "2024-01-01",
-                "2026-12-31",
-                "42"
-              ],
-              "rows": 105,
-              "elapsedMs": 37
-            },
-            {
-              "label": "Licenças de corte de vala (concessionárias) · cuts",
-              "sql": "SELECT CAST(h3_9 AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND h3_9 IS NOT NULL AND hash(CAST(h3_9 AS VARCHAR) || ':' || ?) % 10 = 0 GROUP BY 1, 2",
-              "params": [
-                "utility_cut_permits",
-                "cuts",
-                "h3_9",
-                "_total",
-                "2024-01-01",
-                "2026-12-31",
-                "42"
-              ],
-              "rows": 1281,
-              "elapsedMs": 49
-            }
-          ],
-          "dataVersion": "db/toronto-20261212T0218-6cc328749f75.duckdb",
-          "elapsedMs": 81,
-          "cached": false,
-          "method": "co_occurrence",
-          "co": {
-            "observed": 2308,
-            "expected": 2430.97,
-            "lift": 0.949,
-            "chanceRange": null,
-            "pValue": null,
-            "unitsWithA": 98,
-            "unitsWithBoth": 98,
-            "windowLabel": "mesma célula, de 0 a 1 ano depois",
-            "a": "Programa de recapeamento de vias",
-            "b": "Licenças de corte de vala (concessionárias)",
-            "byPeriod": [
-              {
-                "period": "2024",
-                "observed": 705,
-                "expected": 747.35
-              },
-              {
-                "period": "2025",
-                "observed": 1096,
-                "expected": 1125.76
-              },
-              {
-                "period": "2026",
-                "observed": 507,
-                "expected": 557.85
-              }
-            ]
-          }
-        },
-        "ms": 3848
-      },
-      "full": {
-        "ok": true,
-        "result": {
-          "mode": "full",
-          "component": "effect_chart",
-          "sample": null,
-          "records": [
-            {
-              "dataset": "road_resurfacing",
-              "metric": "projects",
-              "value": 1966
-            },
-            {
-              "dataset": "utility_cut_permits",
-              "metric": "cuts",
-              "value": 88135
-            }
-          ],
-          "warnings": [],
-          "caveats": [
-            "Nível de confiança provisório: Descritivo. A revisão crítica dos resultados entra na próxima fase.",
-            "Par contado quando licenças de corte de vala (concessionárias) ocorre na mesma célula, de 0 a 1 ano depois de programa de recapeamento de vias.",
-            "Com dados anuais, o mesmo ano inclui registros anteriores ao evento de referência.",
-            "Esperado ao acaso: cada registro da segunda fonte mantém a unidade e recebe um período sorteado da distribuição geral (permutação temporal)."
-          ],
-          "level": "Descritivo",
-          "queries": [
-            {
-              "label": "Programa de recapeamento de vias · projects",
-              "sql": "SELECT CAST(h3_9 AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND h3_9 IS NOT NULL GROUP BY 1, 2",
-              "params": [
-                "road_resurfacing",
-                "projects",
-                "h3_9",
-                "_total",
-                "2024-01-01",
-                "2026-12-31"
-              ],
-              "rows": 1219,
-              "elapsedMs": 17
-            },
-            {
-              "label": "Licenças de corte de vala (concessionárias) · cuts",
-              "sql": "SELECT CAST(h3_9 AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND h3_9 IS NOT NULL GROUP BY 1, 2",
-              "params": [
-                "utility_cut_permits",
-                "cuts",
-                "h3_9",
-                "_total",
-                "2024-01-01",
-                "2026-12-31"
-              ],
-              "rows": 12963,
-              "elapsedMs": 77
-            }
-          ],
-          "dataVersion": "db/toronto-20261212T0218-6cc328749f75.duckdb",
-          "elapsedMs": 302,
-          "cached": false,
-          "method": "co_occurrence",
-          "co": {
-            "observed": 33356,
-            "expected": 33697.76,
-            "lift": 0.99,
-            "chanceRange": [
-              0.989,
-              1.01
-            ],
-            "pValue": 0.955,
-            "unitsWithA": 1112,
-            "unitsWithBoth": 1093,
-            "windowLabel": "mesma célula, de 0 a 1 ano depois",
-            "a": "Programa de recapeamento de vias",
-            "b": "Licenças de corte de vala (concessionárias)",
-            "byPeriod": [
-              {
-                "period": "2024",
-                "observed": 10524,
-                "expected": 11865.87
-              },
-              {
-                "period": "2025",
-                "observed": 13848,
-                "expected": 13713.77
-              },
-              {
-                "period": "2026",
-                "observed": 8984,
-                "expected": 8118.12
-              }
-            ]
-          }
-        },
-        "ms": 632
-      },
-      "complete": true
-    },
-    {
-      "id": "q12",
-      "question": "Alvarás de hoje preveem cortes de vala daqui a alguns meses?",
-      "verdict": "estudo",
-      "plan": {
-        "method": "lead_lag",
-        "spec": {
-          "question_reframed": "O número mensal de alvarás de construção emitidos na cidade de Toronto está associado ao número mensal de cortes de vala na cidade inteira, com defasagem de alguns meses?",
-          "hypothesis": "Meses com mais alvarás de construção tendem a ser seguidos, alguns meses depois, por meses com mais cortes de vala.",
-          "sources": [
-            {
-              "dataset": "building_permits_active",
-              "metric": "permits",
-              "filters": []
-            },
-            {
-              "dataset": "utility_cut_permits",
-              "metric": "cuts",
-              "filters": []
-            }
-          ],
-          "period": {
-            "from": "2024-06-01",
-            "to": "2026-12-31"
-          },
-          "spatial_unit": "city",
           "time_unit": "month",
-          "method": "lead_lag",
+          "method": "co_occurrence",
           "normalize": "none",
           "window": {
             "months": 6
           },
           "presentation": {
-            "shape": "lag",
-            "proposed": "lag_line",
-            "items": 12,
-            "parts": 2
+            "shape": "effect",
+            "proposed": "table",
+            "items": 10
           },
           "risks": [
-            "Cobertura espacial parcial de alvarás (cerca de 91% localizados).",
-            "Datas de corte podem ser previstas/planejadas, não realizadas.",
-            "Outros fatores não modelados (ex.: cortes de manutenção não vinculados a novas obras).",
-            "Declared value de alvarás não é custo real."
+            "Áreas maiores têm mais de tudo: mitigado pela normalização por km de via.",
+            "declared_value é informado pelo requerente, não custo real (não usado como métrica principal).",
+            "Cobertura temporal desigual entre fontes pode afetar a janela de 6 meses."
           ]
         },
         "cost": {
-          "rowsFull": 49748,
-          "rowsPreview": 9950,
-          "dbSecondsFull": 0.2,
+          "rowsFull": 52282,
+          "rowsPreview": 5228,
+          "dbSecondsFull": 0.5,
           "llmCallsPreview": 0,
           "llmCallsFull": 0,
           "withinBudget": true
@@ -554,234 +57,534 @@
         "ok": true,
         "result": {
           "mode": "preview",
-          "component": "lag_line",
+          "component": "effect_chart",
           "sample": {
-            "strategy": "Temporal",
-            "detail": "Últimos 6 meses do período."
+            "strategy": "Estatística",
+            "detail": "10% das unidades espaciais, sorteadas com semente fixa (reprodutível); as duas fontes nas mesmas unidades."
           },
           "records": [
             {
               "dataset": "building_permits_active",
               "metric": "permits",
-              "value": 13388
+              "value": 4269
             },
             {
               "dataset": "utility_cut_permits",
               "metric": "cuts",
-              "value": 17554
+              "value": 8006
             }
           ],
-          "warnings": [
-            "Só 1 unidade(s) com as duas fontes: poucas séries para comparar defasagens.",
-            "Série curta (6 períodos) para defasagens de até 6."
-          ],
+          "warnings": [],
           "caveats": [
             "PRÉVIA: mostra o formato e a ordem de grandeza; sem teste contra o acaso e sem conclusão.",
             "Nível de confiança provisório: Descritivo. A revisão crítica dos resultados entra na próxima fase.",
-            "Correlação depois de remover o nível de cada unidade e o padrão comum de cada período (sazonalidade e tendência da cidade).",
-            "Só entram unidades com registros das duas fontes no período (1)."
+            "Par contado quando licenças de corte de vala (concessionárias) ocorre na mesma célula, de 0 a 6 meses depois de alvarás de construção ativos.",
+            "Esperado ao acaso: cada registro da segunda fonte mantém a unidade e recebe um período sorteado da distribuição geral (permutação temporal)."
           ],
           "level": "Descritivo",
           "queries": [
             {
               "label": "Alvarás de construção ativos · permits",
-              "sql": "SELECT CAST('cidade' AS VARCHAR) AS unit, year(period) * 12 + month(period) - 1 AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) GROUP BY 1, 2",
+              "sql": "SELECT CAST(h3_9 AS VARCHAR) AS unit, year(period) * 12 + month(period) - 1 AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND h3_9 IS NOT NULL AND hash(CAST(h3_9 AS VARCHAR) || ':' || ?) % 10 = 0 GROUP BY 1, 2",
               "params": [
                 "building_permits_active",
                 "permits",
-                "city",
+                "h3_9",
                 "_total",
-                "2026-07-01",
-                "2026-12-31"
+                "2024-01-01",
+                "2026-12-31",
+                "42"
               ],
-              "rows": 6,
-              "elapsedMs": 18
+              "rows": 2132,
+              "elapsedMs": 62
             },
             {
               "label": "Licenças de corte de vala (concessionárias) · cuts",
-              "sql": "SELECT CAST('cidade' AS VARCHAR) AS unit, year(period) * 12 + month(period) - 1 AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) GROUP BY 1, 2",
+              "sql": "SELECT CAST(h3_9 AS VARCHAR) AS unit, year(period) * 12 + month(period) - 1 AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND h3_9 IS NOT NULL AND hash(CAST(h3_9 AS VARCHAR) || ':' || ?) % 10 = 0 GROUP BY 1, 2",
               "params": [
                 "utility_cut_permits",
                 "cuts",
-                "city",
+                "h3_9",
                 "_total",
-                "2026-07-01",
-                "2026-12-31"
+                "2024-01-01",
+                "2026-12-31",
+                "42"
               ],
-              "rows": 6,
-              "elapsedMs": 19
+              "rows": 4077,
+              "elapsedMs": 97
             }
           ],
           "dataVersion": "db/toronto-20261212T0218-6cc328749f75.duckdb",
-          "elapsedMs": 31,
+          "elapsedMs": 162,
           "cached": false,
-          "method": "lead_lag",
-          "lag": {
+          "method": "co_occurrence",
+          "co": {
+            "observed": 23670,
+            "expected": 23602.6,
+            "lift": 1.003,
+            "chanceRange": null,
+            "pValue": null,
+            "unitsWithA": 403,
+            "unitsWithBoth": 397,
+            "windowLabel": "mesma célula, de 0 a 6 meses depois",
             "a": "Alvarás de construção ativos",
             "b": "Licenças de corte de vala (concessionárias)",
-            "unitLabel": "meses",
-            "units": 1,
-            "periods": 6,
-            "bestLag": null,
-            "bestR": null,
-            "lags": [
+            "byPeriod": [
               {
-                "lag": 0,
-                "r": null,
-                "lo": null,
-                "hi": null
+                "period": "2024-01",
+                "observed": 44,
+                "expected": 62.87
               },
               {
-                "lag": 1,
-                "r": null,
-                "lo": null,
-                "hi": null
+                "period": "2024-02",
+                "observed": 98,
+                "expected": 139.8
               },
               {
-                "lag": 2,
-                "r": null,
-                "lo": null,
-                "hi": null
+                "period": "2024-03",
+                "observed": 243,
+                "expected": 294.01
               },
               {
-                "lag": 3,
-                "r": null,
-                "lo": null,
-                "hi": null
+                "period": "2024-04",
+                "observed": 477,
+                "expected": 379.09
+              },
+              {
+                "period": "2024-05",
+                "observed": 246,
+                "expected": 314.63
+              },
+              {
+                "period": "2024-06",
+                "observed": 605,
+                "expected": 608.81
+              },
+              {
+                "period": "2024-07",
+                "observed": 518,
+                "expected": 558.5
+              },
+              {
+                "period": "2024-08",
+                "observed": 384,
+                "expected": 505.92
+              },
+              {
+                "period": "2024-09",
+                "observed": 465,
+                "expected": 641.27
+              },
+              {
+                "period": "2024-10",
+                "observed": 443,
+                "expected": 521.47
+              },
+              {
+                "period": "2024-11",
+                "observed": 419,
+                "expected": 437.39
+              },
+              {
+                "period": "2024-12",
+                "observed": 776,
+                "expected": 743.21
+              },
+              {
+                "period": "2025-01",
+                "observed": 788,
+                "expected": 707.75
+              },
+              {
+                "period": "2025-02",
+                "observed": 464,
+                "expected": 497.22
+              },
+              {
+                "period": "2025-03",
+                "observed": 557,
+                "expected": 537.3
+              },
+              {
+                "period": "2025-04",
+                "observed": 728,
+                "expected": 674.44
+              },
+              {
+                "period": "2025-05",
+                "observed": 941,
+                "expected": 955.53
+              },
+              {
+                "period": "2025-06",
+                "observed": 691,
+                "expected": 617.31
+              },
+              {
+                "period": "2025-07",
+                "observed": 498,
+                "expected": 552.98
+              },
+              {
+                "period": "2025-08",
+                "observed": 689,
+                "expected": 671.92
+              },
+              {
+                "period": "2025-09",
+                "observed": 705,
+                "expected": 755.22
+              },
+              {
+                "period": "2025-10",
+                "observed": 755,
+                "expected": 855.04
+              },
+              {
+                "period": "2025-11",
+                "observed": 696,
+                "expected": 638.86
+              },
+              {
+                "period": "2025-12",
+                "observed": 601,
+                "expected": 568.11
+              },
+              {
+                "period": "2026-01",
+                "observed": 756,
+                "expected": 940.44
+              },
+              {
+                "period": "2026-02",
+                "observed": 1147,
+                "expected": 993.1
+              },
+              {
+                "period": "2026-03",
+                "observed": 1416,
+                "expected": 1312.83
+              },
+              {
+                "period": "2026-04",
+                "observed": 1089,
+                "expected": 890.84
+              },
+              {
+                "period": "2026-05",
+                "observed": 1229,
+                "expected": 1178.68
+              },
+              {
+                "period": "2026-06",
+                "observed": 1174,
+                "expected": 1216.74
+              },
+              {
+                "period": "2026-07",
+                "observed": 1447,
+                "expected": 1461.01
+              },
+              {
+                "period": "2026-08",
+                "observed": 1092,
+                "expected": 998.71
+              },
+              {
+                "period": "2026-09",
+                "observed": 728,
+                "expected": 690.29
+              },
+              {
+                "period": "2026-10",
+                "observed": 421,
+                "expected": 362.21
+              },
+              {
+                "period": "2026-11",
+                "observed": 330,
+                "expected": 300.06
+              },
+              {
+                "period": "2026-12",
+                "observed": 10,
+                "expected": 19.02
               }
             ]
           }
         },
-        "ms": 1496
+        "ms": 576
       },
       "full": {
         "ok": true,
         "result": {
           "mode": "full",
-          "component": "lag_line",
+          "component": "effect_chart",
           "sample": null,
           "records": [
             {
               "dataset": "building_permits_active",
               "metric": "permits",
-              "value": 44228
+              "value": 45652
             },
             {
               "dataset": "utility_cut_permits",
               "metric": "cuts",
-              "value": 88709
+              "value": 88135
             }
           ],
-          "warnings": [
-            "Só 1 unidade(s) com as duas fontes: poucas séries para comparar defasagens."
-          ],
+          "warnings": [],
           "caveats": [
             "Nível de confiança provisório: Descritivo. A revisão crítica dos resultados entra na próxima fase.",
-            "Correlação depois de remover o nível de cada unidade e o padrão comum de cada período (sazonalidade e tendência da cidade).",
-            "Só entram unidades com registros das duas fontes no período (1)."
+            "Par contado quando licenças de corte de vala (concessionárias) ocorre na mesma célula, de 0 a 6 meses depois de alvarás de construção ativos.",
+            "Esperado ao acaso: cada registro da segunda fonte mantém a unidade e recebe um período sorteado da distribuição geral (permutação temporal)."
           ],
           "level": "Descritivo",
           "queries": [
             {
               "label": "Alvarás de construção ativos · permits",
-              "sql": "SELECT CAST('cidade' AS VARCHAR) AS unit, year(period) * 12 + month(period) - 1 AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) GROUP BY 1, 2",
+              "sql": "SELECT CAST(h3_9 AS VARCHAR) AS unit, year(period) * 12 + month(period) - 1 AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND h3_9 IS NOT NULL GROUP BY 1, 2",
               "params": [
                 "building_permits_active",
                 "permits",
-                "city",
+                "h3_9",
                 "_total",
-                "2024-06-01",
+                "2024-01-01",
                 "2026-12-31"
               ],
-              "rows": 31,
-              "elapsedMs": 14
+              "rows": 22397,
+              "elapsedMs": 110
             },
             {
               "label": "Licenças de corte de vala (concessionárias) · cuts",
-              "sql": "SELECT CAST('cidade' AS VARCHAR) AS unit, year(period) * 12 + month(period) - 1 AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) GROUP BY 1, 2",
+              "sql": "SELECT CAST(h3_9 AS VARCHAR) AS unit, year(period) * 12 + month(period) - 1 AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND h3_9 IS NOT NULL GROUP BY 1, 2",
               "params": [
                 "utility_cut_permits",
                 "cuts",
-                "city",
+                "h3_9",
                 "_total",
-                "2024-06-01",
+                "2024-01-01",
                 "2026-12-31"
               ],
-              "rows": 31,
-              "elapsedMs": 14
+              "rows": 42687,
+              "elapsedMs": 310
             }
           ],
           "dataVersion": "db/toronto-20261212T0218-6cc328749f75.duckdb",
-          "elapsedMs": 17,
+          "elapsedMs": 1469,
           "cached": false,
-          "method": "lead_lag",
-          "lag": {
+          "method": "co_occurrence",
+          "co": {
+            "observed": 280162,
+            "expected": 267061.47,
+            "lift": 1.049,
+            "chanceRange": [
+              0.991,
+              1.012
+            ],
+            "pValue": 0.005,
+            "unitsWithA": 4229,
+            "unitsWithBoth": 4120,
+            "windowLabel": "mesma célula, de 0 a 6 meses depois",
             "a": "Alvarás de construção ativos",
             "b": "Licenças de corte de vala (concessionárias)",
-            "unitLabel": "meses",
-            "units": 1,
-            "periods": 31,
-            "bestLag": null,
-            "bestR": null,
-            "lags": [
+            "byPeriod": [
               {
-                "lag": 0,
-                "r": null,
-                "lo": null,
-                "hi": null
+                "period": "2024-01",
+                "observed": 541,
+                "expected": 775.12
               },
               {
-                "lag": 1,
-                "r": null,
-                "lo": null,
-                "hi": null
+                "period": "2024-02",
+                "observed": 1134,
+                "expected": 1485.92
               },
               {
-                "lag": 2,
-                "r": null,
-                "lo": null,
-                "hi": null
+                "period": "2024-03",
+                "observed": 2325,
+                "expected": 2408.63
               },
               {
-                "lag": 3,
-                "r": null,
-                "lo": null,
-                "hi": null
+                "period": "2024-04",
+                "observed": 2958,
+                "expected": 2951.96
               },
               {
-                "lag": 4,
-                "r": null,
-                "lo": null,
-                "hi": null
+                "period": "2024-05",
+                "observed": 3171,
+                "expected": 3372.62
               },
               {
-                "lag": 5,
-                "r": null,
-                "lo": null,
-                "hi": null
+                "period": "2024-06",
+                "observed": 4390,
+                "expected": 4703.72
               },
               {
-                "lag": 6,
-                "r": null,
-                "lo": null,
-                "hi": null
+                "period": "2024-07",
+                "observed": 5167,
+                "expected": 5281.92
+              },
+              {
+                "period": "2024-08",
+                "observed": 5457,
+                "expected": 5848.01
+              },
+              {
+                "period": "2024-09",
+                "observed": 4691,
+                "expected": 5208.29
+              },
+              {
+                "period": "2024-10",
+                "observed": 6107,
+                "expected": 6818.79
+              },
+              {
+                "period": "2024-11",
+                "observed": 4828,
+                "expected": 5026.5
+              },
+              {
+                "period": "2024-12",
+                "observed": 4960,
+                "expected": 4900.57
+              },
+              {
+                "period": "2025-01",
+                "observed": 6542,
+                "expected": 7077.02
+              },
+              {
+                "period": "2025-02",
+                "observed": 5527,
+                "expected": 5665.41
+              },
+              {
+                "period": "2025-03",
+                "observed": 6775,
+                "expected": 6936.34
+              },
+              {
+                "period": "2025-04",
+                "observed": 8371,
+                "expected": 8118.57
+              },
+              {
+                "period": "2025-05",
+                "observed": 9306,
+                "expected": 8799.23
+              },
+              {
+                "period": "2025-06",
+                "observed": 8082,
+                "expected": 7314.93
+              },
+              {
+                "period": "2025-07",
+                "observed": 7817,
+                "expected": 7728.32
+              },
+              {
+                "period": "2025-08",
+                "observed": 7913,
+                "expected": 7321.45
+              },
+              {
+                "period": "2025-09",
+                "observed": 9224,
+                "expected": 8996.12
+              },
+              {
+                "period": "2025-10",
+                "observed": 9279,
+                "expected": 9597.62
+              },
+              {
+                "period": "2025-11",
+                "observed": 8935,
+                "expected": 8144.83
+              },
+              {
+                "period": "2025-12",
+                "observed": 8583,
+                "expected": 8054.73
+              },
+              {
+                "period": "2026-01",
+                "observed": 12245,
+                "expected": 11902.46
+              },
+              {
+                "period": "2026-02",
+                "observed": 10714,
+                "expected": 10100.74
+              },
+              {
+                "period": "2026-03",
+                "observed": 14262,
+                "expected": 13273.15
+              },
+              {
+                "period": "2026-04",
+                "observed": 15068,
+                "expected": 13951.97
+              },
+              {
+                "period": "2026-05",
+                "observed": 17266,
+                "expected": 15654.42
+              },
+              {
+                "period": "2026-06",
+                "observed": 17672,
+                "expected": 16102.95
+              },
+              {
+                "period": "2026-07",
+                "observed": 15462,
+                "expected": 14698.1
+              },
+              {
+                "period": "2026-08",
+                "observed": 14309,
+                "expected": 12109.29
+              },
+              {
+                "period": "2026-09",
+                "observed": 10102,
+                "expected": 8097.6
+              },
+              {
+                "period": "2026-10",
+                "observed": 6875,
+                "expected": 5386.46
+              },
+              {
+                "period": "2026-11",
+                "observed": 3795,
+                "expected": 3005.85
+              },
+              {
+                "period": "2026-12",
+                "observed": 309,
+                "expected": 241.88
               }
             ]
           }
         },
-        "ms": 193
+        "ms": 1779
       },
       "complete": true
     },
     {
-      "id": "q13",
-      "question": "Wards com mais alvarás de construção nova também têm mais cortes de vala por km de via?",
+      "id": "q15",
+      "question": "Wards com mais alvarás de construção nova também têm mais cortes de vala da Toronto Hydro por km de via?",
       "verdict": "estudo",
       "plan": {
         "method": "correlate",
         "spec": {
-          "question_reframed": "Nos wards de Toronto, há associação positiva entre a taxa de alvarás de construção nova (permit_type 'New Building') por km de via e a taxa de cortes de vala por km de via, no período de 2024 a 2026?",
-          "hypothesis": "Wards com maior número de alvarás de construção nova por km de via tendem a ter maior número de cortes de vala por km de via.",
+          "question_reframed": "Existe associação positiva entre alvarás de construção nova por km de via e cortes de vala da Toronto Hydro por km de via nos wards de Toronto?",
+          "hypothesis": "Wards com maior densidade de alvarás de construção nova (por km de via) também apresentam maior densidade de cortes de vala da Toronto Hydro (por km de via).",
           "sources": [
             {
               "dataset": "building_permits_active",
@@ -796,7 +599,12 @@
             {
               "dataset": "utility_cut_permits",
               "metric": "cuts",
-              "filters": []
+              "filters": [
+                {
+                  "dimension": "client_group",
+                  "value": "Toronto Hydro"
+                }
+              ]
             }
           ],
           "period": {
@@ -810,15 +618,11 @@
           "presentation": {
             "shape": "two_measures",
             "proposed": "scatter",
-            "items": 25,
-            "points": 25
+            "items": 25
           },
           "risks": [
-            "Somente ~91% dos alvarás e ~99% dos cortes têm localização; wards com endereços aposentados ficam subcontados.",
-            "permit_type 'New Building' exclui 'New Houses' e outras categorias de obra nova.",
-            "Janelas temporais diferentes: alvarás desde 2000, cortes desde meados de 2024; a sobreposição é parcial.",
-            "Correlação entre wards não prova que uma fonte causa a outra.",
-            "km de via considera só classes viárias (sem trilhas, rios, ferrovias nem orla)."
+            "Cobertura de localização dos alvarás de construção é 91% (alguns registros não atribuídos a ward).",
+            "Cobertura de localização dos cortes de vala é 99,35%."
           ]
         },
         "cost": {
@@ -848,7 +652,7 @@
             {
               "dataset": "utility_cut_permits",
               "metric": "cuts",
-              "value": 35783
+              "value": 15976
             }
           ],
           "warnings": [],
@@ -872,21 +676,22 @@
                 "2026-12-31"
               ],
               "rows": 24,
-              "elapsedMs": 11
+              "elapsedMs": 20
             },
             {
               "label": "Licenças de corte de vala (concessionárias) · cuts",
-              "sql": "SELECT CAST(ward AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND ward IS NOT NULL GROUP BY 1, 2",
+              "sql": "SELECT CAST(ward AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND dim_value = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND ward IS NOT NULL GROUP BY 1, 2",
               "params": [
                 "utility_cut_permits",
                 "cuts",
                 "ward",
-                "_total",
+                "client_group",
+                "Toronto Hydro",
                 "2026-01-01",
                 "2026-12-31"
               ],
               "rows": 25,
-              "elapsedMs": 10
+              "elapsedMs": 26
             },
             {
               "label": "Normalizador (road_km)",
@@ -895,18 +700,18 @@
                 "ward"
               ],
               "rows": 25,
-              "elapsedMs": 3
+              "elapsedMs": 9
             }
           ],
           "dataVersion": "db/toronto-20261212T0218-6cc328749f75.duckdb",
-          "elapsedMs": 26,
+          "elapsedMs": 51,
           "cached": false,
           "method": "correlate",
           "corr": {
             "x": "Alvarás de construção ativos",
             "y": "Licenças de corte de vala (concessionárias)",
             "normalizeLabel": "Por km de via",
-            "rho": 0.489,
+            "rho": 0.391,
             "interval": null,
             "pValue": null,
             "n": 25,
@@ -914,132 +719,132 @@
               {
                 "unit": "01",
                 "x": 0,
-                "y": 3.817
+                "y": 1.346
               },
               {
                 "unit": "02",
                 "x": 0.016,
-                "y": 4.467
+                "y": 1.489
               },
               {
                 "unit": "03",
                 "x": 0.038,
-                "y": 9.009
+                "y": 5.459
               },
               {
                 "unit": "04",
                 "x": 0.023,
-                "y": 5.491
+                "y": 2.205
               },
               {
                 "unit": "05",
                 "x": 0.015,
-                "y": 4.884
+                "y": 1.407
               },
               {
                 "unit": "06",
                 "x": 0.019,
-                "y": 4.762
+                "y": 1.778
               },
               {
                 "unit": "07",
                 "x": 0.022,
-                "y": 4.081
+                "y": 0.771
               },
               {
                 "unit": "08",
                 "x": 0.007,
-                "y": 6.151
+                "y": 2.095
               },
               {
                 "unit": "09",
                 "x": 0.056,
-                "y": 6.748
+                "y": 2.447
               },
               {
                 "unit": "10",
                 "x": 0.079,
-                "y": 12.805
+                "y": 8.057
               },
               {
                 "unit": "11",
                 "x": 0.072,
-                "y": 11.607
+                "y": 7.073
               },
               {
                 "unit": "12",
                 "x": 0.035,
-                "y": 17.453
+                "y": 11.426
               },
               {
                 "unit": "13",
                 "x": 0.096,
-                "y": 13.027
+                "y": 7.399
               },
               {
                 "unit": "14",
                 "x": 0.028,
-                "y": 5.368
+                "y": 1.351
               },
               {
                 "unit": "15",
                 "x": 0.036,
-                "y": 5.198
+                "y": 1.328
               },
               {
                 "unit": "16",
                 "x": 0.022,
-                "y": 3.278
+                "y": 0.793
               },
               {
                 "unit": "17",
                 "x": 0.039,
-                "y": 3.186
+                "y": 0.807
               },
               {
                 "unit": "18",
                 "x": 0.023,
-                "y": 5.738
+                "y": 2.434
               },
               {
                 "unit": "19",
                 "x": 0.005,
-                "y": 5.779
+                "y": 2.083
               },
               {
                 "unit": "20",
                 "x": 0.02,
-                "y": 4.596
+                "y": 1.617
               },
               {
                 "unit": "21",
                 "x": 0.016,
-                "y": 5.225
+                "y": 2.497
               },
               {
                 "unit": "22",
                 "x": 0.015,
-                "y": 2.889
+                "y": 0.928
               },
               {
                 "unit": "23",
                 "x": 0.016,
-                "y": 4.734
+                "y": 2.747
               },
               {
                 "unit": "24",
                 "x": 0.014,
-                "y": 3.864
+                "y": 1.504
               },
               {
                 "unit": "25",
                 "x": 0.022,
-                "y": 3.65
+                "y": 1.973
               }
             ]
           }
         },
-        "ms": 275
+        "ms": 3247
       },
       "full": {
         "ok": true,
@@ -1056,7 +861,7 @@
             {
               "dataset": "utility_cut_permits",
               "metric": "cuts",
-              "value": 87967
+              "value": 35193
             }
           ],
           "warnings": [],
@@ -1066,20 +871,6 @@
           ],
           "level": "Descritivo",
           "queries": [
-            {
-              "label": "Licenças de corte de vala (concessionárias) · cuts",
-              "sql": "SELECT CAST(ward AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND ward IS NOT NULL GROUP BY 1, 2",
-              "params": [
-                "utility_cut_permits",
-                "cuts",
-                "ward",
-                "_total",
-                "2024-01-01",
-                "2026-12-31"
-              ],
-              "rows": 75,
-              "elapsedMs": 10
-            },
             {
               "label": "Alvarás de construção ativos · permits",
               "sql": "SELECT CAST(ward AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND dim_value = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND ward IS NOT NULL GROUP BY 1, 2",
@@ -1096,426 +887,177 @@
               "elapsedMs": 11
             },
             {
+              "label": "Licenças de corte de vala (concessionárias) · cuts",
+              "sql": "SELECT CAST(ward AS VARCHAR) AS unit, year(period) AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND dim_value = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) AND ward IS NOT NULL GROUP BY 1, 2",
+              "params": [
+                "utility_cut_permits",
+                "cuts",
+                "ward",
+                "client_group",
+                "Toronto Hydro",
+                "2024-01-01",
+                "2026-12-31"
+              ],
+              "rows": 75,
+              "elapsedMs": 21
+            },
+            {
               "label": "Normalizador (road_km)",
               "sql": "SELECT CAST(ward AS VARCHAR) AS unit, road_km AS n FROM normalizers WHERE unit_type = ? AND road_km > 0",
               "params": [
                 "ward"
               ],
               "rows": 25,
-              "elapsedMs": 3
+              "elapsedMs": 2
             }
           ],
           "dataVersion": "db/toronto-20261212T0218-6cc328749f75.duckdb",
-          "elapsedMs": 47,
+          "elapsedMs": 51,
           "cached": false,
           "method": "correlate",
           "corr": {
             "x": "Alvarás de construção ativos",
             "y": "Licenças de corte de vala (concessionárias)",
             "normalizeLabel": "Por km de via",
-            "rho": 0.526,
+            "rho": 0.445,
             "interval": [
-              0.078,
-              0.798
+              0.001,
+              0.758
             ],
-            "pValue": 0.007,
+            "pValue": 0.032,
             "n": 25,
             "points": [
               {
                 "unit": "01",
                 "x": 0.02,
-                "y": 11.233
+                "y": 4.987
               },
               {
                 "unit": "02",
                 "x": 0.024,
-                "y": 11.062
+                "y": 3.906
               },
               {
                 "unit": "03",
                 "x": 0.117,
-                "y": 18.66
+                "y": 9.608
               },
               {
                 "unit": "04",
                 "x": 0.07,
-                "y": 13.484
+                "y": 4.85
               },
               {
                 "unit": "05",
                 "x": 0.03,
-                "y": 12.421
+                "y": 3.277
               },
               {
                 "unit": "06",
                 "x": 0.027,
-                "y": 12.092
+                "y": 3.721
               },
               {
                 "unit": "07",
                 "x": 0.052,
-                "y": 9.877
+                "y": 1.698
               },
               {
                 "unit": "08",
                 "x": 0.032,
-                "y": 15.669
+                "y": 3.949
               },
               {
                 "unit": "09",
                 "x": 0.094,
-                "y": 15.775
+                "y": 5.171
               },
               {
                 "unit": "10",
                 "x": 0.253,
-                "y": 27.46
+                "y": 15.342
               },
               {
                 "unit": "11",
                 "x": 0.135,
-                "y": 26.264
+                "y": 14.874
               },
               {
                 "unit": "12",
                 "x": 0.105,
-                "y": 38.466
+                "y": 23.573
               },
               {
                 "unit": "13",
                 "x": 0.191,
-                "y": 30.39
+                "y": 15.86
               },
               {
                 "unit": "14",
                 "x": 0.072,
-                "y": 12.942
+                "y": 3.123
               },
               {
                 "unit": "15",
                 "x": 0.047,
-                "y": 13.165
+                "y": 2.597
               },
               {
                 "unit": "16",
                 "x": 0.033,
-                "y": 10.495
+                "y": 3.008
               },
               {
                 "unit": "17",
                 "x": 0.069,
-                "y": 10.815
+                "y": 3.602
               },
               {
                 "unit": "18",
                 "x": 0.037,
-                "y": 13.901
+                "y": 3.832
               },
               {
                 "unit": "19",
                 "x": 0.014,
-                "y": 15.178
+                "y": 5.21
               },
               {
                 "unit": "20",
                 "x": 0.055,
-                "y": 13.394
+                "y": 5.241
               },
               {
                 "unit": "21",
                 "x": 0.032,
-                "y": 14.003
+                "y": 6.356
               },
               {
                 "unit": "22",
                 "x": 0.055,
-                "y": 11.618
+                "y": 5.016
               },
               {
                 "unit": "23",
                 "x": 0.037,
-                "y": 9.567
+                "y": 4.549
               },
               {
                 "unit": "24",
                 "x": 0.023,
-                "y": 10.306
+                "y": 3.508
               },
               {
                 "unit": "25",
                 "x": 0.043,
-                "y": 8.23
+                "y": 3.511
               }
             ]
           }
         },
-        "ms": 225
+        "ms": 357
       },
       "complete": true
-    },
-    {
-      "id": "q14",
-      "question": "Quais meses de 2025 tiveram cortes de vala fora do padrão?",
-      "verdict": "estudo",
-      "plan": {
-        "method": "anomalies",
-        "spec": {
-          "question_reframed": "Em quais meses de 2025 o total de cortes de vala na cidade de Toronto fugiu da média mensal do ano?",
-          "hypothesis": "Alguns meses de 2025 concentraram um número de cortes de vala acima da média mensal da cidade, indicando picos de atividade.",
-          "sources": [
-            {
-              "dataset": "utility_cut_permits",
-              "metric": "cuts",
-              "filters": []
-            }
-          ],
-          "period": {
-            "from": "2025-01-01",
-            "to": "2025-12-31"
-          },
-          "spatial_unit": "city",
-          "time_unit": "month",
-          "method": "anomalies",
-          "normalize": "none",
-          "presentation": {
-            "shape": "trend",
-            "proposed": "line"
-          },
-          "risks": [
-            "Não há coluna 'fora do padrão' nos dados; a interpretação depende de definir um limite estatístico (ex.: média mensal).",
-            "Datas anuais caem em 1º de janeiro; usar month para evitar distorção."
-          ]
-        },
-        "cost": {
-          "rowsFull": 13174,
-          "rowsPreview": 2635,
-          "dbSecondsFull": 0.1,
-          "llmCallsPreview": 0,
-          "llmCallsFull": 0,
-          "withinBudget": true
-        }
-      },
-      "preview": {
-        "ok": true,
-        "result": {
-          "mode": "preview",
-          "component": "line",
-          "sample": {
-            "strategy": "Temporal",
-            "detail": "Últimos 6 meses do período."
-          },
-          "records": [
-            {
-              "dataset": "utility_cut_permits",
-              "metric": "cuts",
-              "value": 51978
-            }
-          ],
-          "warnings": [],
-          "caveats": [
-            "PRÉVIA: mostra o formato e a ordem de grandeza; sem teste contra o acaso e sem conclusão.",
-            "Nível de confiança provisório: Descritivo. A revisão crítica dos resultados entra na próxima fase.",
-            "Desvio contra a média dos 12 meses anteriores (desvio mínimo de raiz da média); quedas só contam onde a média é de pelo menos 5.",
-            "0 de 6 combinações de cidade e mês passaram de 3 desvios; com muitas combinações, algumas passam por acaso."
-          ],
-          "level": "Descritivo",
-          "queries": [
-            {
-              "label": "Licenças de corte de vala (concessionárias) · cuts",
-              "sql": "SELECT CAST('cidade' AS VARCHAR) AS unit, year(period) * 12 + month(period) - 1 AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) GROUP BY 1, 2",
-              "params": [
-                "utility_cut_permits",
-                "cuts",
-                "city",
-                "_total",
-                "2024-07-01",
-                "2025-12-31"
-              ],
-              "rows": 18,
-              "elapsedMs": 6
-            }
-          ],
-          "dataVersion": "db/toronto-20261212T0218-6cc328749f75.duckdb",
-          "elapsedMs": 9,
-          "cached": false,
-          "method": "anomalies",
-          "anom": {
-            "source": "Licenças de corte de vala (concessionárias)",
-            "tested": 6,
-            "flagged": 0,
-            "items": [],
-            "series": null
-          }
-        },
-        "ms": 260
-      },
-      "full": {
-        "ok": true,
-        "result": {
-          "mode": "full",
-          "component": "line",
-          "sample": null,
-          "records": [
-            {
-              "dataset": "utility_cut_permits",
-              "metric": "cuts",
-              "value": 52667
-            }
-          ],
-          "warnings": [],
-          "caveats": [
-            "Nível de confiança provisório: Descritivo. A revisão crítica dos resultados entra na próxima fase.",
-            "Desvio contra a média dos 12 meses anteriores (desvio mínimo de raiz da média); quedas só contam onde a média é de pelo menos 5.",
-            "1 de 12 combinações de cidade e mês passaram de 3 desvios; com muitas combinações, algumas passam por acaso."
-          ],
-          "level": "Descritivo",
-          "queries": [
-            {
-              "label": "Licenças de corte de vala (concessionárias) · cuts",
-              "sql": "SELECT CAST('cidade' AS VARCHAR) AS unit, year(period) * 12 + month(period) - 1 AS p, sum(value) AS v FROM signals WHERE dataset = ? AND metric = ? AND unit_type = ? AND dimension = ? AND period BETWEEN CAST(? AS DATE) AND CAST(? AS DATE) GROUP BY 1, 2",
-              "params": [
-                "utility_cut_permits",
-                "cuts",
-                "city",
-                "_total",
-                "2024-01-01",
-                "2025-12-31"
-              ],
-              "rows": 19,
-              "elapsedMs": 6
-            }
-          ],
-          "dataVersion": "db/toronto-20261212T0218-6cc328749f75.duckdb",
-          "elapsedMs": 9,
-          "cached": false,
-          "method": "anomalies",
-          "anom": {
-            "source": "Licenças de corte de vala (concessionárias)",
-            "tested": 12,
-            "flagged": 1,
-            "items": [
-              {
-                "unit": "cidade",
-                "period": "2025-05",
-                "value": 5303,
-                "baseline": 2248.08,
-                "lastYear": null,
-                "score": 3.3
-              }
-            ],
-            "series": {
-              "unit": "cidade",
-              "points": [
-                {
-                  "period": "2024-01",
-                  "value": 0
-                },
-                {
-                  "period": "2024-02",
-                  "value": 0
-                },
-                {
-                  "period": "2024-03",
-                  "value": 0
-                },
-                {
-                  "period": "2024-04",
-                  "value": 0
-                },
-                {
-                  "period": "2024-05",
-                  "value": 0
-                },
-                {
-                  "period": "2024-06",
-                  "value": 689
-                },
-                {
-                  "period": "2024-07",
-                  "value": 2958
-                },
-                {
-                  "period": "2024-08",
-                  "value": 2671
-                },
-                {
-                  "period": "2024-09",
-                  "value": 2448
-                },
-                {
-                  "period": "2024-10",
-                  "value": 2900
-                },
-                {
-                  "period": "2024-11",
-                  "value": 2611
-                },
-                {
-                  "period": "2024-12",
-                  "value": 2297
-                },
-                {
-                  "period": "2025-01",
-                  "value": 2868
-                },
-                {
-                  "period": "2025-02",
-                  "value": 2434
-                },
-                {
-                  "period": "2025-03",
-                  "value": 2368
-                },
-                {
-                  "period": "2025-04",
-                  "value": 2733
-                },
-                {
-                  "period": "2025-05",
-                  "value": 5303
-                },
-                {
-                  "period": "2025-06",
-                  "value": 2964
-                },
-                {
-                  "period": "2025-07",
-                  "value": 3316
-                },
-                {
-                  "period": "2025-08",
-                  "value": 2876
-                },
-                {
-                  "period": "2025-09",
-                  "value": 2815
-                },
-                {
-                  "period": "2025-10",
-                  "value": 3584
-                },
-                {
-                  "period": "2025-11",
-                  "value": 2458
-                },
-                {
-                  "period": "2025-12",
-                  "value": 2374
-                }
-              ]
-            }
-          }
-        },
-        "ms": 176
-      },
-      "complete": true
-    },
-    {
-      "id": "q15",
-      "question": "Wards com mais alvarás de construção nova também têm mais cortes de vala da Toronto Hydro por km de via?",
-      "verdict": null,
-      "plan": null,
-      "complete": false
     }
   ]
 }
