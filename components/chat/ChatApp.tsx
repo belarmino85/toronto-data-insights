@@ -11,13 +11,15 @@ import { suggestFontes, type Ficha, type FichaConcept, type FonteSugerida } from
 const byOrigin = (fs: Ficha[]) => [...fs.filter((f) => f.origin !== "study"), ...fs.filter((f) => f.origin === "study")];
 import { describeRecorte } from "@/lib/chat/recorte";
 import { entryFromTool, NOTEBOOK_TOOLS, recorteOfOutput } from "@/lib/notebook";
+import { artifactFromResult } from "@/lib/study/artifact";
 import type { AgentUITools } from "@/lib/tools";
+import type { QueryDataOutput } from "@/lib/tools/query_data";
 
 import { FontesBar } from "../study/FontesBar";
 import { FontesSugeridas } from "../study/FontesSugeridas";
-import { NotebookPanel } from "../study/Notebook";
 import { RecorteBar } from "../study/RecorteBar";
-import { fontesFromSearch, pinEntry, recorteFromSearch, setFontes, useNotebook, useRecorteSearch } from "../study/stores";
+import { fontesFromSearch, pinEntry, recorteFromSearch, setFontes, setPanel, upsertArtifact, useNotebook, usePanel, useRecorteSearch, type PanelTab } from "../study/stores";
+import { StudyPanel } from "../study/StudyPanel";
 import { ThemeToggle } from "../study/ThemeToggle";
 import { TOOL_COMPONENTS, TOOL_LABELS } from "../tools/registry";
 import { Markdown } from "./Markdown";
@@ -35,7 +37,7 @@ const EXAMPLES = [
 ];
 
 type Ctx = { onAsk: (p: string) => void; onDraft: (t: string) => void };
-type Pin = { id: string; question: string; pinned: boolean; onPin: (tool: string, output: unknown) => void };
+type Pin = { id: string; question: string; pinned: boolean; onPin: (tool: string, output: unknown) => void; onArtifact: (output: QueryDataOutput) => void };
 
 function ToolPart({ part, ctx, pin }: { part: ChatMessage["parts"][number]; ctx: Ctx; pin: Pin }) {
   if (!part.type.startsWith("tool-")) return null;
@@ -49,7 +51,16 @@ function ToolPart({ part, ctx, pin }: { part: ChatMessage["parts"][number]; ctx:
       <>
         {render(p.output, ctx)}
         {pinnable && (
-          <div className="-mt-1 mb-2 flex justify-end">
+          <div className="-mt-1 mb-2 flex justify-end gap-1">
+            {name === "query_data" && (
+              <button
+                type="button"
+                onClick={() => pin.onArtifact(p.output as QueryDataOutput)}
+                className="rounded-md px-2 py-1 text-xs text-muted hover:text-foreground"
+              >
+                Abrir como artefato
+              </button>
+            )}
             <button
               type="button"
               disabled={pin.pinned}
@@ -84,7 +95,7 @@ export function ChatApp({ models }: { models: string[] }) {
   const [model, setModel] = useState(models[0] ?? "");
   const [input, setInput] = useState("");
   const [wards, setWards] = useState<{ ward: string; name: string }[]>([]);
-  const [notebookOpen, setNotebookOpen] = useState(false);
+  const panel = usePanel();
   const [notice, setNotice] = useState<string | null>(null);
   const notebook = useNotebook();
   const pinnedIds = useMemo(() => new Set(notebook.map((e) => e.id)), [notebook]);
@@ -171,7 +182,16 @@ export function ChatApp({ models }: { models: string[] }) {
       if (!entry) return;
       setNotice(pinEntry(entry) ? "Fixado no caderno." : "O navegador não tem espaço para guardar mais itens: remova alguns do caderno.");
     },
+    onArtifact: (output) => {
+      const a = artifactFromResult(`a${Date.now().toString(36)}`, output.purpose, output.spec, recorte, new Date().toLocaleString("pt-BR"));
+      if (!upsertArtifact(a)) {
+        setNotice("O navegador não tem espaço para guardar mais artefatos.");
+        return;
+      }
+      setPanel({ open: true, tab: "artefatos", active: a.id });
+    },
   });
+  const openTab = (tab: PanelTab) => setPanel(panel.open && panel.tab === tab ? { open: false } : { open: true, tab });
   const questionBefore = (index: number) => {
     for (let i = index - 1; i >= 0; i--) {
       const m = messages[i];
@@ -209,15 +229,20 @@ export function ChatApp({ models }: { models: string[] }) {
             </select>
           </label>
           <ThemeToggle />
-          <button
-            type="button"
-            aria-expanded={notebookOpen}
-            onClick={() => setNotebookOpen((v) => !v)}
-            className="flex h-8 items-center gap-1.5 rounded-md border border-border px-2 text-xs hover:border-muted"
-          >
-            Caderno
-            <span className="min-w-5 rounded-full bg-panel px-1.5 text-center text-[11px] text-muted">{notebook.length}</span>
-          </button>
+          <div className="flex overflow-hidden rounded-md border border-border" role="group" aria-label="Painel do estudo">
+            {(["mapa", "artefatos", "caderno"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                aria-pressed={panel.open && panel.tab === t}
+                onClick={() => openTab(t)}
+                className={`flex h-8 items-center gap-1.5 border-l border-border px-2 text-xs first:border-l-0 ${panel.open && panel.tab === t ? "bg-panel text-foreground" : "text-muted hover:text-foreground"}`}
+              >
+                {t === "mapa" ? "Mapa" : t === "artefatos" ? "Artefatos" : "Caderno"}
+                {t === "caderno" && <span className="min-w-5 rounded-full bg-panel px-1.5 text-center text-[11px] text-muted">{notebook.length}</span>}
+              </button>
+            ))}
+          </div>
         </div>
         </div>
         <RecorteBar wards={wards} onWards={setWards} />
@@ -334,7 +359,9 @@ export function ChatApp({ models }: { models: string[] }) {
         )}
       </form>
     </div>
-    {notebookOpen && <NotebookPanel onClose={() => setNotebookOpen(false)} />}
+    {panel.open && (
+      <StudyPanel fichas={estudo.fichas} selected={selected} recorte={recorte} wards={wards} wardName={wardName} onNotice={setNotice} />
+    )}
     </div>
   );
 }

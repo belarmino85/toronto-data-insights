@@ -27,14 +27,40 @@ type Props = {
   breaks: number[];
   format: (v: number) => string;
   onSelect: (cell: string) => void;
+  /** texto do tooltip depois do valor */
+  hint?: string;
+  /** células destacadas com contorno (ex.: o ward do recorte) */
+  highlight?: string[];
+  /** rótulo de cada célula no tooltip (ex.: nome do ward) */
+  labelOf?: (cell: string) => string | null;
 };
 
-export default function MapView({ cells, breaks, format, onSelect }: Props) {
+export default function MapView({ cells, breaks, format, onSelect, hint = "clique para ver os registros", highlight, labelOf }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const onSelectRef = useRef(onSelect);
+  const labelRef = useRef(labelOf);
+  const mapRef = useRef<maplibregl.Map | null>(null);
   useEffect(() => {
     onSelectRef.current = onSelect;
-  }, [onSelect]);
+    labelRef.current = labelOf;
+  }, [onSelect, labelOf]);
+  const highlightGeo = useMemo(
+    () => ({
+      type: "FeatureCollection" as const,
+      features: (highlight ?? []).map((c) => ({
+        type: "Feature" as const,
+        properties: {},
+        geometry: { type: "Polygon" as const, coordinates: [cellToBoundary(c, true)] },
+      })),
+    }),
+    [highlight],
+  );
+  const highlightRef = useRef(highlightGeo);
+  useEffect(() => {
+    highlightRef.current = highlightGeo;
+    const src = mapRef.current?.getSource("highlight") as maplibregl.GeoJSONSource | undefined;
+    src?.setData(highlightGeo);
+  }, [highlightGeo]);
 
   const geojson = useMemo(
     () => ({
@@ -58,6 +84,7 @@ export default function MapView({ cells, breaks, format, onSelect }: Props) {
       zoom: 9.6,
       attributionControl: { compact: true },
     });
+    mapRef.current = map;
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
     const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
 
@@ -77,6 +104,8 @@ export default function MapView({ cells, breaks, format, onSelect }: Props) {
         source: "cells",
         paint: { "line-color": "#ffffff", "line-width": 0.5, "line-opacity": 0.7 },
       });
+      map.addSource("highlight", { type: "geojson", data: highlightRef.current });
+      map.addLayer({ id: "highlight-line", type: "line", source: "highlight", paint: { "line-color": "#111827", "line-width": 2 } });
       if (geojson.features.length) {
         const bounds = new maplibregl.LngLatBounds();
         for (const f of geojson.features) for (const p of f.geometry.coordinates[0]) bounds.extend(p as [number, number]);
@@ -87,7 +116,8 @@ export default function MapView({ cells, breaks, format, onSelect }: Props) {
       const f = e.features?.[0];
       if (!f) return;
       map.getCanvas().style.cursor = "pointer";
-      popup.setLngLat(e.lngLat).setText(`${format(Number(f.properties.value))} · clique para ver os registros`).addTo(map);
+      const name = labelRef.current?.(String(f.properties.cell));
+      popup.setLngLat(e.lngLat).setText(`${name ? `${name}: ` : ""}${format(Number(f.properties.value))} · ${hint}`).addTo(map);
     });
     map.on("mouseleave", "cells-fill", () => {
       map.getCanvas().style.cursor = "";
@@ -97,8 +127,11 @@ export default function MapView({ cells, breaks, format, onSelect }: Props) {
       const cell = e.features?.[0]?.properties?.cell;
       if (cell) onSelectRef.current(String(cell));
     });
-    return () => map.remove();
-  }, [geojson, breaks, format]);
+    return () => {
+      mapRef.current = null;
+      map.remove();
+    };
+  }, [geojson, breaks, format, hint]);
 
   return <div ref={ref} className="h-80 w-full overflow-hidden rounded-md" />;
 }

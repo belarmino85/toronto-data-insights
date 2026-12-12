@@ -4,6 +4,7 @@ import { useSyncExternalStore } from "react";
 
 import { MAX_ENTRIES, type NotebookEntry } from "@/lib/notebook";
 import type { Recorte } from "@/lib/chat/recorte";
+import { MAX_ARTIFACTS, parseArtifacts, type Artifact } from "@/lib/study/artifact";
 
 /* Estado do estudo que vive no navegador: caderno (localStorage), recorte (URL) e tema (classe no
    <html>, escolhida antes da pintura pelo script do layout). Lidos com useSyncExternalStore para não
@@ -141,4 +142,80 @@ export function setDarkTheme(dark: boolean) {
     // sem localStorage: vale só nesta visita
   }
   window.dispatchEvent(new Event(THEME_EVENT));
+}
+
+// ---------- artefatos ----------
+const ARTIFACTS_KEY = "tdi-artefatos";
+const NO_ARTIFACTS: Artifact[] = [];
+const artifactListeners = new Set<() => void>();
+let artifactCache: Artifact[] | null = null;
+
+function readArtifacts(): Artifact[] {
+  if (artifactCache) return artifactCache;
+  try {
+    artifactCache = parseArtifacts(JSON.parse(localStorage.getItem(ARTIFACTS_KEY) ?? "[]"));
+  } catch {
+    artifactCache = [];
+  }
+  return artifactCache;
+}
+
+function subscribeArtifacts(l: () => void) {
+  artifactListeners.add(l);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === ARTIFACTS_KEY) {
+      artifactCache = null;
+      l();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    artifactListeners.delete(l);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+export function useArtifacts(): Artifact[] {
+  return useSyncExternalStore(subscribeArtifacts, readArtifacts, () => NO_ARTIFACTS);
+}
+
+/** Grava a lista inteira; devolve false se o navegador recusou (cota cheia). */
+export function saveArtifacts(list: Artifact[]): boolean {
+  artifactCache = list.slice(0, MAX_ARTIFACTS);
+  let ok = true;
+  try {
+    localStorage.setItem(ARTIFACTS_KEY, JSON.stringify(artifactCache));
+  } catch {
+    ok = false;
+  }
+  artifactListeners.forEach((l) => l());
+  return ok;
+}
+
+export function upsertArtifact(a: Artifact): boolean {
+  const list = readArtifacts();
+  const i = list.findIndex((x) => x.id === a.id);
+  return saveArtifacts(i >= 0 ? list.map((x) => (x.id === a.id ? a : x)) : [a, ...list]);
+}
+
+// ---------- painel do estudo ----------
+export type PanelTab = "mapa" | "artefatos" | "caderno";
+export type PanelState = { open: boolean; tab: PanelTab; wide: boolean; active: string | null };
+const PANEL_EVENT = "tdi-painel";
+const CLOSED: PanelState = { open: false, tab: "mapa", wide: false, active: null };
+let panel: PanelState = CLOSED;
+
+function subscribePanel(l: () => void) {
+  window.addEventListener(PANEL_EVENT, l);
+  return () => window.removeEventListener(PANEL_EVENT, l);
+}
+
+/** Estado do painel lateral (aberto, aba, largura, artefato ativo), compartilhado entre componentes. */
+export function usePanel(): PanelState {
+  return useSyncExternalStore(subscribePanel, () => panel, () => CLOSED);
+}
+
+export function setPanel(change: Partial<PanelState>) {
+  panel = { ...panel, ...change };
+  window.dispatchEvent(new Event(PANEL_EVENT));
 }
