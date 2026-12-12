@@ -295,6 +295,8 @@ A prévia roda **o mesmo método e o mesmo componente** sobre uma fração dos d
 | Cruzamento com fonte pequena | Fonte pequena inteira × amostra da fonte grande |
 
 Regras da prévia:
+Como foi implementado (Fase 5): os métodos leem `signals` já agregados por unidade e período, não eventos. Por isso a amostra "aleatória de 10%" sorteia **unidades espaciais** com semente fixa, as duas fontes nas mesmas unidades (sortear eventos de cada fonte separadamente faria os pares sumirem), e o caso "fonte pequena × fonte grande" cai nessa mesma estratégia. Espacial usa duas wards (10, central; 23, periférica); temporal, os últimos 6 meses (ou o último ano, com dados anuais). Correlação por ward usa a temporal, porque duas wards não formam correlação.
+
 - O componente é marcado **"PRÉVIA — amostra de N registros"** e nunca mostra p-valores nem conclusões, só o formato e a ordem de grandeza.
 - Ao lado, o custo estimado da execução completa e os botões **Executar completo**, **Ajustar plano** e **Cancelar**.
 - Se a prévia já mostrar que o estudo não vale a pena (ex: quase nenhuma coocorrência), o Analista diz isso e sugere parar.
@@ -367,11 +369,13 @@ Meta: ≥ 90% de vereditos corretos no modelo principal (seção 2). O conjunto 
 
 Todas operam sobre `events` e `signals`, recebem o orçamento aprovado (linhas, tempo) e devolvem, além do resultado, o SQL executado e o tamanho de amostra.
 
+Como foi implementado (Fase 5): os métodos **não são ferramentas do modelo**. O modelo monta o plano; a prévia e a execução são disparadas pelos botões do plano e rodam no servidor (`/api/study`), sem chamada ao modelo, com SQL parametrizado sobre `signals` (`lib/analyst/study_sql.ts`) e a estatística em funções puras com semente fixa (`lib/analyst/stats.ts`). O servidor refaz o plano a partir do catálogo, não confia no custo enviado pelo cliente e recusa a execução completa se o custo aprovado mudou (tolerância de 10%). Resultados ficam em cache por plano e versão do banco. Regras do plano: coocorrência compara a mesma célula H3 (ward é grande demais; a distância em metros é aproximada pela célula); defasagem exige série mensal; anomalias comparam com os 12 meses anteriores; a normalização só entra onde unidades são comparadas entre si (correlação e descrição).
+
 ### 8.9 Orçamento de recursos
 
 | Recurso | Caminho rápido | Prévia | Estudo completo |
 | :--- | :--- | :--- | :--- |
-| Passos do agente (chamadas à LLM) | até 4 | até 4 | até 10 |
+| Passos do agente (chamadas à LLM) | até 4 | até 4 (na Fase 5: nenhuma, a prévia é determinística) | até 10 (na Fase 5: nenhuma; o revisor da Fase 6 acrescenta uma) |
 | Tempo por consulta | 5 s | 5 s | 20 s |
 | Linhas lidas por consulta | sem limite prático | ≤ 10% da fonte | conforme plano aprovado |
 | Aprovação do usuário | não | não | **sim** |

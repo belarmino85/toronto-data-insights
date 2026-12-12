@@ -73,8 +73,8 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
             <Stat label="Esperado ao acaso" value={formatValue(c.expected)} />
             <Stat
               label="Razão observado / esperado"
-              value={num(c.lift)}
-              hint={c.chanceRange ? `acaso: ${num(c.chanceRange[0])} a ${num(c.chanceRange[1])}` : undefined}
+              value={num(c.lift, 3)}
+              hint={c.chanceRange ? `acaso: ${num(c.chanceRange[0], 3)} a ${num(c.chanceRange[1], 3)}` : undefined}
             />
           </div>
           <p className="mb-1 text-xs text-muted">
@@ -89,8 +89,8 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
                   <CartesianGrid stroke="var(--grid)" vertical={false} />
                   <XAxis dataKey="period" stroke="var(--muted)" tick={{ fontSize: 11 }} />
                   <YAxis stroke="var(--muted)" tick={{ fontSize: 11 }} tickFormatter={(v) => formatValue(v)} width={52} />
-                  <Tooltip contentStyle={tooltipStyle} formatter={(v) => formatValue(Number(v))} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--grid)" }} formatter={(v) => formatValue(Number(v))} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} itemSorter={null} />
                   <Bar dataKey="observed" name="Observado" fill={SERIES_VARS[0]} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                   <Bar dataKey="expected" name="Esperado ao acaso" fill={SERIES_VARS[1]} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
@@ -120,7 +120,7 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
                   <YAxis stroke="var(--muted)" tick={{ fontSize: 11 }} width={44} />
                   <ReferenceLine y={0} stroke="var(--muted)" />
                   <Tooltip contentStyle={tooltipStyle} formatter={(v) => (Array.isArray(v) ? v.map((x) => num(Number(x))).join(" a ") : num(Number(v), 3))} />
-                  <Legend wrapperStyle={{ fontSize: 11 }} />
+                  <Legend wrapperStyle={{ fontSize: 11 }} itemSorter={null} />
                   <Area dataKey="band" name="Faixa do acaso" fill="var(--grid)" stroke="none" isAnimationActive={false} />
                   <Line dataKey="r" name="Correlação" stroke={SERIES_VARS[0]} strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />
                 </ComposedChart>

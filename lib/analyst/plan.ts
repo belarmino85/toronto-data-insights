@@ -113,12 +113,14 @@ const GRAIN_ORDER: Record<TimeUnit, number> = { day: 0, month: 1, year: 2 };
 export const BUDGET = { dbSecondsPerQuery: 20, dbSecondsPreview: 5, llmCallsPreview: 4, llmCallsFull: 10 };
 /** Linhas por segundo assumidas para o DuckDB na Vercel (medido: agregações de 1M de sinais em ~0,1 s). */
 const ROWS_PER_SECOND = 2_000_000;
+// O SQL só agrega sinais; as permutações rodam sobre os agregados. Calibrado em 12/12/2026 em
+// produção: execuções completas entre 0,2 e 1,2 s.
 const METHOD_FACTOR: Record<Method, number> = {
   descriptive: 1,
   anomalies: 2,
-  correlate: 200, // permutações
-  lead_lag: 24, // defasagens
-  co_occurrence: 400, // pares × permutações
+  correlate: 10,
+  lead_lag: 10,
+  co_occurrence: 20,
 };
 
 function months(from: string, to: string): number {
@@ -227,9 +229,15 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
     }
   }
 
-  // Normalização obrigatória ao comparar áreas
+  // Normalização obrigatória ao comparar áreas entre si. Coocorrência, defasagem e anomalias
+  // comparam cada unidade com ela mesma ou com o esperado para ela: o denominador não entra.
   let normalize = input.normalize;
-  const comparesAreas = spatialUnit === "h3_9" || spatialUnit === "ward";
+  const selfReferenced = input.method === "co_occurrence" || input.method === "lead_lag" || input.method === "anomalies";
+  const comparesAreas = (spatialUnit === "h3_9" || spatialUnit === "ward") && !selfReferenced;
+  if (selfReferenced && normalize !== "none") {
+    normalize = "none";
+    corrections.push("Normalização não se aplica a este método: cada unidade é comparada com ela mesma ou com o esperado para ela.");
+  }
   if (comparesAreas && normalize === "none") {
     normalize = infos.some((d) => d.strategy === "line" || d.name === "utility_cut_permits") ? "road_km" : "area_km2";
     corrections.push(`Unidades de tamanhos diferentes: normalização aplicada (${NORMALIZE_LABEL[normalize].toLowerCase()}).`);

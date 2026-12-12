@@ -226,7 +226,8 @@ describe("plano", () => {
 
   it("aplica normalização, corrige a apresentação e estima o custo", () => {
     const p = buildPlan(catalog, base);
-    assert.equal(p.normalize, "road_km");
+    assert.equal(p.normalize, "none");
+    assert.equal(buildPlan(catalog, { ...base, method: "correlate", presentation: { shape: "two_measures" } }).normalize, "road_km");
     assert.equal(p.presentation.component, "effect_chart");
     assert.ok(p.corrections.length >= 2);
     assert.equal(p.period.to, "2026-12-31");

@@ -57,6 +57,7 @@ npm run test:db            # limites do banco e ferramentas do agente (node:test
 npm run test:unit          # regras do Analista (triagem, plano, apresentação, roteamento), sem banco
 npm run eval [-- URL]      # vereditos da triagem nas 32 perguntas de eval/questions.yml (usa a cota da OpenRouter)
 node scripts/eval-chat.mjs [URL]  # avaliação das perguntas diretas contra um deploy (usa a cota da OpenRouter)
+node scripts/eval-study.mjs [URL] [--only q11]  # estudos: triagem -> plano -> prévia -> execução contra um deploy (usa a cota da OpenRouter)
 uv sync                    # dependências da ingestão (pyproject.toml na raiz)
 npm run ingest:test        # testes da ingestão (uv run python -m pytest -q)
 npm run ingest:validate    # valida manifestos, inclusive colunas na fonte
