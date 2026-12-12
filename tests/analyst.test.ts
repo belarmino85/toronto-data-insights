@@ -8,6 +8,7 @@ import { trimHistory } from "../lib/chat/history.ts";
 import { anomalies, coOccurrence, correlate, leadLag, rng, type UnitPeriodCount } from "../lib/analyst/stats.ts";
 import { choosePresentation } from "../lib/analyst/presentation.ts";
 import { routeNextStep } from "../lib/analyst/routing.ts";
+import { answeredAndSuggested } from "../lib/chat/stop.ts";
 import { effectiveType, evaluateTriage, filterKey, invalidUses, type TriageInput } from "../lib/analyst/triage.ts";
 import type { Catalog, DatasetInfo } from "../lib/catalog.ts";
 
@@ -421,5 +422,19 @@ describe("histórico enviado ao servidor", () => {
     assert.equal(t[0].role, "user");
     assert.equal(trimHistory([msg("user", 900)], { maxMessages: 20, maxBytes: 10 }).length, 1);
     assert.equal(trimHistory(Array.from({ length: 30 }, (_, i) => msg(i % 2 ? "assistant" : "user", 1))).length, 20);
+  });
+});
+
+describe("parada do turno", () => {
+  const step = (text: string, ...tools: string[]) => ({ text, toolCalls: tools.map((toolName) => ({ toolName })) });
+  it("para nas sugestões quando o resultado já foi comentado", () => {
+    assert.equal(answeredAndSuggested({ steps: [step("", "triage_verdict"), step("", "run_query"), step("São 1.509 endereços.", "suggest_next_steps")] }), true);
+  });
+  it("não para se o modelo sugeriu sem comentar o resultado", () => {
+    assert.equal(answeredAndSuggested({ steps: [step("Vou cruzar.", "run_query"), step("", "suggest_next_steps")] }), false);
+  });
+  it("não para sem sugestões; para quando não houve consulta de dados e há texto", () => {
+    assert.equal(answeredAndSuggested({ steps: [step("ok", "run_query")] }), false);
+    assert.equal(answeredAndSuggested({ steps: [step("", "triage_verdict"), step("Não dá.", "suggest_next_steps")] }), true);
   });
 });

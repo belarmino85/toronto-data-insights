@@ -1,7 +1,6 @@
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
-  hasToolCall,
   isStepCount,
   streamText,
   toUIMessageStream,
@@ -10,6 +9,7 @@ import {
 
 import { routeNextStep } from "@/lib/analyst/routing";
 import { getCatalog } from "@/lib/catalog";
+import { answeredAndSuggested } from "@/lib/chat/stop";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { getModel } from "@/lib/llm";
 import { systemPrompt } from "@/lib/prompt";
@@ -51,8 +51,8 @@ export async function POST(req: Request) {
     // Com as ferramentas, os resultados antigos chegam ao modelo na forma compacta (toModelOutput).
     messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
     tools,
-    // As sugestões fecham a resposta: depois delas o modelo não segue consultando.
-    stopWhen: [isStepCount(8), hasToolCall("suggest_next_steps")],
+    // As sugestões fecham a resposta, desde que o resultado já tenha sido comentado.
+    stopWhen: [isStepCount(8), answeredAndSuggested],
     prepareStep: ({ steps }) => {
       const route = routeNextStep(steps);
       switch (route.kind) {
