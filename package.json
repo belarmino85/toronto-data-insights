@@ -12,7 +12,7 @@
     "ingest:build": "uv run python -m ingestion.build_db",
     "ingest:test": "uv run python -m pytest -q",
     "eval": "node scripts/eval.mjs",
-    "test:unit": "node --experimental-strip-types --test tests/analyst.test.ts tests/chat.test.ts",
+    "test:unit": "node --experimental-strip-types --test tests/analyst.test.ts tests/chat.test.ts tests/query.test.ts",
     "docs:dictionary": "uv run python -m ingestion.dictionary --db data/toronto.duckdb"
   },
   "dependencies": {

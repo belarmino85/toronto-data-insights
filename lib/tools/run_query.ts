@@ -5,7 +5,8 @@ import { z } from "zod";
 
 import type { Json } from "@duckdb/node-api";
 
-import { runReadOnlyQuery } from "../db/connection.ts";
+import { cachedQuery } from "../db/cache.ts";
+import { choosePresentation, inferRoles, type Form, type ResultColumn } from "../presentation.ts";
 
 export type RunQueryOutput = {
   purpose: string;
@@ -14,6 +15,10 @@ export type RunQueryOutput = {
   rows: Record<string, Json>[];
   truncated: boolean;
   elapsedMs: number;
+  cached: boolean;
+  /** papéis das colunas e forma de apresentação, por regras (lib/presentation.ts) */
+  roles: ResultColumn[];
+  form: Form;
 };
 
 const MAX_ROWS = 500;
@@ -24,7 +29,7 @@ const MAX_ROWS = 500;
  */
 export const runQuery = tool({
   description:
-    "Plano B, quando nenhuma ferramenta pronta responde: executa uma única consulta SELECT (DuckDB) " +
+    "Saída de emergência, quando nem as ferramentas prontas nem query_data expressam o cálculo: executa uma única consulta SELECT (DuckDB) " +
     "sobre as tabelas do catálogo e do núcleo (events, signals, normalizers). Consulte describe_catalog antes. " +
     "Células H3 em texto: lower(hex(h3_9)). Até 500 linhas.",
   inputSchema: z.object({
@@ -32,8 +37,9 @@ export const runQuery = tool({
     sql: z.string().describe("Uma única instrução SELECT."),
   }),
   execute: async ({ purpose, sql }): Promise<RunQueryOutput> => {
-    const result = await runReadOnlyQuery(sql, { maxRows: MAX_ROWS });
-    return { purpose, sql, ...result };
+    const result = await cachedQuery(sql, { maxRows: MAX_ROWS });
+    const roles = inferRoles(result.columns, result.rows);
+    return { purpose, sql, ...result, roles, form: choosePresentation(roles, result.rows) };
   },
   toModelOutput: ({ output }) => ({
     type: "json",

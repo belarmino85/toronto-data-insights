@@ -141,8 +141,10 @@ export class TurnRecorder {
   private verdict?: string;
   private catalog = new Set<string>();
   private results: ResultDigest[] = [];
-  /** consultas SQL feitas neste turno */
+  /** consultas sobre colunas (query_data, run_query) feitas neste turno */
   queries = 0;
+  /** última consulta estruturada do turno, base das sugestões */
+  spec?: Record<string, unknown>;
 
   private readonly question: string;
 
@@ -174,7 +176,8 @@ export class TurnRecorder {
       case "suggest_next_steps":
         break;
       default:
-        if (part.toolName === "run_query") this.queries++;
+        if (part.toolName === "run_query" || part.toolName === "query_data") this.queries++;
+        if (part.toolName === "query_data") this.spec = input;
         this.results.push(digest(part.toolName, input, output));
         if (this.results.length > MAX_RESULTS) this.results.shift();
     }

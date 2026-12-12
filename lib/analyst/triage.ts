@@ -86,7 +86,35 @@ export type TriageResult = {
   /** maior nível de confiança que o resultado pode alcançar */
   confidenceCeiling: "Descritivo" | "Associação fraca" | "Associação consistente";
   next: string;
+  /** a ficha em linguagem natural (cartão "Entendi assim"), montada em código */
+  understood: string[];
 };
+
+const ROLE_LABEL: Record<UseRole, string> = { calculo: "no cálculo", filtro: "como filtro", agrupamento: "para agrupar" };
+const CROSSING_LABEL: Record<Crossing, string> = {
+  none: "",
+  spatial: "no mesmo lugar",
+  temporal: "no mesmo período",
+  spatiotemporal: "no mesmo lugar e período",
+};
+const GRAIN_LABEL: Record<Grain, string> = { none: "", day: "por dia", month: "por mês", year: "por ano" };
+
+/** Ficha da pesquisa em frases curtas, para o usuário conferir o que foi entendido. */
+export function describeUnderstanding(catalog: Catalog, input: TriageInput): string[] {
+  const title = (name: string) => catalog.datasets.find((d) => d.name === name)?.title ?? name;
+  const lines = [`Fontes: ${input.datasets.map(title).join(" e ") || "nenhuma"}.`];
+  const uses = input.uses.filter((u) => u.role);
+  if (uses.length) lines.push(`Campos: ${uses.map((u) => `${u.name} ${ROLE_LABEL[u.role!]}`).join("; ")}.`);
+  if (input.filters.length) lines.push(`Filtros: ${input.filters.map((f) => `${f.dimension} = ${f.value}`).join("; ")}.`);
+  if (input.period?.from || input.period?.to) {
+    const p = input.period.from === input.period.to ? input.period.from : `${input.period.from ?? "início"} a ${input.period.to ?? "hoje"}`;
+    const scope = input.period_datasets?.length ? ` (em ${input.period_datasets.map(title).join(" e ")})` : "";
+    lines.push(`Período: ${p}${scope}.`);
+  }
+  const how = [CROSSING_LABEL[input.crossing], GRAIN_LABEL[input.time_grain]].filter(Boolean).join(", ");
+  if (how) lines.push(`Recorte: ${how}.`);
+  return lines;
+}
 
 /** Abaixo disto a coluna não sustenta ranking nem cruzamento: reformular. */
 export const COVERAGE_FAIL = 0.1;
@@ -437,5 +465,6 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
     requirements,
     confidenceCeiling,
     next,
+    understood: describeUnderstanding(catalog, input),
   };
 }

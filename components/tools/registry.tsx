@@ -7,6 +7,7 @@ import type { AgentUITools } from "@/lib/tools";
 import { AnalysisPlan } from "./analysis_plan";
 import { DescribeCatalog } from "./describe_catalog";
 import { KpiSummary } from "./kpi_summary";
+import { QueryData } from "./query_data";
 import { RankBy } from "./rank_by";
 import { RunQuery } from "./run_query";
 import { ShowOnMap } from "./show_on_map";
@@ -24,6 +25,7 @@ export const TOOL_COMPONENTS: Renderers = {
   trend_over_time: (o) => <TrendOverTime output={o} />,
   show_on_map: (o) => <ShowOnMap output={o} />,
   kpi_summary: (o) => <KpiSummary output={o} />,
+  query_data: (o) => <QueryData output={o} />,
   run_query: (o) => <RunQuery output={o} />,
   suggest_next_steps: (o, ctx) => <SuggestNextSteps output={o} onAsk={ctx.onAsk} />,
   triage_verdict: (o, ctx) => <TriageVerdict output={o} onAsk={ctx.onAsk} />,
@@ -36,6 +38,7 @@ export const TOOL_LABELS: Record<keyof AgentUITools, string> = {
   trend_over_time: "Montando a série temporal",
   show_on_map: "Montando o mapa",
   kpi_summary: "Calculando o indicador",
+  query_data: "Calculando",
   run_query: "Executando consulta",
   suggest_next_steps: "Sugerindo próximos passos",
   triage_verdict: "Avaliando a pergunta",

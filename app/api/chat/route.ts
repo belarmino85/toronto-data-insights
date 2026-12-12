@@ -20,6 +20,8 @@ import {
   scopeByRules,
 } from "@/lib/chat/scope";
 import { answeredAndSuggested } from "@/lib/chat/stop";
+import { suggestNext } from "@/lib/chat/suggest";
+import type { QuerySpec } from "@/lib/queries/spec";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { getModel } from "@/lib/llm";
 import { systemPrompt } from "@/lib/prompt";
@@ -28,6 +30,10 @@ import { buildTools, TOOL_NAMES } from "@/lib/tools";
 export const maxDuration = 60;
 
 type ToolName = (typeof TOOL_NAMES)[number];
+
+/** As sugestões saem do código ao fim do turno (lib/chat/suggest.ts): o modelo não as escreve. */
+const MODEL_TOOLS = TOOL_NAMES.filter((t) => t !== "suggest_next_steps");
+const ANSWER_TOOLS = MODEL_TOOLS.filter((t) => t !== "analysis_plan" && t !== "triage_verdict");
 
 // O cliente manda só as perguntas e os resumos assinados (lib/chat/history.ts); 200 KB sobra.
 const MAX_BODY_BYTES = 200_000;
@@ -96,20 +102,34 @@ export async function POST(req: Request) {
         case "text_only":
           return { activeTools: [], toolChoice: "none" };
         case "no_plan":
-          return { activeTools: TOOL_NAMES.filter((t) => t !== "analysis_plan" && t !== "triage_verdict") };
+          return { activeTools: ANSWER_TOOLS };
         case "no_more_queries":
-          return { activeTools: TOOL_NAMES.filter((t) => t !== "analysis_plan" && t !== "triage_verdict" && t !== "run_query") };
+          return { activeTools: ANSWER_TOOLS.filter((t) => t !== "run_query" && t !== "query_data") };
         default:
-          return {};
+          return { activeTools: MODEL_TOOLS };
       }
     },
     abortSignal: req.signal,
   });
 
-  // Observa o turno para montar o resumo assinado e o registro de custo.
+  // Observa o turno para montar o resumo assinado e o registro de custo, e acrescenta as
+  // sugestões (geradas em código) antes do fim da mensagem.
   const observed = result.stream.pipeThrough(
     new TransformStream({
       transform(part, controller) {
+        if (part.type === "finish") {
+          const summary = recorder.summary();
+          const suggestions =
+            summary.verdict === "direto" && summary.a
+              ? suggestNext({ spec: recorder.spec as QuerySpec | undefined, datasets: summary.brief?.datasets }, catalog)
+              : [];
+          if (suggestions.length) {
+            const toolCallId = `sugestoes-${Date.now()}`;
+            const input = { suggestions };
+            controller.enqueue({ type: "tool-call", toolCallId, toolName: "suggest_next_steps", input } as never);
+            controller.enqueue({ type: "tool-result", toolCallId, toolName: "suggest_next_steps", input, output: input } as never);
+          }
+        }
         recorder.observe(part as Parameters<TurnRecorder["observe"]>[0]);
         if (part.type === "finish-step") {
           usage.steps++;

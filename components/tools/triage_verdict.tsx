@@ -23,6 +23,16 @@ export function TriageVerdict({ output, onAsk }: { output: TriageVerdictOutput; 
   return (
     <ToolCard title={`Triagem: ${output.verdictLabel}`} subtitle={`Nível máximo de confiança: ${output.confidenceCeiling}`}>
       <p className={`mb-2 border-l-4 pl-2 text-sm ${VERDICT_STYLE[output.verdict]}`}>{output.summary}</p>
+      {output.understood?.length > 0 && (
+        <div className="mb-2 text-xs">
+          <p className="font-medium">Entendi assim</p>
+          <ul className="text-muted">
+            {output.understood.map((u) => (
+              <li key={u}>{u}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <details open={blocked || issues.length > 0} className="text-xs">
         <summary className="cursor-pointer select-none text-muted">Checklist ({output.checks.length} critérios)</summary>
         <ul className="mt-1 space-y-0.5">

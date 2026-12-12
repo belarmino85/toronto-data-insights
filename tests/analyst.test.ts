@@ -31,6 +31,7 @@ function ds(p: Partial<DatasetInfo> & { name: string }): DatasetInfo {
     events: 10_000,
     columnCoverage: {},
     columns: {},
+    columnTypes: {},
     axisColumns: ["id", "issued_date"],
     notes: [],
     refresh: null,

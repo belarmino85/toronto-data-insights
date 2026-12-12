@@ -140,6 +140,54 @@ describe("ferramentas", () => {
     assert.ok(Number(out.rows[0].mediana) < Number(out.rows[0].media));
   });
 
+  it("query_data: prazo do alvará com média, mediana e contagem, sem conferência", async () => {
+    type Out = { rows: Record<string, number>[]; form: string; treatments: string[]; cached: boolean };
+    const input = {
+      purpose: "tempo de espera",
+      dataset: "building_permits_active",
+      measures: [{ op: "avg", duration: { from: "application_date", to: "issued_date" } }, { op: "median", duration: { from: "application_date", to: "issued_date" } }],
+    };
+    const out = await run<Out>(tools.query_data, input);
+    const r = out.rows[0];
+    assert.ok(Number(r.registros) > 100_000);
+    assert.ok(Number(r.median_prazo_dias) < Number(r.avg_prazo_dias));
+    assert.ok(Number(r.avg_prazo_dias) > 50 && Number(r.avg_prazo_dias) < 200);
+    assert.equal(out.form, "numero");
+    assert.ok(out.treatments.some((t) => /prazo negativo/.test(t)));
+    assert.equal((await run<Out>(tools.query_data, input)).cached, true);
+  });
+
+  it("query_data: endereços com alvará e corte de vala em 2025 (cruzamento por endereço)", async () => {
+    const out = await run<{ rows: Record<string, number>[] }>(tools.query_data, {
+      purpose: "endereços nas duas fontes",
+      dataset: "building_permits_active",
+      measures: [{ op: "count_distinct", column: "geo_id" }],
+      from: "2025", to: "2025",
+      cross: { dataset: "utility_cut_permits", by: "endereco", from: "2025", to: "2025" },
+    });
+    const n = Number(out.rows[0].distintos_geo_id);
+    assert.ok(n > 1_000 && n < 2_000, `obtido ${n}`);
+  });
+
+  it("query_data: cortes por concessionária em 2025 saem em barras; filtro errado devolve valores válidos", async () => {
+    const out = await run<{ rows: unknown[]; form: string }>(tools.query_data, {
+      purpose: "cortes por concessionária", dataset: "utility_cut_permits", measures: [{ op: "count" }], group_by: ["client_group"], from: "2025", to: "2025",
+    });
+    assert.ok(out.rows.length > 3 && out.rows.length <= 15);
+    assert.equal(out.form, "barras");
+    await assert.rejects(
+      run(tools.query_data, { purpose: "x", dataset: "utility_cut_permits", measures: [{ op: "count" }], filters: [{ column: "client_group", op: "eq", value: "Enbridge" }] }),
+      /Valores existentes: .*Enbridge Gas/,
+    );
+  });
+
+  it("query_data: idade média das pontes exclui anos implausíveis", async () => {
+    const out = await run<{ rows: Record<string, number>[] }>(tools.query_data, {
+      purpose: "idade", dataset: "bridge_structures", measures: [{ op: "avg", age_from_year: "year_built" }], group_by: ["str_type"],
+    });
+    for (const r of out.rows) assert.ok(Number(r.avg_idade_anos) < 230, JSON.stringify(r));
+  });
+
   it("run_query executa SELECT e recusa escrita", async () => {
     const ok = await run<{ rows: unknown[] }>(tools.run_query, { purpose: "teste", sql: "SELECT count(*) AS n FROM events" });
     assert.equal(ok.rows.length, 1);

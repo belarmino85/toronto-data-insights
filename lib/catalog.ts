@@ -34,6 +34,8 @@ export type DatasetInfo = {
   axisColumns: string[];
   /** dicionário das colunas carregadas (manifesto, campo columns) */
   columns: Record<string, ColumnInfo>;
+  /** tipo DuckDB de cada coluna da tabela (information_schema) */
+  columnTypes: Record<string, string>;
   notes: string[];
   refresh: string | null;
 };
@@ -77,6 +79,11 @@ async function loadCatalog(): Promise<Catalog> {
             CAST(row_count AS DOUBLE) AS row_count, CAST(coverage AS VARCHAR) AS coverage
      FROM catalog_datasets ORDER BY name`,
   );
+  const types = await runReadOnlyQuery(
+    "SELECT table_name, column_name, data_type FROM information_schema.columns WHERE table_schema = 'main'",
+  ).catch(() => ({ rows: [] as Record<string, unknown>[] }));
+  const typesOf = (table: string) =>
+    Object.fromEntries(types.rows.filter((t) => t.table_name === table).map((t) => [String(t.column_name), String(t.data_type)]));
   const datasets = rows.map((r): DatasetInfo => {
     const m = JSON.parse(String(r.manifest)) as Manifest;
     const cov = r.coverage ? (JSON.parse(String(r.coverage)) as { events?: number; columns?: Record<string, number> }) : {};
@@ -106,6 +113,7 @@ async function loadCatalog(): Promise<Catalog> {
       columnCoverage: cov.columns ?? {},
       axisColumns: [m.id, m.time?.start, m.time?.end, m.space?.key, m.space?.geometry_column].filter((c): c is string => Boolean(c)),
       columns: m.columns ?? {},
+      columnTypes: typesOf(String(r.name)),
       notes: m.coverage_notes ?? [],
       refresh: m.refresh ?? null,
     };

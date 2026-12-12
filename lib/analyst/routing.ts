@@ -25,6 +25,8 @@ export type StepRoute =
 export const MAX_STEPS = 8;
 /** Consultas SQL livres por turno. Conferências cabem na mesma consulta. */
 export const MAX_QUERIES_PER_TURN = 3;
+/** Ferramentas de consulta sobre as colunas dos datasets, contadas no limite acima. */
+export const QUERY_TOOLS = new Set(["run_query", "query_data"]);
 
 export function routeNextStep(steps: StepLike[]): StepRoute {
   if (steps.length >= MAX_STEPS - 1) return { kind: "text_only" };
@@ -47,6 +49,6 @@ export function routeNextStep(steps: StepLike[]): StepRoute {
     return after.some((r) => r.toolName === "analysis_plan") ? { kind: "text_only" } : { kind: "force", toolName: "analysis_plan" };
   }
   if (verdict === "reformular" || verdict === "inviavel") return { kind: "text_only" };
-  if (after.filter((r) => r.toolName === "run_query").length >= MAX_QUERIES_PER_TURN) return { kind: "no_more_queries" };
+  if (after.filter((r) => QUERY_TOOLS.has(r.toolName)).length >= MAX_QUERIES_PER_TURN) return { kind: "no_more_queries" };
   return { kind: "no_plan" };
 }

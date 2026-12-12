@@ -6,6 +6,7 @@ import type { Catalog } from "../catalog.ts";
 import { makeAnalysisPlan } from "./analysis_plan.ts";
 import { makeDescribeCatalog } from "./describe_catalog.ts";
 import { makeKpiSummary } from "./kpi_summary.ts";
+import { makeQueryData } from "./query_data.ts";
 import { makeRankBy } from "./rank_by.ts";
 import { runQuery } from "./run_query.ts";
 import { makeShowOnMap } from "./show_on_map.ts";
@@ -24,6 +25,7 @@ export function buildTools(catalog: Catalog) {
     trend_over_time: makeTrendOverTime(catalog),
     show_on_map: makeShowOnMap(catalog),
     kpi_summary: makeKpiSummary(catalog),
+    query_data: makeQueryData(catalog),
     run_query: runQuery,
     suggest_next_steps: suggestNextSteps,
     triage_verdict: makeTriageVerdict(catalog),
@@ -39,6 +41,7 @@ export const TOOL_NAMES = [
   "trend_over_time",
   "show_on_map",
   "kpi_summary",
+  "query_data",
   "run_query",
   "suggest_next_steps",
   "triage_verdict",
