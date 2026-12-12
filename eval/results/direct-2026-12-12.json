@@ -1,0 +1,558 @@
+{
+  "base": "https://toronto-data-insights.vercel.app",
+  "passed": 12,
+  "total": 12,
+  "results": [
+    {
+      "id": "d01",
+      "question": "Quantos cortes de vala foram licenciados em 2025, comparado a 2024?",
+      "pass": true,
+      "calls": [
+        {
+          "id": "call_01a267f74efd7169a66c9978871372ed",
+          "tool": "kpi_summary",
+          "input": {
+            "dataset": "utility_cut_permits",
+            "metric": "cuts",
+            "from": "2025-01",
+            "to": "2025-12"
+          }
+        },
+        {
+          "id": "call_01a267f7633474729722664266f05fbb",
+          "tool": "suggest_next_steps",
+          "input": {
+            "suggestions": [
+              {
+                "label": "Ver tendência mensal",
+                "prompt": "Como evoluiu o número de cortes de vala por mês em 2024 e 2025?"
+              },
+              {
+                "label": "Ranking por concessionária",
+                "prompt": "Quais client_groups tiveram mais cortes de vala em 2025?"
+              },
+              {
+                "label": "Mapa de concentração",
+                "prompt": "Onde se concentraram os cortes de vala em 2025?"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "text": "Vou consultar o total de cortes de vala licenciados em 2025 e compará-lo a 2024 usando `kpi_summary`.Em 2025 houve 36.093 cortes, contra 16.574 em 2024 — alta de 117,8%. O ward com maior valor foi Toronto-St. Paul's (12), com 2.663 cortes. Ressalva: 99,35% das licenças estão localizadas; o restante pode afetar a distribuição por ward.Em 2025 foram licenciados **36.093 cortes de vala**, contra 16.574 em 2024 — aumento de **117,8%**. O maior valor por ward foi Toronto-St. Paul's (12), com 2.663 cortes. Ressalva: 99,35% das licenças estão localizadas, o que pode afetar a distribuição por ward.",
+      "ms": 13501
+    },
+    {
+      "id": "d02",
+      "question": "Quais os 5 wards com mais cortes de vala em 2025?",
+      "pass": true,
+      "calls": [
+        {
+          "id": "call_01a267f77af9728ea7e5f5a05ea48c07",
+          "tool": "rank_by",
+          "input": {
+            "dataset": "utility_cut_permits",
+            "metric": "cuts",
+            "by": "ward",
+            "from": "2025",
+            "to": "2025",
+            "limit": 5
+          }
+        },
+        {
+          "id": "call_01a267f78e2476c49fd1680d6f449365",
+          "tool": "suggest_next_steps",
+          "input": {
+            "suggestions": [
+              {
+                "label": "Ranking por densidade",
+                "prompt": "Quais os 5 wards com mais cortes de vala por km² em 2025?"
+              },
+              {
+                "label": "Tendência mensal em 2025",
+                "prompt": "Como evoluíram os cortes de vala mês a mês em 2025 em Toronto?"
+              },
+              {
+                "label": "Mapa de concentração",
+                "prompt": "Onde se concentram os cortes de vala em 2025 em Toronto?"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "text": "Vou ranquear os wards pelos cortes de vala em 2025 em contagem bruta, limitada aos 5 primeiros.Em 2025, o ranking bruto é liderado pelo Ward 03 Etobicoke-Lakeshore entre os cinco mostrados. Essa contagem favorece wards maiores — para comparar densidade, seria necessário normalizar por km², km de via ou pontos de endereço. Ressalva: 99,35% das licenças estavam localizadas, sendo 65% por ponto de endereço e 34% por interseção.Em 2025, o ranking bruto é liderado pelo Ward 03 Etobicoke-Lakeshore entre os cinco mostrados. Essa contagem favorece wards maiores — para comparar densidade, seria necessário normalizar por km², km de via ou pontos de endereço. Ressalva: 99,35% das licenças estavam localizadas, sendo 65% por ponto de endereço e 34% por interseção.",
+      "ms": 11574
+    },
+    {
+      "id": "d03",
+      "question": "Quais wards têm mais cortes de vala por km de via?",
+      "pass": true,
+      "calls": [
+        {
+          "id": "call_44909850a2483e8d_2",
+          "tool": "rank_by",
+          "input": {
+            "dataset": "utility_cut_permits",
+            "metric": "cuts",
+            "by": "ward",
+            "normalize": "road_km",
+            "limit": 25
+          }
+        },
+        {
+          "id": "call_0eaf3e107982f619_2",
+          "tool": "suggest_next_steps",
+          "input": {
+            "suggestions": [
+              {
+                "label": "Mapa de cortes no Ward 12",
+                "prompt": "Onde se concentram os cortes de vala por km de via dentro do Ward 12 Toronto-St. Paul's?"
+              },
+              {
+                "label": "Evolução mensal de cortes",
+                "prompt": "Como evoluíram os cortes de vala por mês em Toronto-St. Paul's e Toronto Centre?"
+              },
+              {
+                "label": "Empresas com mais cortes",
+                "prompt": "Quais grupos de clientes têm mais cortes de vala na cidade, no total do período disponível?"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "text": "Vou ranquear os wards por cortes de vala normalizados por km de via.Toronto-St. Paul's lidera por km de via, à frente de Toronto Centre. Vou sugerir aprofundamentos respondíveis com estes dados.Por km de via, o Ward 12 Toronto-St. Paul's lidera com 38,64 cortes/km (6.642 no total), seguido pelos Wards 13 Toronto Centre (30,50/km) e 10 Spadina-Fort York (27,53/km); no outro extremo, o Ward 25 Scarborough-Rouge Park registra 8,23/km.\n\nA normalização evita favorecer wards maiores na contagem bruta — no total absoluto, o Ward 03 Etobicoke-Lakeshore tem 7.383 cortes, mas apenas 18,75/km.\n\nRessalva: 99,35% das licenças foram localizadas, e datas fora do intervalo válido são descartadas pela fonte.",
+      "ms": 13069
+    },
+    {
+      "id": "d04",
+      "question": "Quais concessionárias mais abriram vala no ward 10?",
+      "pass": true,
+      "calls": [
+        {
+          "id": "call_ec45dd1017823ac3_2",
+          "tool": "describe_catalog",
+          "input": {
+            "dataset": "utility_cut_permits"
+          }
+        },
+        {
+          "id": "call_471b6f2d47441521_2",
+          "tool": "rank_by",
+          "input": {
+            "dataset": "utility_cut_permits",
+            "metric": "cuts",
+            "by": "dimension",
+            "dimension": "client_group",
+            "ward": "10"
+          }
+        },
+        {
+          "id": "call_8e68091926df2edd_2",
+          "tool": "suggest_next_steps",
+          "input": {
+            "suggestions": [
+              {
+                "label": "Dias de corte por concessionária",
+                "prompt": "Quais concessionárias tiveram mais dias de corte (cut_days) no ward 10?"
+              },
+              {
+                "label": "Mapa dos cortes no ward 10",
+                "prompt": "Onde se concentram os cortes de vala no ward 10? Mostre o mapa."
+              },
+              {
+                "label": "Evolução mensal no ward 10",
+                "prompt": "Como evoluiu o número de cortes no ward 10 por mês, separado pelas principais concessionárias?"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "text": "Vou verificar o dataset de cortes de concessionárias e depois ranquear por `client_group` no ward 10 usando `cuts`.Dataset confirmado: dimensão `client_group` disponível. Vou ranquear as concessionárias por número de cortes no ward 10.Toronto Hydro lidera com folga no ward 10. Vou sugerir próximas análises sobre dias de corte, mapa e evolução temporal.No ward 10 (Spadina-Fort York), a Toronto Hydro é a concessionária com mais licenças de corte de vala, com ampla vantagem sobre Toronto Water e Enbridge Gas, que vêm a seguir. Os valores agrupam variações de `client_name` por organização em `client_group`, e 99,35% das licenças estão localizadas espacialmente.",
+      "ms": 14833
+    },
+    {
+      "id": "d05",
+      "question": "Como evoluíram os alvarás de construção emitidos por mês desde 2024?",
+      "pass": true,
+      "calls": [
+        {
+          "id": "call_01a267f80c6e7174925c8b0733692fea",
+          "tool": "describe_catalog",
+          "input": {
+            "dataset": "building_permits_active"
+          }
+        },
+        {
+          "id": "call_01a267f8114f7696960055d80a81a59e",
+          "tool": "trend_over_time",
+          "input": {
+            "dataset": "building_permits_active",
+            "metric": "permits",
+            "from": "2024"
+          }
+        },
+        {
+          "id": "call_01a267f81ce5722891bc865083ed0673",
+          "tool": "suggest_next_steps",
+          "input": {
+            "suggestions": [
+              {
+                "label": "Alvarás por ward desde 2024",
+                "prompt": "Quais wards registraram mais alvarás de construção desde 2024, por km²?"
+              },
+              {
+                "label": "Evolução por tipo de obra",
+                "prompt": "Como evoluíram os alvarás de construção por mês desde 2024, separados pelo tipo de obra (work)?"
+              },
+              {
+                "label": "Mapa de concentração recente",
+                "prompt": "Onde se concentram os alvarás de construção emitidos em 2026 na cidade de Toronto?"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "text": "Vou verificar a cobertura dos alvarás de construção e depois consultar a série mensal a partir de 2024.A série mostra alta em 2026, com pico em outubro; dezembro de 2026 está parcial. Vou sugerir aprofundamentos por ward e por tipo de obra.Descritivamente, os alvarás aumentaram de 2024 para 2025 e novamente para 2026, com pico em outubro de 2026 (2.712 alvarás), após meses de 2026 acima dos valores mensais de 2024. Dezembro de 2026 (973) está parcial e não é comparável aos meses completos. Ressalva: a base mantém só a revisão mais recente de cada alvará e tem 91,0% dos registros localizados.",
+      "ms": 8772
+    },
+    {
+      "id": "d06",
+      "question": "Mostre no mapa onde se concentram os cortes de vala em 2025.",
+      "pass": true,
+      "calls": [
+        {
+          "id": "call_01a267f83d72752c8a735ecd988cbe27",
+          "tool": "describe_catalog",
+          "input": {
+            "dataset": "utility_cut_permits"
+          }
+        },
+        {
+          "id": "call_01a267f84eb1748da29f9b8f8b981a92",
+          "tool": "show_on_map",
+          "input": {
+            "dataset": "utility_cut_permits",
+            "metric": "cuts",
+            "from": "2025",
+            "to": "2025",
+            "normalize": "area_km2"
+          }
+        },
+        {
+          "id": "call_01a267f8543c7692af6b2facaecd3940",
+          "tool": "suggest_next_steps",
+          "input": {
+            "suggestions": [
+              {
+                "label": "Ranking de wards em 2025",
+                "prompt": "Quais wards registraram mais cortes de vala em 2025, por km de via?"
+              },
+              {
+                "label": "Evolução mensal em 2025",
+                "prompt": "Como evoluíram os cortes de vala mês a mês em 2025, separados por client_group?"
+              },
+              {
+                "label": "Mapa por concessionária",
+                "prompt": "Onde se concentram em 2025 os cortes da Enbridge Gas?"
+              },
+              {
+                "label": "Dias de corte no mapa",
+                "prompt": "Onde se concentram os dias de corte de vala (cut_days) em 2025?"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "text": "Vou verificar o catálogo de cortes de vala e depois gerar o mapa de concentração em 2025.Confirmei que o dataset cobre 2025 com 99,35% de licenças localizadas. Agora vou exibir o mapa de calor dos cortes nesse ano.O mapa, normalizado por km², mostra as maiores concentrações de cortes de vala em 2025 nas células dos wards 08 (Eglinton-Lawrence), 03 (Etobicoke-Lakeshore), 25 (Scarborough-Rouge Park) e 01 (Etobicoke North). Ressalva: 99,35% das licenças foram localizadas, sendo 65% por ponto de endereço e 34% por interseção.",
+      "ms": 15082
+    },
+    {
+      "id": "d07",
+      "question": "Onde estão os projetos de recapeamento de 2026?",
+      "pass": true,
+      "calls": [
+        {
+          "id": "call_a611a1a8a950101d_2",
+          "tool": "describe_catalog",
+          "input": {
+            "dataset": "road_resurfacing"
+          }
+        },
+        {
+          "id": "call_01a267f8771d71249ba98343cd845721",
+          "tool": "show_on_map",
+          "input": {
+            "dataset": "road_resurfacing",
+            "metric": "projects",
+            "from": "2026",
+            "to": "2026"
+          }
+        }
+      ],
+      "errors": [],
+      "text": "Vou verificar a cobertura do dataset de recapeamento antes de mapear os projetos de 2026.O dataset cobre 2026 (só dado anual, sem mês). Vou gerar o mapa de calor dos projetos desse ano.Em 2026, os 776 projetos de recapeamento aparecem em 497 células H3, com as maiores contagens por célula nos wards 12 (Toronto-St. Paul's), 02 (Etobicoke Centre), 03 (Etobicoke-Lakeshore) e 08 (Eglinton-Lawrence). O dataset só traz o ano de início (`start_year`), sem data mensal, e a localização é por trecho de via/células atravessadas.",
+      "ms": 12436
+    },
+    {
+      "id": "d08",
+      "question": "Quantas pontes estão em condição ruim (Poor)?",
+      "pass": true,
+      "calls": [
+        {
+          "id": "call_11221a79b3d73cb9_2",
+          "tool": "describe_catalog",
+          "input": {
+            "dataset": "bridge_structures"
+          }
+        },
+        {
+          "id": "call_179497c787e178db_2",
+          "tool": "rank_by",
+          "input": {
+            "dataset": "bridge_structures",
+            "metric": "structures",
+            "by": "dimension",
+            "dimension": "condition_class"
+          }
+        },
+        {
+          "id": "call_01a267f8b39a72ccad8dc42c0c0367e6",
+          "tool": "suggest_next_steps",
+          "input": {
+            "suggestions": [
+              {
+                "label": "Pontes Poor por ward",
+                "prompt": "Quais wards concentram as estruturas em condição Poor (Poor)?"
+              },
+              {
+                "label": "Mapa das pontes Poor",
+                "prompt": "Onde estão localizadas as estruturas em condição Poor no mapa?"
+              },
+              {
+                "label": "Pontes por tipo e condição",
+                "prompt": "Qual a distribuição das estruturas por condition_class e structure_type?"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "text": "Vou verificar o catálogo de pontes para confirmar como a condição “Poor” é registrada antes de contar.O catálogo agrupa a condição em `condition_class` (com valor `Poor`). Vou contar as estruturas por essa dimensão.Há 11 estruturas classificadas como **Poor** — um grupo muito pequeno, pelo que só cabe leitura descritiva. Vou sugerir próximos passos úteis.Há **11 estruturas** classificadas em condição **Poor** (`condition_class = Poor`). É um grupo muito pequeno (cerca de 12), pelo que estatística inferencial não se aplica a ele, e os dados são apenas anuais, sem análise mensal.",
+      "ms": 11389
+    },
+    {
+      "id": "d09",
+      "question": "Quais tipos de obra têm o maior valor declarado nos alvarás de 2025?",
+      "pass": true,
+      "calls": [
+        {
+          "id": "call_a30e8c0b6aba7453_2",
+          "tool": "describe_catalog",
+          "input": {
+            "dataset": "building_permits_active"
+          }
+        },
+        {
+          "id": "call_01a267f8d0f7748489c99e9f6dcac0cb",
+          "tool": "rank_by",
+          "input": {
+            "dataset": "building_permits_active",
+            "metric": "declared_value",
+            "by": "dimension",
+            "dimension": "work",
+            "from": "2025",
+            "to": "2025"
+          }
+        },
+        {
+          "id": "call_01a267f8dc46756fb04eb9d780d99439",
+          "tool": "suggest_next_steps",
+          "input": {
+            "suggestions": [
+              {
+                "label": "Evolução mensal em 2025",
+                "prompt": "Como evoluiu o valor declarado dos alvarás em 2025 por tipo de obra mês a mês?"
+              },
+              {
+                "label": "Quantidade por tipo de obra",
+                "prompt": "Quais tipos de obra tiveram mais alvarás em 2025?"
+              },
+              {
+                "label": "Valor por tipo de estrutura",
+                "prompt": "Quais tipos de estrutura concentram o maior valor declarado nos alvarás de 2025?"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "text": "Vou conferir o catálogo de alvarás para confirmar a dimensão de tipo de obra e depois ranquear o valor declarado em 2025.A dimensão \"work\" reúne os tipos de obra. Vou ranquear `declared_value` por esse campo para 2025.Em 2025, “New Building” liderou com valor declarado de 173.800.000, bem acima de “Shoring” (45.005.000) e “Demolition” (36.090.000). Ressalva: o valor declarado é informado pelo requerente, não é custo real, e a fonte contém valores inválidos e muitos zeros.",
+      "ms": 9737
+    },
+    {
+      "id": "d10",
+      "question": "Que dados existem sobre projetos de capital?",
+      "pass": true,
+      "calls": [
+        {
+          "id": "call_01a267f8e9fd70fb98dd7d362856bd70",
+          "tool": "describe_catalog",
+          "input": {
+            "dataset": "capital_projects"
+          }
+        },
+        {
+          "id": "call_01a267f8f8d47457bfa663616f7c616e",
+          "tool": "suggest_next_steps",
+          "input": {
+            "suggestions": [
+              {
+                "label": "Total de projetos em 2026",
+                "prompt": "Quantos projetos de capital existem em 2026?"
+              },
+              {
+                "label": "Projetos por divisão responsável",
+                "prompt": "Quais divisões entregam mais projetos de capital?"
+              },
+              {
+                "label": "Projetos por tipo de contratação",
+                "prompt": "Como os projetos de capital se dividem por sourcing_type (RFT, RFP, RFQ e outros)?"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "text": "Vou consultar o catálogo para descrever o que existe sobre projetos de capital — período, métricas, dimensões e ressalvas.O catálogo confirma o escopo anual e sem localização desse dataset. Vou sugerir próximos passos respondíveis, como rankings por divisão e tipo de contratação.Sobre projetos de capital há uma única métrica, `projects` (contagem de grandes contratos de obra e engenharia previstos pela cidade, com ano previsto de contratação), no período de 2026-01-01 a 2027-01-01, quebrável por `type_of_work` (Construction, Engineering), `delivery_division` e `sourcing_type` (RFT, RFP, RFQ, nRFP, RFSQ Work Assignment/RFT). Ressalva importante: o dataset não tem localização, portanto não entra em cruzamentos espaciais — só temporais ou textuais. As datas são apenas anuais, sem granularidade mensal.",
+      "ms": 7619
+    },
+    {
+      "id": "d11",
+      "question": "Como os cortes de vala da Toronto Hydro e da Enbridge Gas evoluíram mês a mês em 2025?",
+      "pass": true,
+      "calls": [
+        {
+          "id": "call_5ab09fa1214d3141_2",
+          "tool": "describe_catalog",
+          "input": {
+            "dataset": "utility_cut_permits"
+          }
+        },
+        {
+          "id": "call_01a267f919a4704ab01270a8798b40d0",
+          "tool": "trend_over_time",
+          "input": {
+            "dataset": "utility_cut_permits",
+            "metric": "cuts",
+            "splitBy": "client_group",
+            "topSeries": 8,
+            "from": "2025-01",
+            "to": "2025-12"
+          }
+        },
+        {
+          "id": "call_01a267f92f517346b885a9e36a66c4c5",
+          "tool": "suggest_next_steps",
+          "input": {
+            "suggestions": [
+              {
+                "label": "Comparar por ward em 2025",
+                "prompt": "Em quais wards Toronto Hydro e Enbridge Gas concentraram mais cortes de vala em 2025, normalizado por km de via?"
+              },
+              {
+                "label": "Mapas de maio e outubro",
+                "prompt": "Mostre no mapa onde se concentraram os cortes de vala de Toronto Hydro e Enbridge Gas em maio e outubro de 2025."
+              },
+              {
+                "label": "Comparar 2024 e 2025",
+                "prompt": "Como evoluíram mês a mês os cortes de vala de Toronto Hydro e Enbridge Gas em 2024, para comparar com 2025?"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "text": "Vou consultar o catálogo de cortes de vala para confirmar métricas e a grafia exata de Toronto Hydro e Enbridge Gas, e em seguida puxo a série mensal de 2025.Confirmado: a métrica é `cuts` e os valores são `Toronto Hydro` e `Enbridge Gas`. Vou gerar a série mensal de 2025 separada por `client_group`.As duas séries estão no gráfico. Vou preparar sugestões de aprofundamento a partir desse pico de maio.Em 2025, a Toronto Hydro ficou acima da Enbridge Gas em todos os meses, e ambas atingiram o pico em maio — 2.484 cortes da Toronto Hydro e 972 da Enbridge Gas — seguidas de queda em junho–julho. Depois, a Toronto Hydro teve uma segunda alta em outubro, com 1.556 cortes, e seu menor mês foi julho, com 786; a Enbridge Gas chegou a 697 em outubro e fechou dezembro no menor nível do ano, com 232. Ressalva: `client_group` agrupa as variações de nome por divisão e 99,35% das licenças foram localizadas, segundo o catálogo.",
+      "ms": 14878
+    },
+    {
+      "id": "d12",
+      "question": "Qual o total de unidades habitacionais criadas pelos alvarás de 2025 na cidade?",
+      "pass": true,
+      "calls": [
+        {
+          "id": "call_85bd83ed1214684b_2",
+          "tool": "kpi_summary",
+          "input": {
+            "dataset": "building_permits_active",
+            "metric": "dwelling_units_created",
+            "from": "2025",
+            "to": "2025"
+          }
+        },
+        {
+          "id": "call_2092c061cb421491_2",
+          "tool": "describe_catalog",
+          "input": {
+            "dataset": "building_permits_active"
+          }
+        },
+        {
+          "id": "call_085794073c631ecd_2",
+          "tool": "run_query",
+          "input": {
+            "purpose": "Verificar definição de data principal e valores mensais de dwelling_units_created em 2025 na cidade para somar o ano completo",
+            "sql": "SELECT period, period_grain, value FROM signals WHERE dataset='building_permits_active' AND metric='dwelling_units_created' AND unit_type='city' AND dimension='_total' AND period >= DATE '2025-01-01' AND period < DATE '2026-01-01' ORDER BY period_grain, period"
+          }
+        },
+        {
+          "id": "call_085794073c631ecd_3",
+          "tool": "run_query",
+          "input": {
+            "purpose": "Ler o manifesto do dataset de alvarás para identificar qual campo de data define o ano do evento",
+            "sql": "SELECT manifest FROM catalog_datasets WHERE name='building_permits_active'"
+          }
+        },
+        {
+          "id": "call_643c7bc81fbc5211_2",
+          "tool": "kpi_summary",
+          "input": {
+            "dataset": "building_permits_active",
+            "metric": "dwelling_units_created",
+            "from": "2025-01-01",
+            "to": "2025-12-31"
+          }
+        },
+        {
+          "id": "call_e9f6887f6dc148ef_2",
+          "tool": "suggest_next_steps",
+          "input": {
+            "suggestions": [
+              {
+                "label": "Ranking de wards em 2025",
+                "prompt": "Quais wards registraram mais unidades habitacionais criadas em 2025, normalizado por ponto de endereço?"
+              },
+              {
+                "label": "Evolução mensal em 2025",
+                "prompt": "Como evoluiu mês a mês o total de unidades habitacionais criadas pelos alvarás emitidos em 2025?"
+              },
+              {
+                "label": "Mapa de concentração em 2025",
+                "prompt": "Onde se concentram as unidades habitacionais criadas em 2025, em mapa por célula H3?"
+              }
+            ]
+          }
+        }
+      ],
+      "errors": [],
+      "text": "Vou consultar o total de unidades habitacionais dos alvarás de 2025 na cidade usando o indicador `dwelling_units_created`.O indicador retornou 558 unidades para 2025, mas o período veio truncado em 01/01. Vou verificar no catálogo como a data dos alvarás é definida antes de confirmar.A primeira consulta tratou “2025” só como 1º de janeiro. Vou verificar nas tabelas como o ano dos alvarás é registrado para somar o ano inteiro corretamente.A soma mensal de 2025 indica 7.797 unidades (por issued_date). Vou confirmar esse total anual com o KPI usando o intervalo completo de 1º de janeiro a 31 de dezembro.Confirmado pelo KPI de ano completo, vou sugerir próximos recortes úteis antes da resposta final.Em 2025, os alvarás emitidos somaram **7.797 unidades habitacionais criadas** na cidade, alta de 19,1% frente a 2024 (6.548); o ward com maior total foi Spadina-Fort York, com 1.057 unidades. O total usa a data de emissão e mantém só a revisão mais recente de cada alvará, com 91,0% dos registros localizados.",
+      "ms": 17679
+    }
+  ]
+}

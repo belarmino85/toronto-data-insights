@@ -18,6 +18,16 @@ export function periodStart(value: string): string {
   throw new Error(`Data inválida: ${value} (use AAAA, AAAA-MM ou AAAA-MM-DD).`);
 }
 
+/** Fim inclusivo: "2024" -> "2024-12-31", "2024-02" -> "2024-02-29", data -> a própria data. */
+export function periodEnd(value: string): string {
+  if (/^\d{4}$/.test(value)) return `${value}-12-31`;
+  if (/^\d{4}-\d{2}$/.test(value)) {
+    const [y, m] = value.split("-").map(Number);
+    return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+  }
+  return periodStart(value);
+}
+
 export function quoteIdent(name: string): string {
   return `"${name.replace(/"/g, '""')}"`;
 }
@@ -30,8 +40,9 @@ function periodClauses(alias: string, p: PeriodFilter, where: string[], params: 
     params.push(periodStart(p.from));
   }
   if (p.to) {
+    // "to" é inclusivo: "2025" vai até 2025-12-31, "2025-06" até 2025-06-30.
     where.push(`${alias}.period <= CAST(? AS DATE)`);
-    params.push(periodStart(p.to));
+    params.push(periodEnd(p.to));
   }
 }
 
@@ -214,19 +225,8 @@ export function drilldownSql(i: DrilldownInput): Query {
     params.push(periodStart(i.from));
   }
   if (i.to) {
-    // "to" é inclusivo no período informado: até o fim do mês ou do ano.
-    const end = /^\d{4}$/.test(i.to)
-      ? `${i.to}-12-31`
-      : /^\d{4}-\d{2}$/.test(i.to)
-        ? null
-        : i.to;
-    if (end) {
-      where.push("e.t_start <= CAST(? AS DATE)");
-      params.push(end);
-    } else {
-      where.push("e.t_start < CAST(? AS DATE) + INTERVAL 1 MONTH");
-      params.push(periodStart(i.to));
-    }
+    where.push("e.t_start <= CAST(? AS DATE)");
+    params.push(periodEnd(i.to));
   }
   const dims = Object.entries(i.dimensionColumns)
     .map(([name, col]) => `CAST(s.${quoteIdent(col)} AS VARCHAR) AS ${quoteIdent(name)}`)

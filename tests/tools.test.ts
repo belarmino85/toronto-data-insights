@@ -4,7 +4,7 @@ import { before, describe, it } from "node:test";
 
 import { getCatalog, type Catalog } from "../lib/catalog.ts";
 import { runReadOnlyQuery } from "../lib/db/connection.ts";
-import { drilldownSql } from "../lib/queries/builders.ts";
+import { drilldownSql, periodEnd } from "../lib/queries/builders.ts";
 import { buildTools } from "../lib/tools/index.ts";
 
 let catalog: Catalog;
@@ -39,6 +39,21 @@ describe("ferramentas", () => {
     assert.equal(out.rows.length, 5);
     assert.ok(out.rows.every((r) => r.rate !== null && r.rate > 0));
     assert.ok(out.rows[0].rate! >= out.rows[4].rate!);
+  });
+
+  it("fim de período é inclusivo: \"2025\" equivale a 2025-01 a 2025-12", async () => {
+    assert.equal(periodEnd("2025"), "2025-12-31");
+    assert.equal(periodEnd("2024-02"), "2024-02-29");
+    assert.equal(periodEnd("2025-06-15"), "2025-06-15");
+    type Out = { rows: { key: string; value: number }[] };
+    const base = { dataset: "utility_cut_permits", metric: "cuts", by: "ward", limit: 3 };
+    const year = await run<Out>(tools.rank_by, { ...base, from: "2025", to: "2025" });
+    const months = await run<Out>(tools.rank_by, { ...base, from: "2025-01", to: "2025-12" });
+    assert.deepEqual(year.rows, months.rows);
+    const kpi = await run<{ value: number; previous: { value: number } | null }>(tools.kpi_summary, {
+      dataset: "utility_cut_permits", metric: "cuts", from: "2024-02", to: "2024-02",
+    });
+    assert.ok(kpi.value > 0 && kpi.previous);
   });
 
   it("rank_by com valor de dimensão inexistente devolve os valores válidos", async () => {

@@ -5,7 +5,7 @@ import { z } from "zod";
 
 import { resolveFact, type Catalog } from "../catalog.ts";
 import { runReadOnlyQuery } from "../db/connection.ts";
-import { periodStart, rankBySql, totalSql } from "../queries/builders.ts";
+import { periodEnd, periodStart, rankBySql, totalSql } from "../queries/builders.ts";
 import { caveats, datasetEnum, num, periodValue, wardEnum, wardName } from "./shared.ts";
 
 export type KpiSummaryOutput = {
@@ -24,7 +24,9 @@ export type KpiSummaryOutput = {
 
 function shiftYears(date: string, years: number): string {
   const [y, rest] = [Number(date.slice(0, 4)), date.slice(4)];
-  return `${y + years}${rest}`;
+  const shifted = `${y + years}${rest}`;
+  // 29 de fevereiro num ano não bissexto vira 28.
+  return rest === "-02-29" ? periodEnd(shifted.slice(0, 7)) : shifted;
 }
 
 export function makeKpiSummary(catalog: Catalog) {
@@ -42,7 +44,7 @@ export function makeKpiSummary(catalog: Catalog) {
     execute: async (input): Promise<KpiSummaryOutput> => {
       const info = resolveFact(catalog, input.dataset, input.metric);
       const from = periodStart(input.from);
-      const to = periodStart(input.to);
+      const to = periodEnd(input.to);
       const current = totalSql({ ...input, from, to });
       const prevRange = { from: shiftYears(from, -1), to: shiftYears(to, -1) };
       const previous = totalSql({ ...input, ...prevRange });
