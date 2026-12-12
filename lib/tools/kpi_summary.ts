@@ -22,7 +22,7 @@ export type KpiSummaryOutput = {
   caveats: string[];
 };
 
-function shiftYears(date: string, years: number): string {
+export function shiftYears(date: string, years: number): string {
   const [y, rest] = [Number(date.slice(0, 4)), date.slice(4)];
   const shifted = `${y + years}${rest}`;
   // Fim de mês continua fim de mês (28/02/2025 -> 29/02/2024 e vice-versa).

@@ -6,6 +6,7 @@ import { getCatalog, type Catalog } from "../lib/catalog.ts";
 import { runReadOnlyQuery } from "../lib/db/connection.ts";
 import { drilldownSql, periodEnd } from "../lib/queries/builders.ts";
 import { buildTools } from "../lib/tools/index.ts";
+import { shiftYears } from "../lib/tools/kpi_summary.ts";
 
 let catalog: Catalog;
 let tools: ReturnType<typeof buildTools>;
@@ -52,10 +53,13 @@ describe("ferramentas", () => {
     assert.deepEqual(year.rows, months.rows);
     type Kpi = { value: number; previous: { to: string; value: number } | null };
     const feb = { dataset: "utility_cut_permits", metric: "cuts" };
-    const kpi = await run<Kpi>(tools.kpi_summary, { ...feb, from: "2025-02", to: "2025-02" });
-    const leap = await run<Kpi>(tools.kpi_summary, { ...feb, from: "2024-02", to: "2024-02" });
-    assert.equal(kpi.previous?.to, "2024-02-29");
-    assert.equal(kpi.previous?.value, leap.value);
+    assert.equal(shiftYears("2025-02-28", -1), "2024-02-29");
+    assert.equal(shiftYears("2024-02-29", -1), "2023-02-28");
+    assert.equal(shiftYears("2025-03-15", -1), "2024-03-15");
+    const y2025 = await run<Kpi>(tools.kpi_summary, { ...feb, from: "2025", to: "2025" });
+    const y2024 = await run<Kpi>(tools.kpi_summary, { ...feb, from: "2024", to: "2024" });
+    assert.equal(y2025.previous?.to, "2024-12-31");
+    assert.equal(y2025.previous?.value, y2024.value);
   });
 
   it("rank_by com valor de dimensão inexistente devolve os valores válidos", async () => {
