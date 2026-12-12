@@ -273,3 +273,12 @@ describe("caderno do estudo", () => {
     assert.equal(fileName("Alvarás: ranking por ward / 2025", "csv"), "alvaras-ranking-por-ward-2025.csv");
   });
 });
+
+describe("formato de taxa", () => {
+  it("taxa pequena não vira zero; taxa grande com uma casa", async () => {
+    const { formatRate } = await import("../components/format.ts");
+    assert.equal(formatRate(0.01834, "address_points"), "0,018 por endereço");
+    assert.equal(formatRate(12.345, "road_km"), "12,3 por km de via");
+    assert.equal(formatRate(0, "area_km2"), "0 por km²");
+  });
+});
