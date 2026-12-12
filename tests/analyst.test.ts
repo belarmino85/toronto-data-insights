@@ -7,7 +7,7 @@ import { buildPlan, PlanError, type PlanInput } from "../lib/analyst/plan.ts";
 import { trimHistory } from "../lib/chat/history.ts";
 import { anomalies, coOccurrence, correlate, leadLag, rng, type UnitPeriodCount } from "../lib/analyst/stats.ts";
 import { choosePresentation } from "../lib/analyst/presentation.ts";
-import { routeNextStep } from "../lib/analyst/routing.ts";
+import { MAX_STEPS, routeNextStep } from "../lib/analyst/routing.ts";
 import { answeredAndSuggested } from "../lib/chat/stop.ts";
 import { effectiveType, evaluateTriage, filterKey, invalidUses, type TriageInput } from "../lib/analyst/triage.ts";
 import type { Catalog, DatasetInfo } from "../lib/catalog.ts";
@@ -196,6 +196,18 @@ describe("triagem", () => {
     const done = q({ question: "Quanto tempo leva para concluir uma obra?", datasets: ["permits"], uses: [{ dataset: "permits", kind: "column", name: "completed_date", role: "calculo" }] });
     assert.equal(evaluateTriage(catalog, done).verdict, "reformular");
     assert.match(invalidUses(catalog, { uses: [{ dataset: "permits", kind: "column", name: "nao_existe" }] })!, /colunas \[application_date/);
+  });
+
+  it("período aplicado só a uma das fontes não reprova a outra", () => {
+    const base = q({
+      question: "Quantas pontes em condição ruim ficam em wards com recapeamento previsto para 2026?",
+      datasets: ["bridges", "resurfacing"],
+      period: { from: "2026", to: "2026" },
+    });
+    const bridges = { ...facts[3], tMin: "2024-01-01", tMax: "2025-01-01" };
+    const cat: Catalog = { ...catalog, facts: [facts[0], facts[1], facts[2], bridges, facts[4]], datasets: [facts[0], facts[1], facts[2], bridges, facts[4]] };
+    assert.equal(evaluateTriage(cat, base).verdict, "inviavel");
+    assert.equal(evaluateTriage(cat, { ...base, period_datasets: ["resurfacing"] }).verdict, "direto");
   });
 
   it("culpa prevalece sobre dados faltantes", () => {
@@ -444,5 +456,14 @@ describe("grupos de modelos", () => {
     const { modelGroups } = await import("../lib/llm_groups.ts");
     assert.deepEqual(modelGroups(["a/pago", "b:free", "c:free", "d:free", "e:free"]), [["a/pago"], ["b:free", "c:free", "d:free"], ["e:free"]]);
     assert.deepEqual(modelGroups(["a:free", "b/pago", "c/pago"]), [["a:free"], ["b/pago", "c/pago"]]);
+  });
+});
+
+describe("limite de passos", () => {
+  it("o último passo é só texto, para o turno nunca terminar sem resposta", () => {
+    const triage = { toolResults: [{ toolName: "triage_verdict", output: { verdict: "direto" } }] };
+    const query = { toolResults: [{ toolName: "run_query", output: {} }] };
+    assert.equal(routeNextStep([triage, query]).kind, "no_plan");
+    assert.deepEqual(routeNextStep([triage, ...Array(MAX_STEPS - 2).fill(query)]), { kind: "text_only" });
   });
 });

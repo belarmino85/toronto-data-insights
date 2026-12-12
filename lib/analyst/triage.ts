@@ -38,6 +38,8 @@ export type TriageInput = {
   /** colunas que a pergunta pede diretamente e não existem nas fontes (área em m², custo real) */
   missing_columns: string[];
   period?: { from?: string; to?: string };
+  /** fontes a que o período se aplica; ausente ou vazio = todas */
+  period_datasets?: string[];
   time_grain: Grain;
   crossing: Crossing;
   compares_areas: boolean;
@@ -197,6 +199,11 @@ export function resolveField(info: DatasetInfo, u: { kind: FieldKind; name: stri
   return u.name in info.columns ? u.name : null;
 }
 
+/** O período da pergunta vale para esta fonte? (ex.: só para o recapeamento, não para o estado atual das pontes) */
+export function periodApplies(input: Pick<TriageInput, "period_datasets">, dataset: string): boolean {
+  return !input.period_datasets?.length || input.period_datasets.includes(dataset);
+}
+
 export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: FilterCounts = {}): TriageResult {
   const checks: TriageCheck[] = [];
   const requirements: string[] = [];
@@ -294,7 +301,7 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
   const partial: string[] = [];
   for (const d of infos) {
     const b = datasetBounds(d);
-    if (!b || (qFrom === null && qTo === null)) continue;
+    if (!b || (qFrom === null && qTo === null) || !periodApplies(input, d.name)) continue;
     const from = qFrom ?? b[0];
     const to = qTo ?? b[1];
     if (to < b[0] || from > b[1]) outside.push(`${d.title} (${d.tMin?.slice(0, 7)} a ${d.tMax?.slice(0, 7)})`);

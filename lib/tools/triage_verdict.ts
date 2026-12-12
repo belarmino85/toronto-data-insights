@@ -3,7 +3,7 @@ import "server-only";
 import { tool } from "ai";
 import { z } from "zod";
 
-import { evaluateTriage, filterKey, invalidUses, QUESTION_TYPES, type FilterCounts, type TriageResult } from "../analyst/triage.ts";
+import { evaluateTriage, filterKey, invalidUses, periodApplies, QUESTION_TYPES, type FilterCounts, type TriageResult } from "../analyst/triage.ts";
 import type { Catalog, DatasetInfo } from "../catalog.ts";
 import { runReadOnlyQuery } from "../db/connection.ts";
 import { periodEnd, periodStart } from "../queries/builders.ts";
@@ -20,7 +20,7 @@ function countMetric(info: DatasetInfo): string | null {
 async function filterCounts(
   catalog: Catalog,
   filters: { dataset: string; dimension: string; value: string }[],
-  period?: { from?: string; to?: string },
+  periodFor: (f: { dataset: string }) => { from?: string; to?: string } | undefined,
 ): Promise<FilterCounts> {
   const out: FilterCounts = {};
   await Promise.all(
@@ -28,6 +28,7 @@ async function filterCounts(
       const info = catalog.facts.find((d) => d.name === f.dataset);
       const metric = info && countMetric(info);
       if (!info || !metric || !(f.dimension in info.dimensions)) return;
+      const period = periodFor(f);
       const params: (string | number)[] = [f.dataset, metric, f.dimension, f.value];
       let where = "dataset = ? AND metric = ? AND unit_type = 'city' AND dimension = ? AND dim_value = ?";
       if (period?.from) {
@@ -100,6 +101,12 @@ export function makeTriageVerdict(catalog: Catalog) {
             "Padrões, anomalias, taxas e comparações são calculados pelas ferramentas, não são colunas. Vazio se o que a pergunta pede existe.",
         ),
       period: z.object({ from: periodValue.optional(), to: periodValue.optional() }).optional(),
+      period_datasets: z
+        .array(dataset)
+        .optional()
+        .describe(
+          "Fontes a que o período se aplica. Omitir quando vale para todas. Ex.: 'pontes em condição ruim em wards com recapeamento previsto para 2026': o período vale só para road_resurfacing; a condição das pontes é o estado atual.",
+        ),
       time_grain: z
         .enum(["none", "day", "month", "year"])
         .describe("Resolução de tempo que a pergunta pede explicitamente (\"por mês\", \"cada dia\"). Se a pergunta não pede, none."),
@@ -124,7 +131,11 @@ export function makeTriageVerdict(catalog: Catalog) {
     execute: async (input): Promise<TriageVerdictOutput> => {
       const invalid = invalidUses(catalog, input);
       if (invalid) throw new Error(invalid);
-      const counts = await filterCounts(catalog, input.filters, input.period);
+      const counts = await filterCounts(
+        catalog,
+        input.filters,
+        (f) => (periodApplies(input, f.dataset) ? input.period : undefined),
+      );
       return evaluateTriage(catalog, { ...input, mechanism: input.mechanism ?? null }, counts);
     },
     toModelOutput: ({ output }) => ({

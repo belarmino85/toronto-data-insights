@@ -7,7 +7,7 @@ import {
   type UIMessage,
 } from "ai";
 
-import { routeNextStep } from "@/lib/analyst/routing";
+import { MAX_STEPS, routeNextStep } from "@/lib/analyst/routing";
 import { getCatalog } from "@/lib/catalog";
 import { answeredAndSuggested } from "@/lib/chat/stop";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
@@ -52,7 +52,7 @@ export async function POST(req: Request) {
     messages: await convertToModelMessages(messages, { tools, ignoreIncompleteToolCalls: true }),
     tools,
     // As sugestões fecham a resposta, desde que o resultado já tenha sido comentado.
-    stopWhen: [isStepCount(8), answeredAndSuggested],
+    stopWhen: [isStepCount(MAX_STEPS), answeredAndSuggested],
     prepareStep: ({ steps }) => {
       const route = routeNextStep(steps);
       switch (route.kind) {

@@ -18,7 +18,11 @@ export type StepRoute =
   | { kind: "no_plan" }
   | { kind: "triage_first"; tools: string[] };
 
+/** Passos por turno. O último é reservado ao texto: o modelo comenta o que já obteve. */
+export const MAX_STEPS = 8;
+
 export function routeNextStep(steps: StepLike[]): StepRoute {
+  if (steps.length >= MAX_STEPS - 1) return { kind: "text_only" };
   const results = steps.flatMap((s) => s.toolResults);
   let triageAt = -1;
   for (let i = results.length - 1; i >= 0; i--) {
