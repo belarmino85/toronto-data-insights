@@ -24,3 +24,67 @@ coverage_notes:
   - "condition tem 27 variações de texto; condition_class agrupa em Good, Fair, Poor, Closed, Rehabilitation, Unknown."
   - "Apenas cerca de 12 estruturas em Poor: estatística inferencial não se aplica a esse grupo."
 refresh: conforme disponível
+columns:
+  objectid:
+    description: "Identificador do registro na fonte."
+  str_id:
+    description: "Identificador da estrutura."
+  str_type:
+    description: "Tipo de estrutura."
+    values:
+      Bridge: "ponte ou viaduto"
+      Culvert: "bueiro: galeria que passa água sob a via"
+      Tunnel: "túnel"
+  str_use:
+    description: "Uso da estrutura, ex.: Road Bridge (ponte rodoviária), Pedestrian Bridge (passarela), Gardiner Bent (pilar da via expressa Gardiner)."
+  loc_desc:
+    description: "Local em texto, ex.: Lake Shore Blvd sobre Spadina Ave."
+  year_built:
+    description: "Ano de construção (texto)."
+    caveat: "Às vezes None."
+  condition:
+    description: "Condição estrutural como veio da fonte (27 grafias para as mesmas classes)."
+    caveat: "Use condition_class."
+  condition_class:
+    description: "Condição estrutural padronizada a partir de condition."
+    values:
+      Good: "boa"
+      Fair: "regular"
+      Poor: "ruim"
+      Closed: "interditada"
+      Rehabilitation: "em reabilitação"
+      Unknown: "sem informação"
+    caveat: "Hoje 11 Poor, 6 Rehabilitation e 3 Closed: grupos pequenos demais para estatística."
+  last_insp:
+    description: "Ano da última inspeção. É a data usada nas análises."
+    caveat: "Só 2024 e 2025: serve para retrato atual, não para série histórica."
+  vali_year:
+    description: "Ano de validação do registro."
+  next_insp:
+    description: "Ano previsto da próxima inspeção."
+  con_agency:
+    description: "Órgão responsável pela estrutura (prefeitura, Ministério dos Transportes de Ontário, TTC...)."
+  con_method:
+    description: "Canal de contato institucional do órgão (311, telefone ou site)."
+  category:
+    description: "Categoria do responsável, ex.: City Transportation Services, Ontario Ministry of Transportation."
+  ward_no:
+    description: "Ward da estrutura, número inteiro (1 a 25)."
+    caveat: "Formato diferente dos outros datasets (texto de dois dígitos); o eixo comum padroniza."
+  ward_name:
+    description: "Nome do ward da estrutura."
+  wess_dist:
+    description: "Distrito de manutenção (1 a 4)."
+  vert_clear:
+    description: "Altura livre sob a estrutura."
+    caveat: "Praticamente vazia."
+  photo_thum:
+    description: "Caminho da foto reduzida na fonte."
+  photo_main:
+    description: "Caminho da foto principal na fonte."
+  lat:
+    description: "Latitude da estrutura."
+  lon:
+    description: "Longitude da estrutura."
+  h3_9:
+    description: "Célula H3 resolução 9 da estrutura."

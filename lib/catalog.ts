@@ -32,13 +32,27 @@ export type DatasetInfo = {
   columnCoverage: Record<string, number>;
   /** colunas da fonte que viram eixos comuns (id, datas, chave espacial) */
   axisColumns: string[];
+  /** dicionário das colunas carregadas (manifesto, campo columns) */
+  columns: Record<string, ColumnInfo>;
   notes: string[];
   refresh: string | null;
+};
+
+export type ColumnInfo = { description: string; unit?: string; values?: Record<string, string>; caveat?: string };
+
+/** Conceito que aparece em mais de um dataset (catalog/concepts.yml, tabela catalog_concepts). */
+export type Concept = {
+  name: string;
+  title: string;
+  description: string;
+  howToCross: string;
+  columns: { dataset: string; column: string; format: string }[];
 };
 
 export type Catalog = {
   datasets: DatasetInfo[];
   facts: DatasetInfo[];
+  concepts: Concept[];
   wards: { ward: string; name: string }[];
 };
 
@@ -49,6 +63,7 @@ type Manifest = {
   metrics?: Record<string, string>;
   dimensions?: Record<string, string | { from: string; map: string }>;
   attributes?: Record<string, string>;
+  columns?: Record<string, ColumnInfo>;
   coverage_notes?: string[];
   refresh?: string;
 };
@@ -90,6 +105,7 @@ async function loadCatalog(): Promise<Catalog> {
       events: cov.events ?? null,
       columnCoverage: cov.columns ?? {},
       axisColumns: [m.id, m.time?.start, m.time?.end, m.space?.key, m.space?.geometry_column].filter((c): c is string => Boolean(c)),
+      columns: m.columns ?? {},
       notes: m.coverage_notes ?? [],
       refresh: m.refresh ?? null,
     };
@@ -97,9 +113,20 @@ async function loadCatalog(): Promise<Catalog> {
   const wards = await runReadOnlyQuery(
     "SELECT ward, min(ward_name) AS name FROM address_points WHERE ward IS NOT NULL GROUP BY ward ORDER BY ward",
   );
+  // Bancos anteriores aos conceitos não têm a tabela: o catálogo segue sem eles.
+  const concepts = await runReadOnlyQuery(
+    "SELECT name, title, description, how_to_cross, CAST(columns AS VARCHAR) AS columns FROM catalog_concepts ORDER BY name",
+  ).catch(() => ({ rows: [] as Record<string, unknown>[] }));
   return {
     datasets,
     facts: datasets.filter((d) => d.role === "fact" && Object.keys(d.metrics).length > 0),
+    concepts: concepts.rows.map((c) => ({
+      name: String(c.name),
+      title: String(c.title),
+      description: String(c.description),
+      howToCross: String(c.how_to_cross),
+      columns: JSON.parse(String(c.columns)) as Concept["columns"],
+    })),
     wards: wards.rows.map((w) => ({ ward: String(w.ward), name: String(w.name) })),
   };
 }

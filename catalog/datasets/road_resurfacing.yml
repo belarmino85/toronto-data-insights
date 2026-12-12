@@ -24,3 +24,52 @@ coverage_notes:
   - "Sem data mensal: só o ano de início (start_year). Não suporta análise mensal."
   - "Colunas de contato (nome e e-mail) não são carregadas."
 refresh: semanal (observada às quintas, ~14:55 UTC)
+columns:
+  objectid:
+    description: "Identificador do projeto de recapeamento."
+  proj_num:
+    description: "Número do contrato da obra."
+    caveat: "Muitas vezes em branco ou None."
+  project:
+    description: "Tipo de via recapeada: Local Road Resurfacing (rua local), Major Road Resurfacing (avenida) ou Laneway Resurfacing (viela)."
+  location:
+    description: "Rua e trecho recapeados (de ... até ...), em texto com marcação HTML da fonte."
+  details:
+    description: "Descrição do serviço: troca da camada de asfalto."
+  start_year:
+    description: "Ano de início da obra. É a única data do dataset."
+    caveat: "Sem mês: não serve para análises mensais; inclui anos futuros (obras planejadas)."
+  duration_construction_timeline:
+    description: "Janela prevista da obra em trimestres, texto (ex.: Q2 2026 - Q4 2026)."
+  status:
+    description: "Situação do projeto."
+    values:
+      Active: "planejado ou em obra"
+      Completed: "concluído"
+  inv_priority:
+    description: "Prioridade no programa de obras."
+    values:
+      "1 - Projects with approved or allocated funding in the Capital Works Program.": "prioridade 1: verba aprovada"
+      "2 - Backup projects in the Capital Works Program in the event that a priority 1 project must be cancelled or deferred. All outstanding priority 2 projects are carried forward into the next capital program.": "prioridade 2: projeto reserva, entra se um prioridade 1 cair"
+  inv_display_program:
+    description: "Programa de obras (um valor só: TS_Road_Resurfacing)."
+  last_updated_date:
+    description: "Data da última atualização do registro na fonte."
+  owner:
+    description: "Divisão dona do programa (sempre Transportation Services)."
+  contr_number:
+    description: "Campo de contrato da fonte (sempre EXTERNAL)."
+  inv_web_site:
+    description: "Página do programa no site da prefeitura (constante)."
+  inv_display_symbol:
+    description: "Código de símbolo usado no mapa da fonte (constante)."
+  length_m:
+    description: "Extensão total recapeada no projeto, calculada da geometria."
+    unit: metros
+  lat:
+    description: "Latitude do ponto médio das linhas do projeto, ponderado pelo comprimento."
+  lon:
+    description: "Longitude do ponto médio das linhas do projeto."
+  h3_9:
+    description: "Célula H3 com mais metros do projeto."
+    caveat: "Nas contagens por célula, o projeto conta em cada célula que atravessa (tabela event_cells)."

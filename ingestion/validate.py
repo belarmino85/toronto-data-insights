@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from ingestion.catalog import load_manifests, validate, validate_against_source
+from ingestion.catalog import load_concepts, load_manifests, validate, validate_against_source, validate_concepts
 
 
 def main() -> int:
@@ -18,6 +18,8 @@ def main() -> int:
 
     manifests = load_manifests()
     report = validate(manifests)
+    concepts = load_concepts()
+    report.errors.extend(validate_concepts(concepts, manifests).errors)
     if report.ok and args.remote:
         import duckdb
 
@@ -27,7 +29,7 @@ def main() -> int:
 
     for error in report.errors:
         print(f"ERRO  {error}")
-    print(f"{len(manifests)} manifestos, {len(report.errors)} erro(s).")
+    print(f"{len(manifests)} manifestos, {len(concepts)} conceitos, {len(report.errors)} erro(s).")
     return 0 if report.ok else 1
 
 

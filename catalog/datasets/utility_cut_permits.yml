@@ -29,3 +29,48 @@ coverage_notes:
   - "A fonte tem datas até o ano 9960; datas fora do intervalo válido são descartadas."
   - "client_name tem variações por divisão; client_group agrupa por organização."
 refresh: semanal (observada às sextas, ~03:38 UTC)
+columns:
+  permit_number:
+    description: "Número da licença de corte de vala; identifica a licença."
+  proposed_from_date:
+    description: "Início previsto da obra na via. É a data usada nas séries e análises."
+    caveat: "É previsão informada na licença, não a data em que a obra aconteceu."
+  proposed_to_date:
+    description: "Fim previsto da obra na via."
+    caveat: "Previsão. A diferença para proposed_from_date, mais um dia, é a base da métrica cut_days."
+  client_name:
+    description: "Quem pediu a licença, com a divisão interna (310 grafias), ex.: Toronto Hydro - Capital Projects West."
+  client_group:
+    description: "Organização que pediu a licença, agrupada a partir de client_name (catalog/maps/utility_clients.yml)."
+    values:
+      Toronto Hydro: "distribuidora de energia elétrica da cidade"
+      Hydro One / Alectra: "outras empresas de energia"
+      Enbridge Gas: "distribuidora de gás natural"
+      Toronto Water: "água e esgoto (divisão da prefeitura)"
+      Rogers: "telecomunicações"
+      Bell: "telecomunicações"
+      Fibra e telecom (outras): "outras empresas de fibra óptica e telecomunicações"
+      TTC e obras de transito: "transporte público (TTC) e obras de trânsito"
+      Engineering and Construction Services (cidade): "divisão de engenharia e obras da prefeitura"
+      Transportation Services (cidade): "divisão de vias e trânsito da prefeitura"
+      Mobiliario urbano e publicidade: "abrigos, painéis e mobiliário urbano"
+      Outros: "demais solicitantes"
+  installation_type_desc:
+    description: "Tipo de serviço feito na via (2.223 grafias), ex.: PERMANENT RESTORATION (repavimentação definitiva depois do corte), Box and Rod repair, Pole Removal, Water and Sewer Connection."
+  permit_status:
+    description: "Situação da licença."
+    values:
+      PLANNED: "planejada, ainda não emitida"
+      PERMIT ISSUED: "emitida"
+      ACTIVE: "obra em andamento"
+      COMPLETED: "concluída"
+      NO FURTHER WORK REQUIRED: "encerrada sem obra adicional"
+  geo_id:
+    description: "Local do corte: address_point_id de address_points (65% das licenças) ou intersection_id de intersection_file (34%, cortes em cruzamentos)."
+  display_desc:
+    description: "Local do corte em texto, ex.: rua X entre a rua Y e a rua Z."
+  city_ward:
+    description: "Ward informado pela própria licença, texto de dois dígitos (01 a 25)."
+    caveat: "Prefira o ward do eixo comum, que vem do ponto localizado."
+  district:
+    description: "Distrito municipal: Toronto and East York, Etobicoke and York, North York ou Scarborough."

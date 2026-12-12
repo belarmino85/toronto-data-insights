@@ -9,3 +9,17 @@ space:
   strategy: point
   geometry_column: geometry
 time: {}
+columns:
+  intersection_id:
+    description: "Identificador do cruzamento; é o geo_id dos cortes de vala registrados em esquinas e as pontas dos trechos de rua."
+    caveat: "A fonte repete cerca de 2.100 cruzamentos com a mesma posição; os cruzamentos usam uma linha por chave."
+  intersection_desc:
+    description: "Nome do cruzamento (ruas que se encontram)."
+  classification_desc:
+    description: "Tipo do cruzamento, ex.: Minor-Single Level, Cul de Sac-Single Level."
+  lat:
+    description: "Latitude do cruzamento."
+  lon:
+    description: "Longitude do cruzamento."
+  h3_9:
+    description: "Célula H3 resolução 9 do cruzamento."

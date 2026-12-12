@@ -1,0 +1,106 @@
+# Conceitos que aparecem em mais de um dataset: a mesma informação em colunas diferentes.
+# Diz ao modelo (e a quem lê o dicionário) onde cada conceito está, em que formato, e como
+# cruzar fontes por ele. Validado na ingestão: cada dataset.coluna precisa estar documentada
+# em `columns` do manifesto.
+
+concepts:
+  - name: lugar
+    title: Lugar (célula H3)
+    description: "Posição do registro reduzida a um hexágono H3 de resolução 9 (cerca de 0,1 km², aresta de uns 170 m). É o 'mesmo lugar' das análises."
+    how_to_cross: "Cruze fontes pela célula: events.h3_9 (ou event_cells para linhas) e signals com unit_type = 'h3_9'. Fatos sem coluna h3_9 própria (alvarás, cortes) ganham a célula pelo endereço ou cruzamento, no núcleo."
+    columns:
+      - { dataset: address_points, column: h3_9, format: "inteiro sem sinal (UBIGINT)" }
+      - { dataset: intersection_file, column: h3_9, format: "inteiro sem sinal" }
+      - { dataset: toronto_centreline, column: h3_9, format: "célula com mais metros do trecho" }
+      - { dataset: road_resurfacing, column: h3_9, format: "célula com mais metros; o projeto conta em todas as células que atravessa (event_cells)" }
+      - { dataset: bridge_structures, column: h3_9, format: "inteiro sem sinal" }
+
+  - name: ward
+    title: Ward (distrito eleitoral municipal)
+    description: "Um dos 25 wards da cidade."
+    how_to_cross: "Use o eixo ward de events e signals (texto de dois dígitos, '01' a '25'), que já padroniza a origem. Não junte as colunas das fontes entre si: os formatos diferem."
+    columns:
+      - { dataset: address_points, column: ward, format: "texto de dois dígitos ('03'); origem do eixo comum" }
+      - { dataset: address_points, column: ward_name, format: "nome do ward" }
+      - { dataset: utility_cut_permits, column: city_ward, format: "texto de dois dígitos, informado pela licença" }
+      - { dataset: bridge_structures, column: ward_no, format: "inteiro (3), sem zero à esquerda" }
+      - { dataset: bridge_structures, column: ward_name, format: "nome do ward" }
+
+  - name: ponto_de_endereco
+    title: Ponto de endereço
+    description: "Endereço oficial da cidade, com posição, ward e trecho de rua."
+    how_to_cross: "geo_id dos alvarás e dos cortes = address_point_id de address_points. O núcleo já fez essa ligação: events traz lat, lon, h3_9, ward e centreline_id."
+    columns:
+      - { dataset: address_points, column: address_point_id, format: "inteiro" }
+      - { dataset: building_permits_active, column: geo_id, format: "número decimal (DOUBLE) com o mesmo valor" }
+      - { dataset: utility_cut_permits, column: geo_id, format: "inteiro; pode ser um ponto de endereço ou um cruzamento" }
+
+  - name: cruzamento
+    title: Cruzamento de ruas
+    description: "Interseção da malha viária."
+    how_to_cross: "geo_id dos cortes registrados em esquinas = intersection_id. As pontas de cada trecho de rua também apontam para cruzamentos."
+    columns:
+      - { dataset: intersection_file, column: intersection_id, format: "inteiro; repetido em cerca de 2.100 casos" }
+      - { dataset: utility_cut_permits, column: geo_id, format: "inteiro (34% das licenças são cruzamentos)" }
+      - { dataset: toronto_centreline, column: from_intersection_id, format: "inteiro" }
+      - { dataset: toronto_centreline, column: to_intersection_id, format: "inteiro" }
+
+  - name: trecho_de_rua
+    title: Trecho de rua (centreline)
+    description: "Segmento da malha viária entre dois cruzamentos."
+    how_to_cross: "events.centreline_id existe para alvarás e cortes localizados por endereço. O recapeamento não tem esse código: liga-se às ruas pela célula H3. Os métodos do Analista ainda não trabalham por trecho."
+    columns:
+      - { dataset: toronto_centreline, column: centreline_id, format: "inteiro" }
+      - { dataset: address_points, column: centreline_id, format: "inteiro; trecho em frente ao endereço" }
+
+  - name: nome_de_rua
+    title: Nome de rua
+    description: "Nome do logradouro."
+    how_to_cross: "Não é chave confiável: as grafias diferem entre fontes (YONGE, Yonge St, texto livre). Use só para exibir ou filtrar por texto aproximado; para cruzar, use lugar, ward ou trecho."
+    columns:
+      - { dataset: building_permits_active, column: street_name, format: "maiúsculas, sem o tipo (YONGE)" }
+      - { dataset: address_points, column: linear_name_full, format: "com o tipo (Yonge St)" }
+      - { dataset: toronto_centreline, column: linear_name_full, format: "com o tipo" }
+      - { dataset: utility_cut_permits, column: display_desc, format: "texto livre: rua X entre Y e Z" }
+      - { dataset: road_resurfacing, column: location, format: "texto livre com HTML: rua, de ... até ..." }
+      - { dataset: bridge_structures, column: loc_desc, format: "texto livre: rua X sobre rua Y" }
+
+  - name: orgao_responsavel
+    title: Órgão ou empresa responsável
+    description: "Quem pede, conduz ou responde pela obra ou estrutura."
+    how_to_cross: "Só por nome, e com cuidado: Toronto Water aparece como solicitante de cortes (client_group) e como divisão de projetos de capital. Projetos de capital não têm localização: o cruzamento é só no tempo (ano)."
+    columns:
+      - { dataset: utility_cut_permits, column: client_group, format: "organização agrupada (12 valores)" }
+      - { dataset: utility_cut_permits, column: client_name, format: "organização com divisão (310 grafias)" }
+      - { dataset: capital_projects, column: delivery_division, format: "divisão da prefeitura que contrata" }
+      - { dataset: capital_projects, column: project_owner_division, format: "divisão dona do projeto" }
+      - { dataset: road_resurfacing, column: owner, format: "sempre Transportation Services" }
+      - { dataset: bridge_structures, column: con_agency, format: "órgão responsável pela estrutura" }
+      - { dataset: building_permits_active, column: builder_name, format: "construtora; preenchida em 5,4%" }
+
+  - name: data_do_evento
+    title: Data principal de cada fato
+    description: "A data que posiciona cada registro no tempo. Os grãos diferem."
+    how_to_cross: "Use events.t_start e signals.period (mês ou ano). Ao cruzar duas fontes, trabalhe no grão mais grosso das duas: com recapeamento, pontes ou projetos de capital, só por ano."
+    columns:
+      - { dataset: building_permits_active, column: issued_date, format: "dia; data de emissão" }
+      - { dataset: utility_cut_permits, column: proposed_from_date, format: "dia; início previsto, não realizado" }
+      - { dataset: road_resurfacing, column: start_year, format: "só o ano" }
+      - { dataset: bridge_structures, column: last_insp, format: "só o ano (2024 ou 2025)" }
+      - { dataset: capital_projects, column: target_award_year, format: "só o ano (2026 ou 2027)" }
+
+  - name: extensao_de_via
+    title: Extensão de via
+    description: "Comprimento de rua, em metros."
+    how_to_cross: "Para comparar áreas, use o normalizador road_km (km de via por célula ou ward, só classes viárias). length_m do recapeamento é quanto foi recapeado; o do centreline, o tamanho do trecho."
+    columns:
+      - { dataset: toronto_centreline, column: length_m, format: "metros por trecho" }
+      - { dataset: road_resurfacing, column: length_m, format: "metros recapeados por projeto" }
+
+  - name: valor_monetario
+    title: Valor em dinheiro
+    description: "Valores de obra, em dólares canadenses."
+    how_to_cross: "Não são comparáveis: est_const_cost_num é valor declarado por alvará, e estimated_range é faixa estimada de contrato público. Não some nem compare os dois."
+    columns:
+      - { dataset: building_permits_active, column: est_const_cost_num, format: "CAD, número; valor declarado" }
+      - { dataset: capital_projects, column: estimated_range, format: "faixa em texto (Up to $5M, $5M to $50M, Over $50M)" }

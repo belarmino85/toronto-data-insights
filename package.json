@@ -12,7 +12,8 @@
     "ingest:build": "uv run python -m ingestion.build_db",
     "ingest:test": "uv run python -m pytest -q",
     "eval": "node scripts/eval.mjs",
-    "test:unit": "node --experimental-strip-types --test tests/analyst.test.ts"
+    "test:unit": "node --experimental-strip-types --test tests/analyst.test.ts",
+    "docs:dictionary": "uv run python -m ingestion.dictionary --db data/toronto.duckdb"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.200",

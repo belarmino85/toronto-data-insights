@@ -19,3 +19,32 @@ metrics:
 coverage_notes:
   - "Sem localização: só entra em cruzamentos temporais ou textuais, nunca espaciais."
 refresh: conforme disponível
+columns:
+  "no":
+    description: "Número do projeto na lista da prefeitura."
+  name_and_construction_contract_number:
+    description: "Nome do projeto e número do contrato."
+  scope_of_work_detailed_description:
+    description: "Escopo da obra em texto."
+  type_of_work:
+    description: "Construction (obra) ou Engineering (projeto ou estudo de engenharia)."
+  delivery_division:
+    description: "Divisão da prefeitura que conduz a contratação."
+  project_owner_division:
+    description: "Divisão dona do projeto, ex.: Toronto Water, Transportation Services."
+  sourcing_type:
+    description: "Modalidade de contratação."
+    values:
+      RFT: "concorrência por preço"
+      RFP: "proposta técnica e de preço"
+      RFSQ: "pré-qualificação de fornecedores, seguida de convite"
+  target_sourcing_year:
+    description: "Ano previsto do edital."
+  target_award_year:
+    description: "Ano previsto de contratação. É a data usada nas análises."
+  estimated_range:
+    description: "Faixa de valor estimado do contrato: Up to $5M, $5M to $50M, Over $50M."
+    unit: dólares canadenses (CAD)
+  estimated_contract_term_months:
+    description: "Prazo previsto do contrato."
+    unit: meses

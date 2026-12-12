@@ -10,3 +10,26 @@ space:
   strategy: line
   geometry_column: geometry
 time: {}
+columns:
+  centreline_id:
+    description: "Identificador do trecho de rua."
+  linear_name_full:
+    description: "Nome da via."
+  feature_code_desc:
+    description: "Classe do trecho: vias (Local, Collector, Minor Arterial, Major Arterial, Expressway, rampas, Laneway), trilhas, rios, ferrovias e outros."
+    caveat: "Só as classes viárias entram em km de via (normalizador road_km)."
+  jurisdiction:
+    description: "Quem administra o trecho: CITY OF TORONTO, PROVINCE, PRIVATE, entre outros."
+  from_intersection_id:
+    description: "Cruzamento no início do trecho (intersection_file)."
+  to_intersection_id:
+    description: "Cruzamento no fim do trecho (intersection_file)."
+  length_m:
+    description: "Extensão do trecho."
+    unit: metros
+  lat:
+    description: "Latitude do ponto médio do trecho."
+  lon:
+    description: "Longitude do ponto médio do trecho."
+  h3_9:
+    description: "Célula H3 com mais metros do trecho."

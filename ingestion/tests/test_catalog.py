@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from ingestion.catalog import Manifest, load_manifests, resolve_date_bound, validate
+from ingestion.catalog import Manifest, load_concepts, load_manifests, resolve_date_bound, validate, validate_concepts
 
 
 def _manifest(tmp_path: Path, text: str, name: str = "sample") -> Manifest:
@@ -80,3 +80,39 @@ def test_name_must_match_file(tmp_path):
 )
 def test_resolve_date_bound(value, expected):
     assert resolve_date_bound(value) == expected
+
+
+def test_repository_concepts_cite_documented_columns():
+    concepts = load_concepts()
+    assert len(concepts) >= 5
+    report = validate_concepts(concepts, load_manifests())
+    assert report.ok, report.errors
+
+
+def test_concept_with_undocumented_column_is_rejected(tmp_path):
+    m = _manifest(tmp_path, FACT + "columns:\n  sample_id:\n    description: Identificador do registro.\n")
+    good = [{"name": "id", "title": "Id", "description": "d", "how_to_cross": "h",
+             "columns": [{"dataset": "sample", "column": "sample_id", "format": "inteiro"}]}]
+    assert validate_concepts(good, [m]).ok
+    bad = [{**good[0], "columns": [{"dataset": "sample", "column": "outra", "format": "x"}]}]
+    assert any("não está documentada" in e for e in validate_concepts(bad, [m]).errors)
+    assert any("campos ausentes" in e for e in validate_concepts([{"name": "x"}], [m]).errors)
+
+
+def test_column_description_is_required(tmp_path):
+    report = validate([_manifest(tmp_path, FACT + "columns:\n  sample_id:\n    unit: metros\n")])
+    assert not report.ok
+
+
+def test_dictionary_renders_every_dataset_column_and_concept():
+    from ingestion.dictionary import render
+
+    manifests = load_manifests()
+    concepts = load_concepts()
+    text = render(manifests, concepts)
+    for m in manifests:
+        assert f"### `{m.name}`" in text
+        for col in m.data.get("columns") or {}:
+            assert f"| `{col}` |" in text
+    for c in concepts:
+        assert f"### {c['title']}" in text

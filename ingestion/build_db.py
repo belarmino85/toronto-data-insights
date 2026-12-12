@@ -21,7 +21,7 @@ import duckdb
 import yaml
 
 from ingestion import core
-from ingestion.catalog import ROOT, Manifest, load_manifests, validate
+from ingestion.catalog import ROOT, Manifest, load_concepts, load_manifests, validate, validate_concepts
 from ingestion.checks import run_checks
 
 DEFAULT_OUT = ROOT / "data" / "toronto.duckdb"
@@ -112,6 +112,32 @@ def write_catalog(
         )
         comment = f"{m.data['title_pt']}. {m.data['description_pt']} Grão: {m.data['grain']}."
         con.execute(f"COMMENT ON TABLE {_q(m.name)} IS {_lit(comment)}")
+        # O dicionário do manifesto vira comentário de cada coluna: aparece para quem consulta o banco.
+        for col, spec in (m.data.get("columns") or {}).items():
+            text = " ".join(
+                part for part in (
+                    spec["description"],
+                    f"Unidade: {spec['unit']}." if spec.get("unit") else "",
+                    f"Atenção: {spec['caveat']}" if spec.get("caveat") else "",
+                ) if part
+            )
+            con.execute(f"COMMENT ON COLUMN {_q(m.name)}.{_q(col)} IS {_lit(text)}")
+    con.execute(
+        """
+        CREATE OR REPLACE TABLE catalog_concepts (
+            name VARCHAR PRIMARY KEY, title VARCHAR, description VARCHAR, how_to_cross VARCHAR, columns JSON
+        )
+        """
+    )
+    for c in load_concepts():
+        con.execute(
+            "INSERT INTO catalog_concepts VALUES (?, ?, ?, ?, ?)",
+            [c["name"], c["title"], c["description"], c["how_to_cross"], json.dumps(c["columns"], ensure_ascii=False)],
+        )
+    con.execute(
+        "COMMENT ON TABLE catalog_concepts IS 'Conceitos que aparecem em mais de um dataset: em que colunas "
+        "estão, em que formato e como cruzar fontes por eles (catalog/concepts.yml).'"
+    )
     con.execute(
         "COMMENT ON TABLE catalog_datasets IS "
         "'Catálogo de datasets: conteúdo dos manifestos, contagem de linhas, cobertura espacial "
@@ -142,6 +168,7 @@ CORE_REFERENCES = {"address_points", "intersection_file", "toronto_centreline"}
 def build(out: Path, only: set[str] | None, require_geo: bool = False, checks: bool = True) -> dict:
     manifests = load_manifests()
     report = validate(manifests)
+    report.errors.extend(validate_concepts(load_concepts(), manifests).errors)
     if not report.ok:
         raise SystemExit("Manifestos inválidos:\n" + "\n".join(report.errors))
     if only:

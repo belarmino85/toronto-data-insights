@@ -20,13 +20,18 @@ export const VERDICT_LABEL: Record<Verdict, string> = {
 };
 
 export type Grain = "none" | "day" | "month" | "year";
+
+export type FieldKind = "metric" | "dimension" | "attribute" | "column";
+/** Para que o campo entra na resposta: só o que é indispensável ao cálculo, ao filtro ou ao agrupamento. */
+export type UseRole = "calculo" | "filtro" | "agrupamento";
+export type Use = { dataset: string; kind: FieldKind; name: string; role?: UseRole };
 export type Crossing = "none" | "spatial" | "temporal" | "spatiotemporal";
 
 export type TriageInput = {
   question: string;
   question_type: QuestionType;
   datasets: string[];
-  uses: { dataset: string; kind: "metric" | "dimension" | "attribute"; name: string }[];
+  uses: Use[];
   filters: { dataset: string; dimension: string; value: string }[];
   /** fontes inteiras que a pergunta pede e não existem (clima, tráfego, população, renda) */
   missing_sources: string[];
@@ -167,23 +172,29 @@ export function invalidUses(catalog: Catalog, input: Pick<TriageInput, "uses">):
   if (!bad.length) return null;
   const valid = [...new Set(bad.map((u) => u.dataset))].map((name) => {
     const d = catalog.facts.find((x) => x.name === name)!;
-    return `${name}: métricas [${Object.keys(d.metrics).join(", ")}], dimensões [${Object.keys(d.dimensions).join(", ") || "nenhuma"}], atributos [${Object.keys(d.attributes).join(", ") || "nenhum"}]`;
+    return `${name}: métricas [${Object.keys(d.metrics).join(", ")}], dimensões [${Object.keys(d.dimensions).join(", ") || "nenhuma"}], atributos [${Object.keys(d.attributes).join(", ") || "nenhum"}], colunas [${Object.keys(d.columns).join(", ") || "nenhuma"}]`;
   });
   return (
     `Campos inexistentes em uses: ${bad.map((u) => `${u.dataset}.${u.name}`).join(", ")}. Nomes válidos: ${valid.join("; ")}. ` +
-    "Use um nome válido; se a pergunta pede um dado que não existe, coloque-o em missing_columns e tire-o de uses."
+    "Se o campo não é indispensável ao cálculo, tire-o de uses. Se é indispensável e não existe, coloque-o em missing_columns."
   );
 }
 
-/** Campo do catálogo pelo nome ou pela coluna de origem (o modelo às vezes usa a coluna). */
-export function resolveField(info: DatasetInfo, u: { kind: "metric" | "dimension" | "attribute"; name: string }): string | null {
+/**
+ * Campo do catálogo pelo nome ou pela coluna de origem (o modelo às vezes usa a coluna).
+ * Devolve a chave de cobertura: nome da dimensão ou do atributo, ou o nome da coluna documentada.
+ */
+export function resolveField(info: DatasetInfo, u: { kind: FieldKind; name: string }): string | null {
   if (u.kind === "metric") return u.name in info.metrics ? u.name : null;
-  for (const pool of [info.dimensions, info.attributes]) {
-    if (u.name in pool) return u.name;
-    const byColumn = Object.entries(pool).find(([, col]) => col === u.name);
-    if (byColumn) return byColumn[0];
+  if (u.kind !== "column") {
+    for (const pool of [info.dimensions, info.attributes]) {
+      if (u.name in pool) return u.name;
+      const byColumn = Object.entries(pool).find(([, col]) => col === u.name);
+      if (byColumn) return byColumn[0];
+    }
   }
-  return null;
+  // Qualquer coluna documentada no manifesto pode entrar num cálculo (via run_query).
+  return u.name in info.columns ? u.name : null;
 }
 
 export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: FilterCounts = {}): TriageResult {

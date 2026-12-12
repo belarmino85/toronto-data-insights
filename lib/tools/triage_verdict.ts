@@ -66,12 +66,20 @@ export function makeTriageVerdict(catalog: Catalog) {
         .array(
           z.object({
             dataset,
-            kind: z.enum(["metric", "dimension", "attribute"]),
-            name: z.string().describe("Nome da métrica, dimensão ou atributo como aparece no catálogo (ex.: builder, não builder_name)."),
+            kind: z
+              .enum(["metric", "dimension", "attribute", "column"])
+              .describe("column: qualquer coluna documentada do dataset (describe_catalog com detail = colunas), para cálculos que não são métricas prontas."),
+            name: z.string().describe("Nome da métrica, dimensão ou atributo como aparece no catálogo (ex.: builder, não builder_name), ou o nome exato da coluna."),
+            role: z
+              .enum(["calculo", "filtro", "agrupamento"])
+              .describe("Por que o campo é indispensável: entra no cálculo, filtra os registros ou define os grupos."),
           }),
         )
         .describe(
-          "Só os campos essenciais (até 4): a métrica e a dimensão ou o atributo por que a pergunta agrupa ou filtra. Não inclua os eixos comuns (ward, célula H3, datas): toda fonte localizada e datada os tem.",
+          "Só os campos sem os quais a resposta não pode ser calculada (até 4). Teste cada um: se a resposta sai igual sem ele, ele não entra. " +
+            "Nada de campos 'de contexto' (status, construtora, tipo) que a pergunta não pede. " +
+            "Ex.: 'tempo médio entre pedido e emissão de alvarás' usa só application_date e issued_date (kind column, role calculo). " +
+            "Não inclua os eixos comuns (ward, célula H3) quando só localizam: toda fonte localizada os tem.",
         )
         .max(4),
       filters: z

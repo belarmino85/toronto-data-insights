@@ -29,6 +29,7 @@ function ds(p: Partial<DatasetInfo> & { name: string }): DatasetInfo {
     rowCount: 10_000,
     events: 10_000,
     columnCoverage: {},
+    columns: {},
     axisColumns: ["id", "issued_date"],
     notes: [],
     refresh: null,
@@ -38,12 +39,12 @@ function ds(p: Partial<DatasetInfo> & { name: string }): DatasetInfo {
 
 const facts = [
   ds({ name: "cuts", strategy: "geo_id_lookup", metrics: { cuts: "count(*)" }, dimensions: { client_group: "c" }, columnCoverage: { client_group: 1 }, events: 100_000 }),
-  ds({ name: "permits", strategy: "geo_id_lookup", spatialCoverage: 0.91, tMin: "2000-01-01", metrics: { permits: "count(*)" }, dimensions: { work: "work" }, attributes: { builder: "builder_name" }, columnCoverage: { work: 0.997, builder: 0.054 }, events: 160_000 }),
+  ds({ name: "permits", strategy: "geo_id_lookup", spatialCoverage: 0.91, tMin: "2000-01-01", metrics: { permits: "count(*)" }, dimensions: { work: "work" }, attributes: { builder: "builder_name" }, columnCoverage: { work: 0.997, builder: 0.054, application_date: 1, issued_date: 0.91, completed_date: 0 }, columns: { application_date: { description: "Data do pedido." }, issued_date: { description: "Data da emissão." }, completed_date: { description: "Conclusão; vazia." }, builder_name: { description: "Construtora." } }, events: 160_000 }),
   ds({ name: "resurfacing", strategy: "line", granularity: "year", tMin: "2026-01-01", metrics: { projects: "count(*)" } }),
   ds({ name: "bridges", strategy: "point", tMin: null, tMax: null, metrics: { structures: "count(*)" }, dimensions: { condition_class: "cc" }, events: 1_800 }),
   ds({ name: "capital", strategy: "none", granularity: "year", tMin: "2026-01-01", tMax: "2027-12-31", metrics: { projects: "count(*)" } }),
 ];
-const catalog: Catalog = { datasets: facts, facts, wards: [] };
+const catalog: Catalog = { datasets: facts, facts, concepts: [], wards: [] };
 
 function q(p: Partial<TriageInput> & { question: string }): TriageInput {
   return {
@@ -174,6 +175,26 @@ describe("triagem", () => {
     assert.equal(invalidUses(catalog, { uses: [{ dataset: "permits", kind: "attribute", name: "builder_name" }] }), null);
     const r = evaluateTriage(catalog, q({ question: "A renda média dos bairros explica onde há mais alvarás?", question_type: "causal", datasets: ["permits"], missing_sources: ["renda média dos bairros"] }));
     assert.equal(r.verdict, "inviavel");
+  });
+
+  it("tempo de espera do alvará: colunas documentadas entram no cálculo; campo vazio reprova; construtora só se for usada", () => {
+    const wait = q({
+      question: "Qual é a média de tempo de espera para emissão de alvarás?",
+      datasets: ["permits"],
+      uses: [
+        { dataset: "permits", kind: "column", name: "application_date", role: "calculo" },
+        { dataset: "permits", kind: "column", name: "issued_date", role: "calculo" },
+      ],
+    });
+    assert.equal(invalidUses(catalog, wait), null);
+    assert.equal(evaluateTriage(catalog, wait).verdict, "direto");
+    // O erro relatado: a construtora (5,4%) listada sem necessidade derruba a pergunta
+    const noisy = { ...wait, uses: [...wait.uses, { dataset: "permits", kind: "attribute" as const, name: "builder", role: "agrupamento" as const }] };
+    assert.equal(evaluateTriage(catalog, noisy).verdict, "reformular");
+    // Coluna documentada e vazia continua barrada pela cobertura
+    const done = q({ question: "Quanto tempo leva para concluir uma obra?", datasets: ["permits"], uses: [{ dataset: "permits", kind: "column", name: "completed_date", role: "calculo" }] });
+    assert.equal(evaluateTriage(catalog, done).verdict, "reformular");
+    assert.match(invalidUses(catalog, { uses: [{ dataset: "permits", kind: "column", name: "nao_existe" }] })!, /colunas \[application_date/);
   });
 
   it("culpa prevalece sobre dados faltantes", () => {

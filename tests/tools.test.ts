@@ -106,10 +106,38 @@ describe("ferramentas", () => {
 
   it("describe_catalog traz valores de dimensão e comentários do núcleo", async () => {
     const out = await run<{ datasets: { dimensions: Record<string, string[]> }[]; coreTables: { table: string; comment: string | null }[] }>(
-      tools.describe_catalog, { dataset: "utility_cut_permits" },
+      tools.describe_catalog, { datasets: ["utility_cut_permits"] },
     );
     assert.ok(out.datasets[0].dimensions.client_group.includes("Enbridge Gas"));
     assert.ok(out.coreTables.find((t) => t.table === "signals")?.comment);
+  });
+
+  it("describe_catalog com detail = colunas traz o dicionário, o preenchimento e os conceitos", async () => {
+    const out = await run<{
+      datasets: { name: string; columns: { name: string; description: string; filled: number | null }[] | null }[];
+      concepts: { name: string; columns: { dataset: string }[] }[];
+    }>(tools.describe_catalog, { datasets: ["building_permits_active", "address_points"], detail: "colunas" });
+    const permits = out.datasets.find((d) => d.name === "building_permits_active")!;
+    const issued = permits.columns!.find((c) => c.name === "issued_date")!;
+    assert.ok(issued.description.length > 10);
+    assert.ok(issued.filled! > 0.8 && issued.filled! < 1);
+    assert.equal(permits.columns!.find((c) => c.name === "completed_date")!.filled, 0);
+    assert.ok(out.datasets.find((d) => d.name === "address_points")!.columns!.length > 0, "referências também");
+    const point = out.concepts.find((c) => c.name === "ponto_de_endereco")!;
+    assert.ok(point.columns.some((c) => c.dataset === "building_permits_active"));
+    const summary = await run<{ datasets: { columns: unknown }[]; concepts: unknown[] }>(tools.describe_catalog, {});
+    assert.ok(summary.datasets.every((d) => d.columns === null) && summary.concepts.length === 0, "resumo continua enxuto");
+  });
+
+  it("tempo de espera do alvará sai de run_query sobre as colunas documentadas", async () => {
+    const out = await run<{ rows: { n: number; media: number; mediana: number }[] }>(tools.run_query, {
+      purpose: "tempo de espera",
+      sql: `SELECT count(*) AS n, avg(datediff('day', application_date, issued_date)) AS media,
+                   median(datediff('day', application_date, issued_date)) AS mediana
+            FROM building_permits_active WHERE issued_date >= application_date`,
+    });
+    assert.ok(Number(out.rows[0].n) > 100_000);
+    assert.ok(Number(out.rows[0].mediana) < Number(out.rows[0].media));
   });
 
   it("run_query executa SELECT e recusa escrita", async () => {

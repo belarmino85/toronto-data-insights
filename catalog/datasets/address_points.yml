@@ -9,3 +9,22 @@ space:
   strategy: point
   geometry_column: geometry
 time: {}
+columns:
+  address_point_id:
+    description: "Identificador do endereço oficial; é o geo_id dos alvarás e de parte dos cortes de vala."
+  centreline_id:
+    description: "Trecho de rua em frente ao endereço (toronto_centreline)."
+  address_full:
+    description: "Endereço completo, ex.: 28 Gibson Ave."
+  linear_name_full:
+    description: "Nome da rua com o tipo, ex.: Yonge St."
+  ward:
+    description: "Ward do endereço, texto de dois dígitos (01 a 25). É a origem do eixo comum ward."
+  ward_name:
+    description: "Nome do ward."
+  lat:
+    description: "Latitude do endereço."
+  lon:
+    description: "Longitude do endereço."
+  h3_9:
+    description: "Célula H3 resolução 9 do endereço."

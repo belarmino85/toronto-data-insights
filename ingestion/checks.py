@@ -19,9 +19,17 @@ CORE_CONTRACT = {
     "normalizers": {"unit_type", "h3_9", "ward", "area_km2", "road_km", "address_points"},
     "catalog_datasets": {"name", "row_count", "spatial_coverage", "temporal_coverage",
                          "t_min", "t_max", "coverage", "manifest"},
+    "catalog_concepts": {"name", "title", "description", "how_to_cross", "columns"},
 }
 
 DEFAULT_MIN_TEMPORAL = 0.5
+
+# Colunas que só registram a origem da carga; não precisam de descrição no manifesto.
+TECHNICAL_COLUMNS = {"ckan_row_id", "geometry"}
+
+
+def is_technical_column(name: str) -> bool:
+    return name.startswith("_") or name in TECHNICAL_COLUMNS
 ROAD_KM_RANGE = (4_500, 8_000)  # vias de Toronto (classes viárias), em km
 
 
@@ -47,6 +55,14 @@ def run_checks(con: duckdb.DuckDBPyConnection, manifests: list[Manifest], geo: b
         leaked = set(m.data.get("drop_columns") or []) & present
         if leaked:
             fail.append(f"{m.name}: colunas proibidas carregadas {sorted(leaked)}")
+        documented = set((m.data.get("columns") or {}).keys())
+        if documented:
+            ghost = documented - present
+            if ghost:
+                fail.append(f"{m.name}: colunas documentadas que não existem na tabela {sorted(ghost)}")
+            undocumented = {c for c in present - documented if not is_technical_column(c)}
+            if undocumented:
+                fail.append(f"{m.name}: colunas carregadas sem descrição no manifesto {sorted(undocumented)}")
 
     for m in (m for m in manifests if m.role == "fact"):
         rows = con.execute(f'SELECT count(*) FROM "{m.name}"').fetchone()[0]

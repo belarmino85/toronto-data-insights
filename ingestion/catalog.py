@@ -14,6 +14,7 @@ import yaml
 ROOT = Path(__file__).resolve().parent.parent
 CATALOG_DIR = ROOT / "catalog" / "datasets"
 SCHEMA_PATH = ROOT / "catalog" / "schema.json"
+CONCEPTS_PATH = ROOT / "catalog" / "concepts.yml"
 
 
 @dataclass
@@ -49,6 +50,41 @@ class ValidationReport:
     @property
     def ok(self) -> bool:
         return not self.errors
+
+
+def load_concepts(path: Path = CONCEPTS_PATH) -> list[dict[str, Any]]:
+    """Conceitos que aparecem em mais de um dataset (catalog/concepts.yml)."""
+    if not path.is_file():
+        return []
+    return (yaml.safe_load(path.read_text(encoding="utf-8")) or {}).get("concepts") or []
+
+
+CONCEPT_FIELDS = ("name", "title", "description", "how_to_cross", "columns")
+
+
+def validate_concepts(concepts: list[dict[str, Any]], manifests: list[Manifest]) -> ValidationReport:
+    """Cada conceito tem os campos obrigatórios e só cita colunas documentadas nos manifestos."""
+    report = ValidationReport()
+    documented = {m.name: set((m.data.get("columns") or {}).keys()) for m in manifests}
+    seen: set[str] = set()
+    for i, c in enumerate(concepts):
+        where = f"concepts.yml: {c.get('name', f'#{i + 1}')}"
+        missing = [f for f in CONCEPT_FIELDS if not c.get(f)]
+        if missing:
+            report.errors.append(f"{where}: campos ausentes {missing}")
+            continue
+        if c["name"] in seen:
+            report.errors.append(f"{where}: nome repetido")
+        seen.add(c["name"])
+        for ref in c["columns"]:
+            ds, col = ref.get("dataset"), ref.get("column")
+            if ds not in documented:
+                report.errors.append(f"{where}: dataset sem manifesto: {ds}")
+            elif col not in documented[ds]:
+                report.errors.append(f"{where}: coluna {ds}.{col} não está documentada em columns do manifesto")
+            if not ref.get("format"):
+                report.errors.append(f"{where}: {ds}.{col} sem format")
+    return report
 
 
 def load_schema() -> dict[str, Any]:

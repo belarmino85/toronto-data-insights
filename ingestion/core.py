@@ -365,12 +365,15 @@ def build_normalizers(con: duckdb.DuckDBPyConnection, geo: bool) -> None:
 
 
 def column_coverage(con: duckdb.DuckDBPyConnection, m: Manifest) -> dict[str, float]:
-    """Fração de linhas com valor preenchido (não nulo, não vazio) em cada dimensão e atributo."""
+    """Fração de linhas com valor preenchido (não nulo, não vazio) em cada dimensão, atributo e
+    coluna documentada (chave: nome da dimensão ou do atributo; para colunas, o nome da coluna)."""
     cols = {
         name: (spec if isinstance(spec, str) else name)
         for name, spec in (m.data.get("dimensions") or {}).items()
     }
     cols.update(m.data.get("attributes") or {})
+    for col in m.data.get("columns") or {}:
+        cols.setdefault(col, col)
     if not cols:
         return {}
     exprs = ", ".join(

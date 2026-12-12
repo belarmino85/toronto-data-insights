@@ -32,3 +32,96 @@ coverage_notes:
   - "builder_name preenchido em apenas 5,4% dos alvarás (medido em 12/12/2026, após manter só a revisão mais recente): rankings de construtoras não são representativos."
   - "91,0% dos alvarás localizados por ponto de endereço (medido em 11/12/2026, após manter só a revisão mais recente): 3,1% sem geo_id e 5,9% com geo_id ausente de address_points, provavelmente endereços aposentados."
 refresh: diária (observada entre 10:18 e 11:42 UTC)
+columns:
+  permit_num:
+    description: "Número do alvará; identifica o alvará. O sufixo indica a área técnica: BLD obra, PLB hidráulica, HVA climatização, DEM demolição, entre outros."
+  revision_num:
+    description: "Número da revisão do alvará mantida após a limpeza (00 é a versão original; a limpeza fica só com a mais recente)."
+  permit_type:
+    description: "Tipo de alvará, ex.: Small Residential Projects, Plumbing(PS), New Building, Demolition Folder (DM)."
+  work:
+    description: "Natureza da obra, ex.: Interior Alterations, New Building, Addition(s), Building Permit Related(PS)."
+  structure_type:
+    description: "Tipo de edificação onde ocorre a obra."
+    values:
+      "SFD - Detached": "casa unifamiliar isolada"
+      "SFD - Semi-Detached": "casa unifamiliar geminada de um lado"
+      "SFD - Townhouse": "casa em fileira"
+      "Apartment Building": "prédio de apartamentos"
+  status:
+    description: "Fase atual do alvará no processo da prefeitura, ex.: Permit Issued (emitido), Inspection (em vistoria), Revision Issued, Application On Hold."
+  application_date:
+    description: "Data em que o pedido de alvará foi feito à prefeitura."
+    caveat: "Subtraída de issued_date dá o tempo de espera pela emissão, em dias (só alvarás emitidos, sem prazos negativos). A distribuição é muito assimétrica (média perto de 100 dias, mediana perto de 30): informe também a mediana."
+  issued_date:
+    description: "Data em que a prefeitura emitiu o alvará. É a data usada nas séries e mapas."
+    caveat: "Vazia (9%) em alvarás ainda não emitidos; esses ficam fora das séries."
+  completed_date:
+    description: "Data de conclusão da obra."
+    caveat: "Vazia em todos os registros da fonte: não use."
+  street_num:
+    description: "Número do imóvel no endereço da obra."
+  street_name:
+    description: "Nome da rua da obra, em maiúsculas e sem o tipo (ex.: YONGE)."
+    caveat: "Grafia diferente de linear_name_full dos endereços (ex.: Yonge St); não serve como chave de cruzamento."
+  street_type:
+    description: "Tipo de logradouro abreviado: AVE (avenida), ST (rua), RD (estrada), BLVD, DR, CRES..."
+  street_direction:
+    description: "Direção do logradouro (N, S, E, W); em branco quando não há."
+  postal:
+    description: "Início do código postal (três caracteres, ex.: M4L)."
+    caveat: "Muitas vezes em branco."
+  geo_id:
+    description: "Identificador do ponto de endereço da obra; é o address_point_id da tabela address_points e é por ele que o alvará ganha posição, ward e trecho de rua."
+    caveat: "Ausente em 3% dos alvarás e sem correspondência em outros 6% (endereços aposentados)."
+  ward_grid:
+    description: "Código interno de quadrícula de vistoria da prefeitura (ex.: N0823)."
+    caveat: "Não é o ward; o ward vem do eixo comum."
+  description:
+    description: "Descrição livre da obra escrita pelo requerente."
+  current_use:
+    description: "Uso atual do imóvel, texto livre (ex.: Sfd, Office, Vacant)."
+  proposed_use:
+    description: "Uso proposto depois da obra, texto livre; Same quando não muda."
+  dwelling_units_created:
+    description: "Moradias criadas pela obra. Base da métrica dwelling_units_created."
+    unit: moradias
+    caveat: "Preenchido em 40% dos alvarás; texto convertido em número."
+  dwelling_units_lost:
+    description: "Moradias perdidas pela obra (demolição ou junção de unidades)."
+    unit: moradias
+    caveat: "Preenchido em 40% dos alvarás."
+  est_const_cost:
+    description: "Valor da obra declarado pelo requerente, como veio da fonte (texto)."
+    caveat: "Tem textos inválidos e muitos zeros; use est_const_cost_num. É valor declarado, não custo real."
+  est_const_cost_num:
+    description: "Valor declarado da obra convertido em número quando válido. Base da métrica declared_value."
+    unit: dólares canadenses (CAD)
+    caveat: "Valor declarado pelo requerente, não custo real; preenchido em 53% dos alvarás."
+  assembly:
+    description: "Área da obra em uso de reunião de público (teatros, igrejas, escolas), pela classificação do código de obras."
+    unit: m²
+  institutional:
+    description: "Área da obra em uso institucional (hospitais, asilos, prisões)."
+    unit: m²
+  residential:
+    description: "Área da obra em uso residencial."
+    unit: m²
+  business_and_personal_services:
+    description: "Área da obra em escritórios e serviços pessoais."
+    unit: m²
+  mercantile:
+    description: "Área da obra em comércio."
+    unit: m²
+  industrial:
+    description: "Área da obra em uso industrial."
+    unit: m²
+  interior_alterations:
+    description: "Área de reforma interna."
+    unit: m²
+  demolition:
+    description: "Área demolida."
+    unit: m²
+  builder_name:
+    description: "Construtora ou responsável pela obra. Atributo builder."
+    caveat: "Preenchido em 5,4% dos alvarás: não representa o conjunto. Pode conter nome de pessoa física."

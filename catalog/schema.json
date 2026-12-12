@@ -98,6 +98,25 @@
       "additionalProperties": { "type": "string" },
       "description": "nome -> expressao SQL de agregacao sobre o registro."
     },
+    "columns": {
+      "description": "Dicionário das colunas carregadas: o que cada uma significa em linguagem simples, unidade, valores codificados e armadilhas. Vai para o catálogo do app, para o contexto do modelo e para docs/dicionario-de-dados.md. Colunas técnicas da ingestão (prefixo _ e ckan_row_id) não precisam constar.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["description"],
+        "properties": {
+          "description": { "type": "string", "minLength": 10 },
+          "unit": { "type": "string", "description": "Unidade, quando for medida (ex.: metros, CAD, dias)." },
+          "values": {
+            "type": "object",
+            "additionalProperties": { "type": "string" },
+            "description": "Valores codificados e o que significam."
+          },
+          "caveat": { "type": "string", "description": "Armadilha de interpretação (ex.: valor declarado, não custo real)." }
+        }
+      }
+    },
     "coverage_notes": { "type": "array", "items": { "type": "string" } },
     "refresh": { "type": "string" }
   },
