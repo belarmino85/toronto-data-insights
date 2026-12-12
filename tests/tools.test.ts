@@ -1,0 +1,118 @@
+// Ferramentas do agente contra o banco real, sem LLM. Executar: npm run test:db
+import assert from "node:assert/strict";
+import { before, describe, it } from "node:test";
+
+import { getCatalog, type Catalog } from "../lib/catalog.ts";
+import { runReadOnlyQuery } from "../lib/db/connection.ts";
+import { drilldownSql } from "../lib/queries/builders.ts";
+import { buildTools } from "../lib/tools/index.ts";
+
+let catalog: Catalog;
+let tools: ReturnType<typeof buildTools>;
+const opts = { toolCallId: "t", messages: [] } as never;
+
+// execute é opcional no tipo do AI SDK; aqui sempre existe.
+async function run<T>(t: { execute?: unknown }, input: unknown): Promise<T> {
+  return (await (t.execute as (i: unknown, o: unknown) => Promise<T>)(input, opts)) as T;
+}
+
+before(async () => {
+  catalog = await getCatalog();
+  tools = buildTools(catalog);
+});
+
+describe("catálogo", () => {
+  it("lista os 5 datasets de fatos e os 25 wards", () => {
+    assert.deepEqual(
+      catalog.facts.map((d) => d.name),
+      ["bridge_structures", "building_permits_active", "capital_projects", "road_resurfacing", "utility_cut_permits"],
+    );
+    assert.equal(catalog.wards.length, 25);
+  });
+});
+
+describe("ferramentas", () => {
+  it("rank_by por ward normalizado por km de via", async () => {
+    const out = await run<{ rows: { key: string; rate: number | null }[] }>(tools.rank_by, {
+      dataset: "utility_cut_permits", metric: "cuts", by: "ward", normalize: "road_km", from: "2025", to: "2025-12", limit: 5,
+    });
+    assert.equal(out.rows.length, 5);
+    assert.ok(out.rows.every((r) => r.rate !== null && r.rate > 0));
+    assert.ok(out.rows[0].rate! >= out.rows[4].rate!);
+  });
+
+  it("rank_by com valor de dimensão inexistente devolve os valores válidos", async () => {
+    await assert.rejects(
+      run(tools.rank_by, {
+        dataset: "utility_cut_permits", metric: "cuts", by: "ward", filter: { dimension: "client_group", value: "Enbridge" },
+      }),
+      /Valores existentes: .*Enbridge Gas/,
+    );
+  });
+
+  it("rank_by recusa métrica de outro dataset", async () => {
+    await assert.rejects(run(tools.rank_by, { dataset: "bridge_structures", metric: "cuts", by: "ward" }), /não existe/);
+  });
+
+  it("trend_over_time mensal e separado por dimensão", async () => {
+    const out = await run<{ grain: string; points: { series: string }[] }>(tools.trend_over_time, {
+      dataset: "utility_cut_permits", metric: "cuts", splitBy: "client_group", topSeries: 3, from: "2025-01", to: "2025-06",
+    });
+    assert.equal(out.grain, "month");
+    assert.equal(new Set(out.points.map((p) => p.series)).size, 3);
+  });
+
+  it("kpi_summary compara com o ano anterior", async () => {
+    const out = await run<{ value: number; previous: unknown; topWard: unknown }>(tools.kpi_summary, {
+      dataset: "building_permits_active", metric: "permits", from: "2025", to: "2025-12",
+    });
+    assert.ok(out.value > 0);
+    assert.ok(out.previous);
+    assert.ok(out.topWard);
+  });
+
+  it("show_on_map devolve células H3 em texto", async () => {
+    const out = await run<{ cells: { cell: string }[] }>(tools.show_on_map, {
+      dataset: "utility_cut_permits", metric: "cuts", from: "2025",
+    });
+    assert.ok(out.cells.length > 100);
+    assert.match(out.cells[0].cell, /^89[0-9a-f]{13}$/);
+  });
+
+  it("show_on_map recusa dataset sem localização", async () => {
+    await assert.rejects(run(tools.show_on_map, { dataset: "capital_projects", metric: "projects" }), /não tem localização/);
+  });
+
+  it("describe_catalog traz valores de dimensão e comentários do núcleo", async () => {
+    const out = await run<{ datasets: { dimensions: Record<string, string[]> }[]; coreTables: { table: string; comment: string | null }[] }>(
+      tools.describe_catalog, { dataset: "utility_cut_permits" },
+    );
+    assert.ok(out.datasets[0].dimensions.client_group.includes("Enbridge Gas"));
+    assert.ok(out.coreTables.find((t) => t.table === "signals")?.comment);
+  });
+
+  it("run_query executa SELECT e recusa escrita", async () => {
+    const ok = await run<{ rows: unknown[] }>(tools.run_query, { purpose: "teste", sql: "SELECT count(*) AS n FROM events" });
+    assert.equal(ok.rows.length, 1);
+    await assert.rejects(run(tools.run_query, { purpose: "x", sql: "DELETE FROM events" }));
+  });
+});
+
+describe("drilldown", () => {
+  it("lista registros de uma célula, também para linhas", async () => {
+    const cell = await runReadOnlyQuery(
+      "SELECT lower(hex(h3_9)) AS c FROM event_cells WHERE dataset = 'road_resurfacing' LIMIT 1",
+    );
+    const info = catalog.facts.find((d) => d.name === "road_resurfacing")!;
+    const q = drilldownSql({
+      dataset: info.name, idColumn: info.idColumn!, dimensionColumns: info.dimensions, line: true, cell: String(cell.rows[0].c),
+    });
+    const result = await runReadOnlyQuery(q.sql, { params: q.params });
+    assert.ok(result.rows.length >= 1);
+    assert.ok("status" in result.rows[0]);
+  });
+
+  it("recusa célula malformada", () => {
+    assert.throws(() => drilldownSql({ dataset: "x", idColumn: "id", dimensionColumns: {}, line: false, cell: "1; DROP" }));
+  });
+});

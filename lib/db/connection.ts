@@ -4,6 +4,7 @@ import {
   DuckDBConnection,
   DuckDBInstance,
   StatementType,
+  type DuckDBValue,
   type Json,
 } from "@duckdb/node-api";
 
@@ -93,7 +94,13 @@ async function assertSingleSelect(connection: DuckDBConnection, sql: string) {
  */
 export async function runReadOnlyQuery(
   sql: string,
-  options: { timeoutMs?: number; maxRows?: number; signal?: AbortSignal } = {},
+  options: {
+    timeoutMs?: number;
+    maxRows?: number;
+    signal?: AbortSignal;
+    /** Valores dos marcadores `?` (consultas prontas); nunca concatene valores no SQL. */
+    params?: DuckDBValue[];
+  } = {},
 ): Promise<QueryResult> {
   const timeoutMs = options.timeoutMs ?? LIMITS.timeoutMs;
   const maxRows = Math.min(options.maxRows ?? LIMITS.maxRows, LIMITS.maxRows);
@@ -115,6 +122,7 @@ export async function runReadOnlyQuery(
     try {
       const reader = await connection.runAndReadAll(
         `SELECT * FROM (${trimmed}) AS q LIMIT ${maxRows + 1}`,
+        options.params,
       );
       const rows = reader.getRowObjectsJson();
       const truncated = rows.length > maxRows;

@@ -410,9 +410,9 @@ Critério de troca de A para B: pacote acima de 250 MB ou cold start acima de 3 
 | :--- | :--- |
 | Ingestão | GitHub Actions; DuckDB (extensões `spatial`, `h3`, `httpfs`) |
 | Banco | DuckDB arquivo ou MotherDuck (ADR-001) |
-| Frontend | Next.js (App Router), TypeScript, Tailwind, shadcn/ui, assistant-ui |
+| Frontend | Next.js (App Router), TypeScript, Tailwind; chat com `useChat` do AI SDK e registro próprio de componentes por ferramenta (assistant-ui avaliado e adiado na Fase 3: menos dependências e controle total dos estados das ferramentas) |
 | IA | Vercel AI SDK + OpenRouter (modelos `:free` com fallback) |
-| Visualização | shadcn/ui charts (Recharts), MapLibre (camadas H3, pontos, linhas) |
+| Visualização | Recharts, MapLibre com mapa base OpenFreeMap (sem chave) e células H3 desenhadas com h3-js |
 | Hospedagem | Vercel Hobby |
 
 ### 10.3 Adaptações em relação ao projeto de referência

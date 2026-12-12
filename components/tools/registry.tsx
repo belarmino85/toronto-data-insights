@@ -1,0 +1,37 @@
+"use client";
+
+import type { ReactNode } from "react";
+
+import type { AgentUITools } from "@/lib/tools";
+
+import { DescribeCatalog } from "./describe_catalog";
+import { KpiSummary } from "./kpi_summary";
+import { RankBy } from "./rank_by";
+import { RunQuery } from "./run_query";
+import { ShowOnMap } from "./show_on_map";
+import { SuggestNextSteps } from "./suggest_next_steps";
+import { TrendOverTime } from "./trend_over_time";
+
+type Ctx = { onAsk: (prompt: string) => void };
+type Renderers = { [K in keyof AgentUITools]: (output: AgentUITools[K]["output"], ctx: Ctx) => ReactNode };
+
+/** Um componente por ferramenta, com o mesmo nome (regra 4 do AGENTS.md). */
+export const TOOL_COMPONENTS: Renderers = {
+  describe_catalog: (o) => <DescribeCatalog output={o} />,
+  rank_by: (o) => <RankBy output={o} />,
+  trend_over_time: (o) => <TrendOverTime output={o} />,
+  show_on_map: (o) => <ShowOnMap output={o} />,
+  kpi_summary: (o) => <KpiSummary output={o} />,
+  run_query: (o) => <RunQuery output={o} />,
+  suggest_next_steps: (o, ctx) => <SuggestNextSteps output={o} onAsk={ctx.onAsk} />,
+};
+
+export const TOOL_LABELS: Record<keyof AgentUITools, string> = {
+  describe_catalog: "Lendo o catálogo",
+  rank_by: "Montando o ranking",
+  trend_over_time: "Montando a série temporal",
+  show_on_map: "Montando o mapa",
+  kpi_summary: "Calculando o indicador",
+  run_query: "Executando consulta",
+  suggest_next_steps: "Sugerindo próximos passos",
+};

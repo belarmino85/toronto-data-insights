@@ -1,0 +1,52 @@
+# Perguntas de consulta direta (Fase 3). Cada uma deve ser respondida com a ferramenta
+# esperada (qualquer uma da lista) sobre o dataset esperado. Perguntas de estudo e perguntas
+# ruins entram na Fase 4, com a triagem do Analista.
+- id: d01
+  question: Quantos cortes de vala foram licenciados em 2025, comparado a 2024?
+  expect_tool: [kpi_summary]
+  expect_dataset: utility_cut_permits
+- id: d02
+  question: Quais os 5 wards com mais cortes de vala em 2025?
+  expect_tool: [rank_by]
+  expect_dataset: utility_cut_permits
+- id: d03
+  question: Quais wards têm mais cortes de vala por km de via?
+  expect_tool: [rank_by]
+  expect_dataset: utility_cut_permits
+  expect_input: { normalize: road_km }
+- id: d04
+  question: Quais concessionárias mais abriram vala no ward 10?
+  expect_tool: [rank_by]
+  expect_dataset: utility_cut_permits
+- id: d05
+  question: Como evoluíram os alvarás de construção emitidos por mês desde 2024?
+  expect_tool: [trend_over_time]
+  expect_dataset: building_permits_active
+- id: d06
+  question: Mostre no mapa onde se concentram os cortes de vala em 2025.
+  expect_tool: [show_on_map]
+  expect_dataset: utility_cut_permits
+- id: d07
+  question: Onde estão os projetos de recapeamento de 2026?
+  expect_tool: [show_on_map]
+  expect_dataset: road_resurfacing
+- id: d08
+  question: Quantas pontes estão em condição ruim (Poor)?
+  expect_tool: [rank_by, run_query, kpi_summary]
+  expect_dataset: bridge_structures
+- id: d09
+  question: Quais tipos de obra têm o maior valor declarado nos alvarás de 2025?
+  expect_tool: [rank_by]
+  expect_dataset: building_permits_active
+- id: d10
+  question: Que dados existem sobre projetos de capital?
+  expect_tool: [describe_catalog]
+  expect_dataset: capital_projects
+- id: d11
+  question: Como os cortes de vala da Toronto Hydro e da Enbridge Gas evoluíram mês a mês em 2025?
+  expect_tool: [trend_over_time]
+  expect_dataset: utility_cut_permits
+- id: d12
+  question: Qual o total de unidades habitacionais criadas pelos alvarás de 2025 na cidade?
+  expect_tool: [kpi_summary]
+  expect_dataset: building_permits_active

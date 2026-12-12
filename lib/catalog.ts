@@ -1,0 +1,125 @@
+import "server-only";
+
+import { runReadOnlyQuery } from "./db/connection.ts";
+
+/**
+ * Catálogo lido do banco (tabela catalog_datasets, gerada dos manifestos).
+ * É a única fonte para os enums das ferramentas: um dataset novo aparece no chat sem
+ * mudança de código.
+ */
+
+export type DatasetInfo = {
+  name: string;
+  title: string;
+  description: string;
+  role: "fact" | "reference";
+  spatialCoverage: number | null;
+  temporalCoverage: number | null;
+  tMin: string | null;
+  tMax: string | null;
+  strategy: "point" | "line" | "geo_id_lookup" | "none";
+  granularity: "day" | "month" | "year";
+  idColumn: string | null;
+  metrics: Record<string, string>;
+  /** dimensão -> coluna na tabela de origem */
+  dimensions: Record<string, string>;
+  notes: string[];
+  refresh: string | null;
+};
+
+export type Catalog = {
+  datasets: DatasetInfo[];
+  facts: DatasetInfo[];
+  wards: { ward: string; name: string }[];
+};
+
+type Manifest = {
+  id?: string;
+  space?: { strategy?: DatasetInfo["strategy"] };
+  time?: { granularity?: DatasetInfo["granularity"] };
+  metrics?: Record<string, string>;
+  dimensions?: Record<string, string | { from: string; map: string }>;
+  coverage_notes?: string[];
+  refresh?: string;
+};
+
+let catalogPromise: Promise<Catalog> | null = null;
+
+async function loadCatalog(): Promise<Catalog> {
+  const { rows } = await runReadOnlyQuery(
+    `SELECT name, title_pt, description_pt, role, spatial_coverage, temporal_coverage,
+            CAST(t_min AS VARCHAR) AS t_min, CAST(t_max AS VARCHAR) AS t_max, CAST(manifest AS VARCHAR) AS manifest
+     FROM catalog_datasets ORDER BY name`,
+  );
+  const datasets = rows.map((r): DatasetInfo => {
+    const m = JSON.parse(String(r.manifest)) as Manifest;
+    const dimensions = Object.fromEntries(
+      Object.entries(m.dimensions ?? {}).map(([name, spec]) => [
+        name,
+        typeof spec === "string" ? spec : name,
+      ]),
+    );
+    return {
+      name: String(r.name),
+      title: String(r.title_pt),
+      description: String(r.description_pt),
+      role: r.role === "fact" ? "fact" : "reference",
+      spatialCoverage: r.spatial_coverage === null ? null : Number(r.spatial_coverage),
+      temporalCoverage: r.temporal_coverage === null ? null : Number(r.temporal_coverage),
+      tMin: (r.t_min as string | null) ?? null,
+      tMax: (r.t_max as string | null) ?? null,
+      strategy: m.space?.strategy ?? "none",
+      granularity: m.time?.granularity ?? "day",
+      idColumn: m.id ?? null,
+      metrics: m.metrics ?? {},
+      dimensions,
+      notes: m.coverage_notes ?? [],
+      refresh: m.refresh ?? null,
+    };
+  });
+  const wards = await runReadOnlyQuery(
+    "SELECT ward, min(ward_name) AS name FROM address_points WHERE ward IS NOT NULL GROUP BY ward ORDER BY ward",
+  );
+  return {
+    datasets,
+    facts: datasets.filter((d) => d.role === "fact" && Object.keys(d.metrics).length > 0),
+    wards: wards.rows.map((w) => ({ ward: String(w.ward), name: String(w.name) })),
+  };
+}
+
+export function getCatalog(): Promise<Catalog> {
+  catalogPromise ??= loadCatalog();
+  catalogPromise.catch(() => {
+    catalogPromise = null;
+  });
+  return catalogPromise;
+}
+
+export class CatalogError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "CatalogError";
+  }
+}
+
+/** Confere dataset, métrica e dimensão contra o catálogo (os enums do zod não cruzam campos). */
+export function resolveFact(
+  catalog: Catalog,
+  dataset: string,
+  metric?: string,
+  dimension?: string,
+): DatasetInfo {
+  const info = catalog.facts.find((d) => d.name === dataset);
+  if (!info) throw new CatalogError(`Dataset desconhecido: ${dataset}.`);
+  if (metric && !(metric in info.metrics)) {
+    throw new CatalogError(
+      `A métrica ${metric} não existe em ${dataset}. Disponíveis: ${Object.keys(info.metrics).join(", ")}.`,
+    );
+  }
+  if (dimension && !(dimension in info.dimensions)) {
+    throw new CatalogError(
+      `A dimensão ${dimension} não existe em ${dataset}. Disponíveis: ${Object.keys(info.dimensions).join(", ") || "nenhuma"}.`,
+    );
+  }
+  return info;
+}

@@ -1,0 +1,40 @@
+import "server-only";
+
+import type { InferUITools } from "ai";
+
+import type { Catalog } from "../catalog.ts";
+import { makeDescribeCatalog } from "./describe_catalog.ts";
+import { makeKpiSummary } from "./kpi_summary.ts";
+import { makeRankBy } from "./rank_by.ts";
+import { runQuery } from "./run_query.ts";
+import { makeShowOnMap } from "./show_on_map.ts";
+import { suggestNextSteps } from "./suggest_next_steps.ts";
+import { makeTrendOverTime } from "./trend_over_time.ts";
+
+/**
+ * Ferramentas do agente. Regra do projeto: cada ferramenta tem um componente de mesmo nome
+ * em components/tools/ (registrado em components/tools/registry.tsx).
+ */
+export function buildTools(catalog: Catalog) {
+  return {
+    describe_catalog: makeDescribeCatalog(catalog),
+    rank_by: makeRankBy(catalog),
+    trend_over_time: makeTrendOverTime(catalog),
+    show_on_map: makeShowOnMap(catalog),
+    kpi_summary: makeKpiSummary(catalog),
+    run_query: runQuery,
+    suggest_next_steps: suggestNextSteps,
+  };
+}
+
+export type AgentTools = ReturnType<typeof buildTools>;
+export type AgentUITools = InferUITools<AgentTools>;
+export const TOOL_NAMES = [
+  "describe_catalog",
+  "rank_by",
+  "trend_over_time",
+  "show_on_map",
+  "kpi_summary",
+  "run_query",
+  "suggest_next_steps",
+] as const;

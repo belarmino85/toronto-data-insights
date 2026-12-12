@@ -53,7 +53,8 @@ Leia o [PRD](PRD_Toronto-Generative-UI.md) e o [Roadmap](Roadmap_Toronto-Generat
 npm ci                     # dependências do app
 npm run dev                # http://localhost:3000
 npm run lint
-npm run test:db            # limites do banco (node:test; requer data/toronto.duckdb)
+npm run test:db            # limites do banco e ferramentas do agente (node:test; requer data/toronto.duckdb; roda no CI)
+node scripts/eval-chat.mjs [URL]  # avaliação das perguntas diretas contra um deploy (usa a cota da OpenRouter)
 uv sync                    # dependências da ingestão (pyproject.toml na raiz)
 npm run ingest:test        # testes da ingestão (uv run python -m pytest -q)
 npm run ingest:validate    # valida manifestos, inclusive colunas na fonte

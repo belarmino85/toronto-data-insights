@@ -15,6 +15,7 @@ const nextConfig: NextConfig = {
     "/api/**": [
       ...(process.env.VERCEL ? [] : ["./data/toronto.duckdb"]),
       "./node_modules/@duckdb/node-bindings-linux-x64/**",
+      "./prompts/**",
     ],
   },
   turbopack: {
