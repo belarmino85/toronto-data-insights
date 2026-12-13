@@ -238,6 +238,19 @@ Proposta completa em [`docs/proposta-mesa-de-estudo.md`](docs/proposta-mesa-de-e
 
 ---
 
+## Requisito: idiomas (decidido em 13/12/2026)
+
+O português do Brasil continua o idioma padrão até nova decisão. Por serem dados canadenses, o site precisa funcionar por inteiro também em inglês e francês, as línguas oficiais do Canadá. "Por inteiro" quer dizer:
+
+- Interface: textos, rótulos, avisos, mensagens de erro e ajuda.
+- Respostas da IA, triagem, plano e revisão crítica no idioma escolhido. A regra de nunca usar linguagem causal vale nos três idiomas, com os níveis Descritivo, Associação fraca e Associação consistente traduzidos.
+- Catálogo: títulos e descrições das fontes e o dicionário das colunas. O portal já documenta em inglês; francês e português precisam de tradução revisada, sinalizada como tal.
+- Formatos: números, datas e moeda conforme o idioma (pt-BR, en-CA, fr-CA).
+- Relatório exportado, CSV e caderno.
+- Avaliação: as perguntas de `eval/` também em inglês e francês.
+
+Até a fase de idiomas, código novo deve deixar textos de interface e formatos de número e data num ponto único, em vez de espalhá-los pelos componentes.
+
 ## Próximos passos após a v1 (v1.1)
 
 - `forecast` e `explain_change`
