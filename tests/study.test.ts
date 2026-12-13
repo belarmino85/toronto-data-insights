@@ -49,7 +49,11 @@ describe("estudo: prévia, aprovação e execução", () => {
     assert.ok(preview.records[1].value < result.records[1].value * 0.2, "a prévia lê só uma fração");
     if (result.method !== "co_occurrence") return assert.fail();
     assert.ok(result.co.lift !== null && result.co.chanceRange !== null && result.co.pValue !== null);
-    assert.equal(result.level, "Descritivo");
+    // O nível vem da revisão crítica (review.ts), com o checklist no resultado.
+    assert.ok(["Descritivo", "Associação fraca", "Associação consistente"].includes(result.level));
+    assert.equal(result.review?.level, result.level);
+    assert.ok(result.review?.checks.some((c) => c.id === "teste"));
+    assert.equal(preview.level, "Descritivo", "prévia nunca passa de descritivo");
     const again = await runStudy(catalog, exit, "full", { approved: { rowsFull: plan.cost.rowsFull, dbSecondsFull: plan.cost.dbSecondsFull } });
     assert.equal(again.result.cached, true);
   });
