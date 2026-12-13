@@ -16,6 +16,8 @@ export type RunQueryOutput = {
   truncated: boolean;
   elapsedMs: number;
   cached: boolean;
+  /** versão do banco que respondeu */
+  dataVersion?: string;
   /** papéis das colunas e forma de apresentação, por regras (lib/presentation.ts) */
   roles: ResultColumn[];
   form: Form;

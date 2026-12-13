@@ -39,6 +39,8 @@ export type QueryDataOutput = {
   truncated: boolean;
   cached: boolean;
   elapsedMs: number;
+  /** versão do banco que respondeu */
+  dataVersion?: string;
 };
 
 const filterSchema = z.object({
@@ -144,6 +146,7 @@ export async function executeQuerySpec(catalog: Catalog, { purpose, ...spec }: Q
     truncated: result.truncated,
     cached: result.cached,
     elapsedMs: result.elapsedMs,
+    dataVersion: result.dataVersion,
   };
 
 }

@@ -2,6 +2,7 @@ import { connection, type NextRequest } from "next/server";
 
 import { getCatalog } from "@/lib/catalog";
 import { runAnalyticQuery } from "@/lib/db/connection";
+import { resolveDbSource } from "@/lib/db/source";
 import { clientIp, jsonError, rateLimited } from "@/lib/http/guard";
 import { langFromHeaders, translator } from "@/lib/i18n";
 
@@ -12,8 +13,14 @@ import { langFromHeaders, translator } from "@/lib/i18n";
  * GET /api/wards?lista=1  códigos e nomes dos wards (seletor de região do estudo)
  */
 let cached: Promise<Record<string, string[]>> | null = null;
+let cachedVersion: string | null = null;
 
-function load(): Promise<Record<string, string[]>> {
+async function load(): Promise<Record<string, string[]>> {
+  const { version } = await resolveDbSource();
+  if (cachedVersion !== version) {
+    cachedVersion = version;
+    cached = null;
+  }
   cached ??= runAnalyticQuery(
     `SELECT ward, lower(hex(h3_9)) AS cell FROM normalizers
      WHERE unit_type = 'h3_9' AND ward IS NOT NULL AND h3_9 IS NOT NULL ORDER BY ward`,

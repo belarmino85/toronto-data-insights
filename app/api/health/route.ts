@@ -25,6 +25,8 @@ export async function GET() {
       coldStart,
       dbSource: source.mode,
       dbPathname: source.pathname,
+      dbVersion: source.version,
+      dbPublishedAt: source.publishedAt,
       dbDownloadMs: source.downloadMs,
       dbBytes: source.bytes,
       studySources: loadedStudySources(),

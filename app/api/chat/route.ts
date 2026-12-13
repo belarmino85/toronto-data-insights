@@ -29,6 +29,9 @@ import { fontesInstruction, parseFontes, scopeCatalog } from "@/lib/chat/fontes"
 import { parseRecorte, recorteInstruction } from "@/lib/chat/recorte";
 import { buildTools, TOOL_NAMES } from "@/lib/tools";
 import { withRecorte } from "@/lib/tools/recorte";
+import { withDataVersion } from "@/lib/tools/data_version";
+import { GroundingRecorder, type GroundingReport } from "@/lib/chat/grounding";
+import { resolveDbSource } from "@/lib/db/source";
 import { LANG_FOR_MODEL, langFromHeaders, tr, translator, type Lang } from "@/lib/i18n";
 
 export const maxDuration = 60;
@@ -103,9 +106,14 @@ export async function POST(req: Request) {
   const recorte = parseRecorte(body.recorte, catalog.wards.map((w) => w.ward));
   const wardName = (w: string) => catalog.wards.find((x) => x.ward === w)?.name ?? null;
   const instructions = basePrompt + fontesInstruction(fontes, titleOf) + recorteInstruction(recorte, wardName) + languageInstruction(lang);
-  const tools = withRecorte(buildTools(catalog, lang), recorte, catalog);
+  // Versão dos dados carimbada nas saídas que vão para o caderno (P0-03).
+  const { version: dataVersion } = await resolveDbSource();
+  const tools = withDataVersion(withRecorte(buildTools(catalog, lang), recorte, catalog), dataVersion);
   const { model } = getModel(body.model, { allowPaid });
   const recorder = new TurnRecorder(input.question);
+  // Números do texto final conferidos contra as saídas das ferramentas (lib/chat/grounding.ts).
+  const grounding = new GroundingRecorder();
+  let groundingReport: GroundingReport | null = null;
   const usage = { steps: 0, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, costUsd: 0 };
 
   const result = streamText({
@@ -144,6 +152,7 @@ export async function POST(req: Request) {
     new TransformStream({
       transform(part, controller) {
         if (part.type === "finish") {
+          groundingReport = grounding.report(input.question, lang);
           const summary = recorder.summary();
           const suggestions =
             summary.verdict === "direto" && summary.a
@@ -164,6 +173,7 @@ export async function POST(req: Request) {
           }
         }
         recorder.observe(part as Parameters<TurnRecorder["observe"]>[0]);
+        grounding.observe(part as Parameters<GroundingRecorder["observe"]>[0]);
         if (part.type === "finish-step") {
           usage.steps++;
           usage.inputTokens += part.usage.inputTokens ?? 0;
@@ -183,9 +193,18 @@ export async function POST(req: Request) {
       messageMetadata: ({ part }) => {
         if (part.type !== "finish") return undefined;
         console.info(
-          JSON.stringify({ evt: "chat_turn", stage: researchStage(input.history), queries: recorder.queries, paid: allowPaid, ...usage }),
+          JSON.stringify({
+            evt: "chat_turn",
+            stage: researchStage(input.history),
+            queries: recorder.queries,
+            paid: allowPaid,
+            ...usage,
+            numbersChecked: groundingReport?.checked ?? 0,
+            numbersUnmatched: groundingReport?.unmatched.length ?? 0,
+          }),
         );
-        return secret ? { ctx: signContext(recorder.summary(), secret) } : undefined;
+        const unmatched = groundingReport?.unmatched.length ? { grounding: { unmatched: groundingReport.unmatched.slice(0, 5) } } : {};
+        return secret ? { ctx: signContext(recorder.summary(), secret), ...unmatched } : Object.keys(unmatched).length ? unmatched : undefined;
       },
       onError: (error) => friendlyError(error, lang),
     }),

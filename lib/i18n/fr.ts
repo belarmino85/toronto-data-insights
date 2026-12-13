@@ -533,6 +533,7 @@ const fr: Record<string, string> = {
   "aviso": "avertissement",
   "SQL executado ({n})": "SQL exécuté ({n})",
   "parâmetros:": "paramètres :",
+  "Conferência automática: {lista} não aparece nos resultados consultados nesta resposta (pode ser um cálculo derivado). Confira antes de usar.": "Vérification automatique : {lista} n'apparaît pas dans les résultats consultés pour cette réponse (il peut s'agir d'un calcul dérivé). Vérifiez avant de l'utiliser.",
   "Versão dos dados:": "Version des données :",
   "por ano": "par année",
   "por mês": "par mois",

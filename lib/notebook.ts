@@ -21,6 +21,8 @@ export type NotebookEntry = {
   totalRows: number;
   caveats: string[];
   sql?: string;
+  /** versão do banco de onde veio o resultado (a base é republicada pela ingestão) */
+  dataVersion?: string;
 };
 
 export const NOTEBOOK_TOOLS = ["query_data", "run_query", "rank_by", "trend_over_time", "kpi_summary", "show_on_map", "show_points"] as const;
@@ -51,6 +53,12 @@ function build(meta: Meta, tool: string, title: string, source: string, columns:
 
 /** Retrato de uma saída de ferramenta; null quando a ferramenta não vai para o caderno. */
 export function entryFromTool(tool: string, output: unknown, meta: Meta, lang: Lang = "pt"): NotebookEntry | null {
+  const entry = entryOf(tool, output, meta, lang);
+  const version = entry ? str((output as AnyOut).dataVersion).slice(0, 80) : "";
+  return entry && version ? { ...entry, dataVersion: version } : entry;
+}
+
+function entryOf(tool: string, output: unknown, meta: Meta, lang: Lang): NotebookEntry | null {
   if (!output || typeof output !== "object") return null;
   const t = (k: string, v?: Record<string, string | number>) => tr(lang, k, v);
   const o = output as AnyOut;
@@ -106,7 +114,9 @@ export function toMarkdown(entries: NotebookEntry[], exportedAt: string, lang: L
   entries.forEach((e, i) => {
     out.push(`## ${i + 1}. ${e.title}`, ``);
     if (e.question) out.push(`- ${t("Pergunta:")} ${e.question}`);
-    out.push(`- ${t("Fonte:")} ${e.source || t("não informada")}`, `- ${t("Recorte:")} ${e.recorte}`, `- ${t("Fixado em:")} ${e.at}`, ``);
+    out.push(`- ${t("Fonte:")} ${e.source || t("não informada")}`, `- ${t("Recorte:")} ${e.recorte}`, `- ${t("Fixado em:")} ${e.at}`);
+    if (e.dataVersion) out.push(`- ${t("Versão dos dados:")} ${e.dataVersion}`);
+    out.push(``);
     if (e.columns.length) {
       out.push(`| ${e.columns.map((c) => mdCell(c)).join(" | ")} |`, `| ${e.columns.map(() => "---").join(" | ")} |`);
       for (const r of e.rows.slice(0, MD_ROWS)) out.push(`| ${r.map(mdCell).join(" | ")} |`);

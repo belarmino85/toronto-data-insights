@@ -82,8 +82,7 @@ const cache = new Map<string, StudyResult>();
 const CACHE_MAX = 100;
 
 async function dataVersion(): Promise<string> {
-  const source = await resolveDbSource();
-  return source.pathname ?? source.path;
+  return (await resolveDbSource()).version;
 }
 
 /**

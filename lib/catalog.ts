@@ -1,6 +1,7 @@
 import "server-only";
 
 import { runReadOnlyQuery, loadStudySources } from "./db/connection.ts";
+import { resolveDbSource } from "./db/source.ts";
 import { getStudyManifest } from "./db/study.ts";
 import { studyDatasetInfo } from "./db/study_sql.ts";
 import { localizeCatalog } from "./i18n/catalog.ts";
@@ -105,6 +106,8 @@ type Manifest = {
 };
 
 let catalogPromise: Promise<Catalog> | null = null;
+/** Versão do banco de onde veio o catálogo em memória: banco novo, catálogo novo (cobertura, linhas). */
+let catalogVersion: string | null = null;
 
 async function loadCatalog(): Promise<Catalog> {
   const { rows } = await runReadOnlyQuery(
@@ -188,11 +191,19 @@ async function loadCatalog(): Promise<Catalog> {
   };
 }
 
-export function getCatalog(): Promise<Catalog> {
-  catalogPromise ??= loadCatalog();
-  catalogPromise.catch(() => {
+export async function getCatalog(): Promise<Catalog> {
+  const { version } = await resolveDbSource();
+  if (catalogVersion !== version) {
+    catalogVersion = version;
     catalogPromise = null;
-  });
+  }
+  if (!catalogPromise) {
+    const p = loadCatalog();
+    catalogPromise = p;
+    p.catch(() => {
+      if (catalogPromise === p) catalogPromise = null;
+    });
+  }
   return catalogPromise;
 }
 

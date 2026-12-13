@@ -57,37 +57,62 @@ export class QueryTimeoutError extends Error {
   }
 }
 
-let instancePromise: Promise<DuckDBInstance> | null = null;
+/** Consultas em curso na instância que sai terminam em até 20 s (tempo máximo por consulta). */
+const CLOSE_AFTER_MS = 60_000;
 
-async function getInstance(): Promise<DuckDBInstance> {
-  if (extended) return extended.instance;
-  return getCoreInstance();
+function closeLater(instance: Promise<DuckDBInstance>) {
+  setTimeout(() => void instance.then((i) => i.closeSync()).catch(() => {}), CLOSE_AFTER_MS).unref?.();
 }
 
-async function getCoreInstance(): Promise<DuckDBInstance> {
+let core: { path: string; instance: Promise<DuckDBInstance> } | null = null;
+
+/**
+ * Instância usada pela consulta. Quando a versão do banco muda (source.ts relê o ponteiro), a
+ * instância do núcleo é recriada sobre o arquivo novo; a do estudo, que anexa o núcleo, é
+ * reconstruída com as mesmas fontes Study na primeira consulta depois da troca.
+ */
+async function getInstance(): Promise<DuckDBInstance> {
+  const source = await resolveDbSource();
+  if (extended && extended.corePath !== source.path) {
+    await loadStudySources(extended.entries).catch(() => {});
+  }
+  if (extended?.corePath === source.path) return extended.instance;
+  return getCoreInstance(source.path);
+}
+
+async function getCoreInstance(target: string): Promise<DuckDBInstance> {
+  if (core?.path === target) return core.instance;
   // As travas valem para a instância inteira: `lock_configuration` é global no DuckDB,
   // então tudo é definido aqui, na criação, e nenhuma conexão consegue alterar depois.
-  instancePromise ??= resolveDbSource().then((source) =>
-    DuckDBInstance.create(source.path, {
-      access_mode: "READ_ONLY",
-      threads: String(LIMITS.threads),
-      memory_limit: LIMITS.memoryLimit,
-      enable_external_access: "false",
-      autoinstall_known_extensions: "false",
-      autoload_known_extensions: "false",
-      lock_configuration: "true",
-    }),
-  );
-  instancePromise.catch(() => {
-    instancePromise = null;
+  const instance = DuckDBInstance.create(target, {
+    access_mode: "READ_ONLY",
+    threads: String(LIMITS.threads),
+    memory_limit: LIMITS.memoryLimit,
+    enable_external_access: "false",
+    autoinstall_known_extensions: "false",
+    autoload_known_extensions: "false",
+    lock_configuration: "true",
   });
-  return instancePromise;
+  const previous = core;
+  const next = { path: target, instance };
+  core = next;
+  // A anterior só fecha depois que a nova abriu; se a nova falhar, a anterior volta a valer e a
+  // próxima requisição tenta de novo.
+  instance.then(
+    () => {
+      if (previous) closeLater(previous.instance);
+    },
+    () => {
+      if (core === next) core = previous;
+    },
+  );
+  return instance;
 }
 
 /** Tipos de coluna e dimensões automáticas de uma fonte Study carregada. */
 export type StudyMeta = { columnTypes: Record<string, string>; dimensions: Record<string, string>; coverage: Record<string, number> };
 
-type Extended = { key: string; entries: StudyEntry[]; instance: Promise<DuckDBInstance>; meta: Promise<Map<string, StudyMeta>> };
+type Extended = { key: string; corePath: string; entries: StudyEntry[]; instance: Promise<DuckDBInstance>; meta: Promise<Map<string, StudyMeta>> };
 let extended: Extended | null = null;
 let building: Promise<unknown> = Promise.resolve();
 
@@ -181,16 +206,16 @@ export function loadStudySources(entries: readonly StudyEntry[]): Promise<Map<st
     const byName = new Map([...(extended?.entries ?? []), ...entries].map((e) => [e.name, e]));
     const present = await presentStudyFiles([...byName.values()]);
     const list = [...byName.values()].filter((e) => present.has(e.name)).sort((a, b) => a.name.localeCompare(b.name));
-    const key = list.map((e) => `${e.name}:${present.get(e.name)}`).join("|");
+    // A versão do núcleo entra na chave: banco novo, instância do estudo nova.
+    const source = await resolveDbSource();
+    const key = [source.path, ...list.map((e) => `${e.name}:${present.get(e.name)}`)].join("|");
     if (extended?.key === key) return extended.meta;
-    const core = await resolveDbSource();
-    const built = buildStudyInstance(core.path, list.map((entry) => ({ entry, path: present.get(entry.name)! })));
-    const next: Extended = { key, entries: list, instance: built.then((b) => b.instance), meta: built.then((b) => b.meta) };
+    const built = buildStudyInstance(source.path, list.map((entry) => ({ entry, path: present.get(entry.name)! })));
+    const next: Extended = { key, corePath: source.path, entries: list, instance: built.then((b) => b.instance), meta: built.then((b) => b.meta) };
     await next.meta;
     const previous = extended;
     extended = next;
-    // Consultas em curso na instância anterior terminam em até 20 s (tempo máximo por consulta).
-    if (previous) setTimeout(() => void previous.instance.then((i) => i.closeSync()).catch(() => {}), 60_000).unref?.();
+    if (previous) closeLater(previous.instance);
     return next.meta;
   });
   building = job.catch(() => {});

@@ -45,6 +45,20 @@ const EXAMPLES = [
 type Ctx = { onAsk: (p: string) => void; onDraft: (t: string) => void };
 type Pin = { id: string; question: string; pinned: boolean; onPin: (tool: string, output: unknown) => void; onArtifact: (output: QueryDataOutput) => void };
 
+/** Aviso da conferência automática: números do texto que não aparecem nos resultados do turno. */
+function UnmatchedNumbers({ metadata }: { metadata: unknown }) {
+  const { t } = useI18n();
+  const list = (metadata as { grounding?: { unmatched?: unknown } } | undefined)?.grounding?.unmatched;
+  if (!Array.isArray(list) || list.length === 0) return null;
+  const values = list.filter((v): v is string => typeof v === "string").slice(0, 5);
+  if (!values.length) return null;
+  return (
+    <p className="mt-1 text-xs text-muted">
+      {t("Conferência automática: {lista} não aparece nos resultados consultados nesta resposta (pode ser um cálculo derivado). Confira antes de usar.", { lista: values.join("; ") })}
+    </p>
+  );
+}
+
 function ToolPart({ part, ctx, pin }: { part: ChatMessage["parts"][number]; ctx: Ctx; pin: Pin }) {
   const { t } = useI18n();
   if (!part.type.startsWith("tool-")) return null;
@@ -283,6 +297,7 @@ export function ChatApp({ models }: { models: string[] }) {
                   <ToolPart key={i} part={part} ctx={ctx} pin={pinFor(`${m.id}:${i}`, questionBefore(mi))} />
                 ),
               )}
+              {m.role === "assistant" && <UnmatchedNumbers metadata={m.metadata} />}
             </div>
           </div>
         ))}

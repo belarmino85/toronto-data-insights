@@ -533,6 +533,7 @@ const en: Record<string, string> = {
   "aviso": "warning",
   "SQL executado ({n})": "SQL run ({n})",
   "parâmetros:": "parameters:",
+  "Conferência automática: {lista} não aparece nos resultados consultados nesta resposta (pode ser um cálculo derivado). Confira antes de usar.": "Automatic check: {lista} does not appear in the results queried for this answer (it may be a derived calculation). Check before using.",
   "Versão dos dados:": "Data version:",
   "por ano": "per year",
   "por mês": "per month",
