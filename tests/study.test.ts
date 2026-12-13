@@ -28,23 +28,25 @@ const exit: PlanInput = {
 
 describe("estudo: prévia, aprovação e execução", () => {
   it("prévia em amostra de unidades, sem faixa do acaso nem valor-p", async () => {
-    const { plan, result } = await runStudy(catalog, exit, "preview");
+    const { result } = await runStudy(catalog, exit, "preview");
     assert.equal(result.mode, "preview");
     assert.equal(result.method, "co_occurrence");
     if (result.method !== "co_occurrence") return;
     assert.equal(result.co.chanceRange, null);
     assert.equal(result.co.pValue, null);
     assert.ok(result.co.observed > 0);
-    assert.ok(result.records[1].value < plan.cost.rowsFull * 0.2, "a prévia lê só uma fração");
     assert.ok(result.queries.every((q) => q.sql.includes("hash(")));
   });
 
   it("execução completa exige o custo aprovado e devolve a faixa do acaso", async () => {
     await assert.rejects(runStudy(catalog, exit, "full"), StudyError);
     await assert.rejects(runStudy(catalog, exit, "full", { approved: { rowsFull: 10, dbSecondsFull: 0.1 } }), /custo mudou/);
-    const { plan } = await runStudy(catalog, exit, "preview");
+    const { plan, result: preview } = await runStudy(catalog, exit, "preview");
     const { result } = await runStudy(catalog, exit, "full", { approved: { rowsFull: plan.cost.rowsFull, dbSecondsFull: plan.cost.dbSecondsFull } });
     assert.equal(result.mode, "full");
+    // Compara com a execução completa, não com a estimativa de custo: a estimativa supõe registros
+    // espalhados por igual na cobertura da fonte e fica baixa quando eles se concentram no fim.
+    assert.ok(preview.records[1].value < result.records[1].value * 0.2, "a prévia lê só uma fração");
     if (result.method !== "co_occurrence") return assert.fail();
     assert.ok(result.co.lift !== null && result.co.chanceRange !== null && result.co.pValue !== null);
     assert.equal(result.level, "Descritivo");
