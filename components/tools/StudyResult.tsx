@@ -115,6 +115,7 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
           <p className="mb-1 text-xs text-muted">
             {t("{a} em t contra {b} em t + defasagem ({unidade})", { a: l.a, b: l.b, unidade: l.unitLabel })} · {t("{n} unidades, {p} períodos", { n: l.units, p: l.periods })} · {t("maior correlação em")}{" "}
             {l.bestLag ?? "-"} ({num(l.bestR)})
+            {l.bestPValue != null && <> · {t("valor-p corrigido pelas {n} defasagens: {p}", { n: l.lags.length, p: num(l.bestPValue, 3) })}</>}
           </p>
           {asTable ? (
             <Table head={[t("Defasagem"), t("Correlação"), t("Acaso de"), t("Acaso até")]} rows={l.lags.map((x) => [String(x.lag), x.r ?? "-", x.lo ?? "-", x.hi ?? "-"])} />
@@ -168,7 +169,7 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
       return (
         <>
           <p className="mb-1 text-xs text-muted">
-            {a.source}: {t("{n} de {total} combinações acima de 3 desvios", { n: a.flagged, total: a.tested })}
+            {a.source}: {t("{n} de {total} combinações acima de 3 desvios e da correção para comparações múltiplas", { n: a.flagged, total: a.tested })}
           </p>
           {a.series && !asTable && (
             <div className="h-44 text-xs">

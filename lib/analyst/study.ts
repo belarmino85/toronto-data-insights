@@ -54,7 +54,7 @@ export type StudyResult = Base &
       }
     | {
         method: "lead_lag";
-        lag: { a: string; b: string; unitLabel: string; units: number; periods: number; bestLag: number | null; bestR: number | null; lags: { lag: number; r: number | null; lo: number | null; hi: number | null }[] };
+        lag: { a: string; b: string; unitLabel: string; units: number; periods: number; bestLag: number | null; bestR: number | null; bestPValue?: number | null; maxHi?: number | null; lags: { lag: number; r: number | null; lo: number | null; hi: number | null }[] };
       }
     | {
         method: "correlate";
@@ -62,7 +62,7 @@ export type StudyResult = Base &
       }
     | {
         method: "anomalies";
-        anom: { source: string; tested: number; flagged: number; items: { unit: string; period: string; value: number; baseline: number; lastYear: number | null; score: number }[]; series: { unit: string; points: { period: string; value: number }[] } | null };
+        anom: { source: string; tested: number; flagged: number; aboveThreshold?: number; items: { unit: string; period: string; value: number; baseline: number; lastYear: number | null; score: number; qValue?: number }[]; series: { unit: string; points: { period: string; value: number }[] } | null };
       }
     | { method: "descriptive"; desc: { source: string; normalizeLabel: string; items: { unit: string; value: number; rate: number | null }[] } }
   );
@@ -228,6 +228,9 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
       if (periods.length < maxLag + 6) base.warnings.push(t("Série curta ({n} períodos) para defasagens de até {max}.", { n: periods.length, max: maxLag }));
       base.caveats.push(t("Correlação depois de remover o nível de cada unidade e o padrão comum de cada período (sazonalidade e tendência da cidade)."));
       base.caveats.push(t("Só entram unidades com registros das duas fontes no período ({n}).", { n: units.length }));
+      if (!preview && s.bestPValue !== null) {
+        base.caveats.push(t("O melhor atraso foi escolhido entre {n} defasagens: o valor-p compara com o maior valor do acaso entre todas elas.", { n: s.lags.length }));
+      }
       return {
         ...base,
         method: "lead_lag",
@@ -239,6 +242,8 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
           periods: s.periods,
           bestLag: s.bestLag,
           bestR: s.bestR,
+          bestPValue: preview ? null : s.bestPValue,
+          maxHi: preview ? null : s.maxHi,
           lags: s.lags.map((l) => (preview ? { ...l, lo: null, hi: null } : l)),
         },
       };
@@ -294,7 +299,14 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
       if (s.tested === 0) base.warnings.push(t("Nenhuma série com histórico de 12 meses no período."));
       if (spec.sources.length > 1) base.caveats.push(t("Anomalias calculadas só para {fonte}.", { fonte: title(spec.sources[0].dataset) }));
       base.caveats.push(t("Desvio contra a média dos 12 meses anteriores (desvio mínimo de raiz da média); quedas só contam onde a média é de pelo menos 5."));
-      base.caveats.push(t("{n} de {total} combinações de {unidade} e mês passaram de 3 desvios; com muitas combinações, algumas passam por acaso.", { n: s.flagged, total: s.tested, unidade: unitWord }));
+      base.caveats.push(
+        t("{n} de {total} combinações de {unidade} e mês passaram de 3 desvios; {k} continuam depois da correção para comparações múltiplas (taxa de falsas descobertas de 5%).", {
+          n: s.aboveThreshold,
+          total: s.tested,
+          unidade: unitWord,
+          k: s.flagged,
+        }),
+      );
       return {
         ...base,
         method: "anomalies",
@@ -302,6 +314,7 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
           source: title(spec.sources[0].dataset),
           tested: s.tested,
           flagged: s.flagged,
+          aboveThreshold: s.aboveThreshold,
           items: s.items.map((i) => ({ ...i, period: label(i.period) })),
           series: top
             ? {

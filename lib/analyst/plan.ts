@@ -139,6 +139,42 @@ function fractionInPeriod(d: DatasetInfo, from: string, to: string): number {
   return Math.min(months(lo, hi) / total, 1);
 }
 
+const ymd = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d)).toISOString().slice(0, 10);
+
+/** Início da próxima unidade de tempo inteira, se `date` não for o início de uma. */
+function ceilStart(date: string, unit: "month" | "year"): string {
+  const [y, m, d] = date.split("-").map(Number);
+  if (unit === "year") return m === 1 && d === 1 ? date : ymd(y + 1, 1, 1);
+  return d === 1 ? date : ymd(y, m + 1, 1);
+}
+
+/** Fim da unidade de tempo inteira anterior, se `date` não for o fim de uma. */
+function floorEnd(date: string, unit: "month" | "year"): string {
+  const [y, m] = date.split("-").map(Number);
+  if (unit === "year") return date.slice(5) === "12-31" ? date : ymd(y - 1, 12, 31);
+  const end = ymd(y, m + 1, 0);
+  return date === end ? date : ymd(y, m, 0);
+}
+
+/**
+ * Interseção do período pedido com a cobertura de cada fonte datada; null se não houver.
+ * Uma borda que veio da cobertura de uma fonte (dados até o dia 14, por exemplo) recua para a
+ * unidade de tempo inteira, porque o último mês parcial pareceria uma queda; se isso esvaziar o
+ * período, fica a borda parcial.
+ */
+export function commonPeriod(infos: DatasetInfo[], period: { from: string; to: string }, unit: "month" | "year"): { from: string; to: string } | null {
+  let from = period.from;
+  let to = period.to;
+  for (const d of infos) {
+    if (d.tMin && d.tMin > from) from = d.tMin;
+    if (d.tMax && d.tMax < to) to = d.tMax;
+  }
+  if (from > to) return null;
+  const snappedFrom = from === period.from ? from : ceilStart(from, unit);
+  const snappedTo = to === period.to ? to : floorEnd(to, unit);
+  return snappedFrom <= snappedTo ? { from: snappedFrom, to: snappedTo } : { from, to };
+}
+
 function sampleFor(method: Method, spatial: SpatialUnit, time: TimeUnit, t: T): Sample {
   if (method === "co_occurrence" || (method === "correlate" && spatial === "h3_9")) {
     return {
@@ -178,7 +214,7 @@ export function buildPlan(catalog: Catalog, input: PlanInput, lang: Lang = "pt")
   const corrections: string[] = [];
   const risks: string[] = [];
   if (input.sources.length === 0) throw new PlanError("O plano precisa de pelo menos uma fonte.");
-  const period = { from: periodStart(input.period.from), to: periodEnd(input.period.to) };
+  let period = { from: periodStart(input.period.from), to: periodEnd(input.period.to) };
   if (period.from > period.to) throw new PlanError("Período invertido: from depois de to.");
 
   const infos = input.sources.map((s) => {
@@ -233,6 +269,18 @@ export function buildPlan(catalog: Catalog, input: PlanInput, lang: Lang = "pt")
     if (fractionInPeriod(d, period.from, period.to) === 0) {
       throw new PlanError("{fonte} não tem dados entre {de} e {ate} (cobre {min} a {max}).", { fonte: d.name, de: input.period.from, ate: input.period.to, min: d.tMin ?? "-", max: d.tMax ?? "-" });
     }
+  }
+
+  // Período comum: só o trecho em que todas as fontes datadas têm dados. Fora dele, a fonte sem
+  // dados entra como zero (meses ainda não publicados, série que começa depois) e cria uma queda
+  // ou um pico que não existe. A borda recortada fica na unidade de tempo inteira mais próxima.
+  const common = commonPeriod(infos, period, input.time_unit === "year" ? "year" : "month");
+  if (!common) {
+    throw new PlanError("As fontes não têm período em comum entre {de} e {ate}.", { de: input.period.from, ate: input.period.to });
+  }
+  if (common.from !== period.from || common.to !== period.to) {
+    corrections.push(t("Período recortado para {de} a {ate}, o trecho em que todas as fontes têm dados.", { de: common.from, ate: common.to }));
+    period = common;
   }
 
   // Normalização obrigatória ao comparar áreas entre si. Coocorrência, defasagem e anomalias

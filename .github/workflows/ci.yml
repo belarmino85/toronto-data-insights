@@ -1,0 +1,56 @@
+name: CI
+
+# Verificacao rapida em todo push e pull request, sem banco e sem LLM: lint, tipos, testes
+# unitarios do app (regras do Analista, consultas, idiomas) e testes da ingestao.
+# Os testes que precisam de data/toronto.duckdb (npm run test:db) continuam nos workflows
+# que geram o banco (phase1-poc.yml e ingest.yml).
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Tipos
+        run: npx tsc --noEmit -p .
+
+      - name: Testes unitarios
+        run: npm run test:unit
+
+  ingestao:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+
+      - name: Testes da ingestao
+        run: |
+          uv sync
+          uv run python -m pytest -q

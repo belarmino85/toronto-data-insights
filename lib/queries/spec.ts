@@ -58,7 +58,8 @@ export type QuerySpec = {
 
 export type ColumnRole = "categoria" | "tempo" | "ward" | "celula" | "medida";
 export type BuiltQuery = Query & {
-  columns: { name: string; label: string; role: ColumnRole; unit?: string }[];
+  /** `normalized`: medida dividida pelo tamanho da unidade (marca independente do idioma do rótulo) */
+  columns: { name: string; label: string; role: ColumnRole; unit?: string; normalized?: boolean }[];
   treatments: string[];
   usedColumns: string[];
   timeKey: boolean;
@@ -402,7 +403,7 @@ LIMIT ${limit}`;
       ...measures.map((m) => ({ name: m.name, label: m.label, role: "medida" as const, unit: m.unit })),
       ...(hasCount ? [] : [{ name: "registros", label: tt("Registros"), role: "medida" as const }]),
       ...(guarded ? [{ name: "linhas_no_calculo", label: tt("Linhas no cálculo"), role: "medida" as const }] : []),
-      ...(rate ? [{ name: rate.name, label: rate.label, role: "medida" as const, unit: tt("taxa") }] : []),
+      ...(rate ? [{ name: rate.name, label: rate.label, role: "medida" as const, unit: tt("taxa"), normalized: true }] : []),
     ],
     treatments: [...new Set(treatments)],
     usedColumns: [...used].filter((c) => !isVirtual(c)),

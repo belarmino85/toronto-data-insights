@@ -108,15 +108,22 @@ describe("apresentação por regras", () => {
       "linha",
     );
     assert.equal(choosePresentation([{ name: "c", role: "celula" }, m("n")], [{ c: "x", n: 1 }]), "mapa");
-    assert.equal(choosePresentation([{ name: "ward", role: "ward" }, m("n")], Array(25).fill({ ward: "01", n: 1 })), "mapa");
+    assert.equal(choosePresentation([{ name: "ward", role: "ward" }, m("n")], Array(25).fill({ ward: "01", n: 1 })), "tabela", "contagem bruta por ward não vira mapa");
+    assert.equal(
+      choosePresentation([{ name: "ward", role: "ward" }, m("n"), { name: "por_km2", role: "medida", normalized: true }], Array(25).fill({ ward: "01", n: 1, por_km2: 2 })),
+      "mapa",
+    );
     assert.equal(choosePresentation([{ name: "ward", role: "ward" }, m("n")], Array(5).fill({ ward: "01", n: 1 })), "barras");
-    assert.equal(mainMeasure([m("n"), { name: "n_area", role: "medida", unit: "taxa" }])?.name, "n_area");
+    assert.equal(mainMeasure([m("n"), { name: "n_area", role: "medida", unit: "rate", normalized: true }])?.name, "n_area", "marca independente do idioma");
+    assert.equal(mainMeasure([m("n"), { name: "n_area", role: "medida", unit: "taxa" }])?.name, "n", "rótulo sem marca não conta como taxa");
     assert.equal(choosePresentation([m("n")], []), "tabela");
   });
   it("deduz os papéis das colunas de uma consulta livre", () => {
     const roles = inferRoles(["n", "client_group", "month"], [{ n: "3", client_group: "Bell", month: "2025-01" }]);
     assert.deepEqual(roles.map((r) => `${r.name}:${r.role}`), ["client_group:categoria", "month:tempo", "n:medida"]);
     assert.deepEqual(inferRoles(["ano", "total"], [{ ano: 2024, total: 10 }, { ano: 2025, total: 12 }]).map((r) => r.role), ["tempo", "medida"]);
+    const rate = inferRoles(["ward", "n", "cortes_por_km2"], [{ ward: "01", n: 4, cortes_por_km2: 1.5 }]);
+    assert.deepEqual(rate.map((r) => [r.name, r.normalized ?? false]), [["ward", false], ["n", false], ["cortes_por_km2", true]]);
   });
 });
 

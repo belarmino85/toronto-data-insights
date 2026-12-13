@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { buildPlan, PlanError, type PlanInput } from "../lib/analyst/plan.ts";
+import { buildPlan, commonPeriod, PlanError, type PlanInput } from "../lib/analyst/plan.ts";
 import { trimHistory } from "../lib/chat/history.ts";
-import { anomalies, coOccurrence, correlate, leadLag, rng, type UnitPeriodCount } from "../lib/analyst/stats.ts";
+import { anomalies, benjaminiHochberg, coOccurrence, correlate, leadLag, rng, twoSidedP, type UnitPeriodCount } from "../lib/analyst/stats.ts";
 import { choosePresentation } from "../lib/analyst/presentation.ts";
 import { MAX_QUERIES_PER_TURN, MAX_STEPS, routeNextStep } from "../lib/analyst/routing.ts";
 import { answeredAndSuggested } from "../lib/chat/stop.ts";
@@ -307,6 +307,20 @@ describe("plano: correções para a execução", () => {
     assert.deepEqual(buildPlan(catalog, p.spec).spec, p.spec);
   });
 
+  it("recorta o período ao trecho em que todas as fontes têm dados", () => {
+    const wide = buildPlan(catalog, { ...base, method: "correlate", sources: [{ dataset: "cuts", metric: "cuts" }, { dataset: "permits", metric: "permits" }], spatial_unit: "ward", time_unit: "month", period: { from: "2020", to: "2026" } });
+    assert.deepEqual(wide.spec.period, { from: "2024-01-01", to: "2026-12-31" });
+    assert.ok(wide.corrections.some((c) => /recortado/.test(c)));
+    assert.deepEqual(buildPlan(catalog, wide.spec).spec.period, wide.spec.period, "revalidar não recorta de novo");
+    // Fonte publicada até o dia 14: o mês parcial sai, porque pareceria uma queda
+    const late = ds({ name: "late", tMin: "2023-03-10", tMax: "2025-06-14" });
+    assert.deepEqual(commonPeriod([facts[0], late], { from: "2024-01-01", to: "2026-12-31" }, "month"), { from: "2024-01-01", to: "2025-05-31" });
+    assert.deepEqual(commonPeriod([late], { from: "2023-01-01", to: "2023-12-31" }, "month"), { from: "2023-04-01", to: "2023-12-31" });
+    // Ano parcial: recuar esvaziaria o período, então a borda parcial fica
+    assert.deepEqual(commonPeriod([late], { from: "2025-01-01", to: "2025-12-31" }, "year"), { from: "2025-01-01", to: "2025-06-14" });
+    assert.equal(commonPeriod([facts[0], ds({ name: "old", tMin: "2010-01-01", tMax: "2012-12-31" })], { from: "2010-01-01", to: "2026-12-31" }, "month"), null);
+  });
+
   it("filtro na célula vira ward; anomalia exige mês; um filtro por fonte", () => {
     const f = buildPlan(catalog, { ...base, method: "correlate", sources: [{ dataset: "cuts", metric: "cuts", filters: [{ dimension: "client_group", value: "x" }] }, { dataset: "permits", metric: "permits" }], time_unit: "month", period: { from: "2025", to: "2025" } });
     assert.equal(f.spec.spatial_unit, "ward");
@@ -370,9 +384,13 @@ describe("métodos com efeito sintético conhecido", () => {
     assert.equal(s.bestLag, 3);
     const peak = s.lags[3];
     assert.ok((peak.r as number) > (peak.hi as number));
+    assert.ok((s.bestPValue as number) <= 0.02, `p ${s.bestPValue}`);
+    assert.ok((s.bestR as number) > (s.maxHi as number));
     const n = lagData(false);
     const z = leadLag(n.a, n.b, { maxLag: 6, permutations: 99, seed: 1 });
     assert.ok(Math.abs(z.bestR as number) < 0.2, `r ${z.bestR}`);
+    // Escolher o maior de 7 picos de ruído não pode parecer achado depois da correção pelo máximo
+    assert.ok((z.bestPValue as number) > 0.05, `p ${z.bestPValue}`);
     // Uma série só (cidade): o pico continua em 3 e o acaso vem do deslocamento circular
     const one = leadLag([e.a[0]], [e.b[0]], { maxLag: 6, permutations: 99, seed: 1 });
     assert.equal(one.bestLag, 3);
@@ -395,10 +413,25 @@ describe("métodos com efeito sintético conhecido", () => {
     const series = new Map<string, Map<number, number>>();
     for (let u = 0; u < 50; u++) series.set(`u${u}`, new Map(Array.from({ length: 36 }, (_, t) => [t, int(r, 7, 13)] as [number, number])));
     assert.equal(anomalies(series, { from: 12, to: 35, threshold: 3, limit: 5 }).flagged, 0);
+    // Limiar baixo em 1.200 combinações de ruído largo: muitas passam do limiar, nenhuma sobrevive à correção
+    const wide = new Map<string, Map<number, number>>();
+    for (let u = 0; u < 50; u++) wide.set(`w${u}`, new Map(Array.from({ length: 36 }, (_, t) => [t, int(r, 0, 20)] as [number, number])));
+    const loose = anomalies(wide, { from: 12, to: 35, threshold: 1, limit: 5 });
+    assert.ok(loose.aboveThreshold > 100, `acima do limiar: ${loose.aboveThreshold}`);
+    assert.equal(loose.flagged, 0);
     series.get("u7")!.set(30, 40);
     const s = anomalies(series, { from: 12, to: 35, threshold: 3, limit: 5 });
     assert.equal(s.items[0].unit, "u7");
     assert.equal(s.items[0].period, 30);
+    assert.ok(s.items[0].qValue < 0.05);
+  });
+
+  it("valor-p bilateral e ajuste de Benjamini-Hochberg", () => {
+    assert.ok(Math.abs(twoSidedP(1.959964) - 0.05) < 1e-5);
+    assert.ok(Math.abs(twoSidedP(-3) - 0.0026998) < 1e-6);
+    assert.deepEqual(benjaminiHochberg([0.01, 0.04, 0.03, 0.005]).map((v) => Math.round(v * 1e6) / 1e6), [0.02, 0.04, 0.04, 0.02]);
+    // Testes sem valor-p guardado contam em m
+    assert.deepEqual(benjaminiHochberg([0.01], 10), [0.1]);
   });
 });
 

@@ -78,7 +78,9 @@ describe("artefatos: recorte", () => {
 
 describe("artefatos: formas e navegador", () => {
   it("formas pelas colunas do resultado", () => {
-    assert.deepEqual(formsFor([{ role: "ward" }, { role: "medida" }]), ["auto", "tabela", "barras", "mapa"]);
+    assert.deepEqual(formsFor([{ role: "ward" }, { role: "medida", normalized: true }]), ["auto", "tabela", "barras", "mapa"]);
+    assert.deepEqual(formsFor([{ role: "ward" }, { role: "medida" }]), ["auto", "tabela", "barras"], "contagem bruta por ward não vira mapa");
+    assert.deepEqual(formsFor([{ role: "celula" }, { role: "medida" }]), ["auto", "tabela", "barras", "mapa"]);
     assert.deepEqual(formsFor([{ role: "tempo" }, { role: "medida" }]), ["auto", "tabela", "linha"]);
     assert.deepEqual(formsFor([{ role: "medida" }]), ["auto", "tabela", "numero"]);
     assert.equal(effectiveForm("mapa", "barras", [{ role: "tempo" }, { role: "medida" }]), "barras", "forma que não cabe volta à automática");

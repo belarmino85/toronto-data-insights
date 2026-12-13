@@ -202,6 +202,13 @@ export type LeadLagStats = {
   lags: { lag: number; r: number | null; lo: number | null; hi: number | null }[];
   bestLag: number | null;
   bestR: number | null;
+  /**
+   * Valor-p do melhor atraso contra o máximo do acaso entre todas as defasagens testadas: escolher o
+   * maior de vários picos favorece o acaso, e a faixa de cada defasagem sozinha não leva isso em conta.
+   */
+  bestPValue: number | null;
+  /** Percentil 95 do maior valor do acaso entre as defasagens (limiar para o melhor atraso). */
+  maxHi: number | null;
   units: number;
   periods: number;
   permutations: number;
@@ -277,14 +284,26 @@ export function leadLag(a: number[][], b: number[][], opts: { maxLag: number; pe
         )
       : [];
   const lags = [];
+  const nPerm = many ? orders.length : shifted.length;
+  // Maior correlação do acaso entre todas as defasagens, por permutação (correção pelo máximo)
+  const maxNull = new Array<number>(nPerm).fill(-Infinity);
+  let bestRaw = -Infinity;
   for (let k = 0; k <= maxLag; k++) {
     const r = lagCorr(A, B, k);
-    const nulls = (many ? orders.map((o) => lagCorr(A, B, k, o)) : shifted.map((bs) => lagCorr(A, bs, k))).filter(Number.isFinite);
+    if (Number.isFinite(r) && r > bestRaw) bestRaw = r;
+    const perm = many ? orders.map((o) => lagCorr(A, B, k, o)) : shifted.map((bs) => lagCorr(A, bs, k));
+    perm.forEach((v, i) => {
+      if (Number.isFinite(v) && v > maxNull[i]) maxNull[i] = v;
+    });
+    const nulls = perm.filter(Number.isFinite);
     lags.push({ lag: k, r: round(r), lo: nulls.length ? round(quantile(nulls, 0.025)) : null, hi: nulls.length ? round(quantile(nulls, 0.975)) : null });
   }
   const valid = lags.filter((l) => l.r !== null);
   const best = valid.length ? valid.reduce((m, l) => ((l.r as number) > (m.r as number) ? l : m)) : null;
-  return { lags, bestLag: best?.lag ?? null, bestR: best?.r ?? null, units: a.length, periods: T, permutations: many ? orders.length : shifted.length };
+  const maxes = maxNull.filter(Number.isFinite);
+  const bestPValue = best && maxes.length ? round((1 + maxes.filter((v) => v >= bestRaw).length) / (1 + maxes.length), 4) : null;
+  const maxHi = maxes.length ? round(quantile(maxes, 0.95)) : null;
+  return { lags, bestLag: best?.lag ?? null, bestR: best?.r ?? null, bestPValue, maxHi, units: a.length, periods: T, permutations: nPerm };
 }
 
 // --------------------------------------------------------------------------- correlação
@@ -339,18 +358,61 @@ export type Anomaly = {
   baseline: number;
   lastYear: number | null;
   score: number;
+  /** Valor-p ajustado por Benjamini-Hochberg entre todas as combinações testadas. */
+  qValue: number;
 };
+
+/** Complemento da função erro (Numerical Recipes, erro relativo abaixo de 1,2e-7). */
+function erfc(x: number): number {
+  const z = Math.abs(x);
+  const t = 1 / (1 + 0.5 * z);
+  const r =
+    t *
+    Math.exp(
+      -z * z -
+        1.26551223 +
+        t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))),
+    );
+  return x >= 0 ? r : 2 - r;
+}
+
+/** Valor-p bilateral de um escore z. */
+export function twoSidedP(z: number): number {
+  return Math.min(1, erfc(Math.abs(z) / Math.SQRT2));
+}
+
+/**
+ * Valores-p ajustados por Benjamini-Hochberg (controle da taxa de falsas descobertas), na ordem
+ * de entrada. `m` permite contar testes cujo valor-p não foi guardado (todos tratados como 1).
+ */
+export function benjaminiHochberg(p: number[], m = p.length): number[] {
+  const order = p.map((_, i) => i).sort((i, j) => p[i] - p[j]);
+  const q = new Array<number>(p.length);
+  let min = 1;
+  for (let k = order.length - 1; k >= 0; k--) {
+    const i = order[k];
+    min = Math.min(min, (p[i] * m) / (k + 1));
+    q[i] = min;
+  }
+  return q;
+}
 
 /**
  * Desvio contra a média dos 12 períodos anteriores, com desvio-padrão mínimo de raiz(média)
  * (contagens têm ruído de Poisson), e o mesmo período do ano anterior como referência.
  * Só avalia períodos a partir de `from` com 12 períodos de histórico.
+ *
+ * Com milhares de combinações unidade × período, um limiar fixo de desvios deixa passar dezenas
+ * por acaso. Por isso o alerta exige as duas coisas: escore acima de `threshold` e valor-p ajustado
+ * por Benjamini-Hochberg (sobre todas as combinações testadas) até `fdr`.
  */
 export function anomalies(
   series: Map<string, Map<number, number>>,
-  opts: { from: number; to: number; threshold: number; limit: number; minBaseline?: number },
-): { items: Anomaly[]; tested: number; flagged: number } {
-  const items: Anomaly[] = [];
+  opts: { from: number; to: number; threshold: number; limit: number; minBaseline?: number; fdr?: number },
+): { items: Anomaly[]; tested: number; flagged: number; aboveThreshold: number; fdr: number } {
+  const fdr = opts.fdr ?? 0.05;
+  const candidates: Omit<Anomaly, "qValue">[] = [];
+  const pCandidates: number[] = [];
   let tested = 0;
   for (const [unit, values] of series) {
     for (let t = opts.from; t <= opts.to; t++) {
@@ -363,10 +425,16 @@ export function anomalies(
       const score = (v - mean) / Math.max(sd, Math.sqrt(Math.max(mean, 1)));
       const low = score < 0 && mean < (opts.minBaseline ?? 5);
       if (Math.abs(score) >= opts.threshold && !low) {
-        items.push({ unit, period: t, value: v, baseline: round(mean, 2) ?? 0, lastYear: values.has(t - 12) ? (values.get(t - 12) as number) : null, score: round(score, 2) ?? 0 });
+        candidates.push({ unit, period: t, value: v, baseline: round(mean, 2) ?? 0, lastYear: values.has(t - 12) ? (values.get(t - 12) as number) : null, score: round(score, 2) ?? 0 });
+        pCandidates.push(twoSidedP(score));
       }
     }
   }
+  // Só os candidatos guardam valor-p; os demais testes entram em `m` como se tivessem valor-p 1.
+  // Se algum deles tiver valor-p menor (queda forte com média baixa, que não conta como alerta),
+  // o posto real do candidato seria maior e o ajuste menor: a aproximação só é mais conservadora.
+  const q = benjaminiHochberg(pCandidates, tested);
+  const items: Anomaly[] = candidates.map((c, i) => ({ ...c, qValue: round(q[i], 6) ?? 1 })).filter((c) => c.qValue <= fdr);
   items.sort((x, y) => Math.abs(y.score) - Math.abs(x.score));
-  return { items: items.slice(0, opts.limit), tested, flagged: items.length };
+  return { items: items.slice(0, opts.limit), tested, flagged: items.length, aboveThreshold: candidates.length, fdr };
 }

@@ -108,18 +108,20 @@ export function specToRun(a: Artifact, recorte: Recorte | null, cols: Pick<Artif
 }
 
 /** Formas que fazem sentido para as colunas do resultado. */
-export function formsFor(columns: readonly Pick<ResultColumn, "role">[]): ArtifactForm[] {
+export function formsFor(columns: readonly Pick<ResultColumn, "role" | "normalized">[]): ArtifactForm[] {
   const keys = columns.filter((c) => c.role !== "medida");
   const out: ArtifactForm[] = ["auto", "tabela"];
   if (keys.length === 0) return [...out, "numero"];
   if (keys.length === 1 && keys[0].role !== "tempo") out.push("barras");
   if (keys[0].role === "tempo") out.push("linha");
-  if (keys.length === 1 && (keys[0].role === "ward" || keys[0].role === "celula")) out.push("mapa");
+  // Mapa de wards só com taxa (PRD 8.6); células H3 res. 9 têm área quase igual.
+  const rate = columns.some((c) => c.role === "medida" && c.normalized);
+  if (keys.length === 1 && (keys[0].role === "celula" || (keys[0].role === "ward" && rate))) out.push("mapa");
   return out;
 }
 
 /** Forma usada para desenhar: a escolhida, se couber; senão a das regras do servidor. */
-export function effectiveForm(chosen: ArtifactForm, serverForm: Form, columns: readonly Pick<ResultColumn, "role">[]): Form {
+export function effectiveForm(chosen: ArtifactForm, serverForm: Form, columns: readonly Pick<ResultColumn, "role" | "normalized">[]): Form {
   if (chosen === "auto" || !formsFor(columns).includes(chosen)) return serverForm;
   return chosen as Form;
 }
