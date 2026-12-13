@@ -24,6 +24,13 @@ coverage_notes:
   - "condition tem 27 variações de texto; condition_class agrupa em Good, Fair, Poor, Closed, Rehabilitation, Unknown."
   - "Apenas cerca de 12 estruturas em Poor: estatística inferencial não se aplica a esse grupo."
 refresh: conforme disponível
+checks:
+  # year_built_num vem do cleaning_sql: falha se a fonte mudar o formato do ano
+  - column: year_built_num
+    from: year_built
+    missing: ["None"]
+    between: [1800, current_year]
+    min_converted: 0.98
 columns:
   objectid:
     description: "Identificador do registro na fonte."
@@ -40,8 +47,10 @@ columns:
   loc_desc:
     description: "Local em texto, ex.: Lake Shore Blvd sobre Spadina Ave."
   year_built:
-    description: "Ano de construção (texto)."
-    caveat: "Às vezes None."
+    description: "Ano de construção como veio da fonte (texto)."
+    caveat: "Às vezes None ou intervalo (ex.: 1911-1949). Para filtrar ou comparar, use year_built_num."
+  year_built_num:
+    description: "Ano de construção como número, derivado de year_built; vazio quando a fonte não traz um ano único."
   condition:
     description: "Condição estrutural como veio da fonte (27 grafias para as mesmas classes)."
     caveat: "Use condition_class."
@@ -115,8 +124,10 @@ i18n:
       loc_desc:
         description: Location as text, e.g. Lake Shore Blvd over Spadina Ave.
       year_built:
-        description: Year of construction (text).
-        caveat: Sometimes None.
+        description: Year of construction as received from the source (text).
+        caveat: "Sometimes None or a range (e.g. 1911-1949). To filter or compare, use year_built_num."
+      year_built_num:
+        description: Year of construction as a number, derived from year_built; empty when the source has no single year.
       condition:
         description: Structural condition as it came from the source (27 spellings of the same classes).
         caveat: Use condition_class.
@@ -193,8 +204,10 @@ i18n:
       loc_desc:
         description: Emplacement en texte, p. ex. Lake Shore Blvd au-dessus de Spadina Ave.
       year_built:
-        description: Année de construction (texte).
-        caveat: Parfois None.
+        description: Année de construction telle que reçue de la source (texte).
+        caveat: "Parfois None ou un intervalle (ex. : 1911-1949). Pour filtrer ou comparer, utilisez year_built_num."
+      year_built_num:
+        description: Année de construction en nombre, dérivée de year_built ; vide lorsque la source n'indique pas une seule année.
       condition:
         description: État structural tel qu'il vient de la source (27 graphies pour les mêmes classes).
         caveat: Utilisez condition_class.

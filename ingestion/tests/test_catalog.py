@@ -136,3 +136,15 @@ def test_i18n_must_follow_the_manifest(tmp_path):
         report = validate([_manifest(tmp_path, text)])
         assert not report.ok and "i18n" in report.errors[0], report.errors
     assert not validate([_manifest(tmp_path, base + "i18n:\n  de: {title: Beispiel}\n")]).ok
+
+
+def test_checks_must_name_documented_columns(tmp_path):
+    base = FACT + 'columns:\n  sample_id:\n    description: "Identificador do registro."\n'
+    ok = base + "checks:\n  - {column: sample_id, from: sample_id, min_converted: 0.9, between: [1800, current_year]}\n"
+    assert validate([_manifest(tmp_path, ok)]).ok
+    other = base + "checks:\n  - {column: outra}\n"
+    no_from = base + "checks:\n  - {column: sample_id, min_converted: 0.9}\n"
+    bad_bound = base + "checks:\n  - {column: sample_id, between: [1800, hoje]}\n"
+    assert "'outra' fora de columns" in validate([_manifest(tmp_path, other)]).errors[0]
+    assert "min_converted exige from" in validate([_manifest(tmp_path, no_from)]).errors[0]
+    assert not validate([_manifest(tmp_path, bad_bound)]).ok

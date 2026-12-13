@@ -5,6 +5,8 @@ Rodam ao fim de cada build; qualquer falha impede que o banco novo substitua o a
 
 from __future__ import annotations
 
+import datetime as dt
+
 import duckdb
 
 from ingestion.catalog import Manifest
@@ -42,8 +44,49 @@ def _columns(con: duckdb.DuckDBPyConnection, table: str) -> set[str]:
     }
 
 
-def run_checks(con: duckdb.DuckDBPyConnection, manifests: list[Manifest], geo: bool) -> list[str]:
+def column_checks(con: duckdb.DuckDBPyConnection, manifests: list[Manifest], year: int | None = None) -> list[str]:
+    """Testes de colunas declarados em `checks` no manifesto: faixa de valores e taxa de conversão."""
+    year = year or dt.date.today().year
     fail: list[str] = []
+    for m in manifests:
+        for check in m.data.get("checks") or []:
+            col = check["column"]
+            if col not in _columns(con, m.name):
+                fail.append(f"{m.name}: checks: coluna {col} não existe na tabela")
+                continue
+            if "between" in check:
+                lo, hi = (year if b == "current_year" else b for b in check["between"])
+                out, sample = con.execute(
+                    f'SELECT count(*), list(DISTINCT "{col}")[1:5] FROM "{m.name}" '
+                    f'WHERE "{col}" IS NOT NULL AND NOT ("{col}" BETWEEN ? AND ?)',
+                    [lo, hi],
+                ).fetchone()
+                if out:
+                    fail.append(f"{m.name}.{col}: {out} valor(es) fora de [{lo}, {hi}], ex.: {sample}")
+            if "min_converted" in check:
+                src = check["from"]
+                missing = [str(v) for v in check.get("missing") or []]
+                filled, converted, sample = con.execute(
+                    f"""
+                    SELECT count(*), count("{col}"),
+                           list(DISTINCT CAST("{src}" AS VARCHAR)) FILTER (WHERE "{col}" IS NULL)[1:5]
+                    FROM "{m.name}"
+                    WHERE "{src}" IS NOT NULL AND trim(CAST("{src}" AS VARCHAR)) <> ''
+                      AND NOT list_contains(?::VARCHAR[], trim(CAST("{src}" AS VARCHAR)))
+                    """,
+                    [missing],
+                ).fetchone()
+                rate = converted / filled if filled else 1.0
+                if rate < check["min_converted"]:
+                    fail.append(
+                        f"{m.name}.{col}: só {rate:.1%} de {src} convertido (mínimo {check['min_converted']:.0%}); "
+                        f"não convertidos, ex.: {sample}"
+                    )
+    return fail
+
+
+def run_checks(con: duckdb.DuckDBPyConnection, manifests: list[Manifest], geo: bool) -> list[str]:
+    fail: list[str] = column_checks(con, manifests)
 
     for table, expected in CORE_CONTRACT.items():
         missing = expected - _columns(con, table)

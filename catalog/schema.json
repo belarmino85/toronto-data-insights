@@ -262,6 +262,56 @@
         "type": "string"
       }
     },
+    "checks": {
+      "description": "Testes de dados de colunas, rodados ao fim de cada geração do banco (ingestion/checks.py). Servem sobretudo para colunas convertidas no cleaning_sql: se a fonte mudar de formato, a ingestão falha em vez de publicar a coluna vazia.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "column"
+        ],
+        "properties": {
+          "column": {
+            "type": "string",
+            "description": "Coluna testada (precisa constar em columns)."
+          },
+          "between": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "const": "current_year"
+                }
+              ]
+            },
+            "description": "Faixa aceita para os valores preenchidos; current_year é o ano da geração."
+          },
+          "from": {
+            "type": "string",
+            "description": "Coluna de origem da conversão."
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Valores da origem que significam 'sem dado' (além de vazio): não contam como falha de conversão."
+          },
+          "min_converted": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Fração mínima das linhas com origem preenchida (fora de missing) que viram valor na coluna. Exige from."
+          }
+        }
+      }
+    },
     "refresh": {
       "type": "string"
     },

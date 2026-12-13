@@ -41,7 +41,8 @@ Métricas: `structures` (`count(*)`).
 | `str_type` | 100,0% | dimensão `structure_type` | Tipo de estrutura. Valores: `Bridge` = ponte ou viaduto; `Culvert` = bueiro: galeria que passa água sob a via; `Tunnel` = túnel. |
 | `str_use` | 100,0% | dimensão `structure_use` | Uso da estrutura, ex.: Road Bridge (ponte rodoviária), Pedestrian Bridge (passarela), Gardiner Bent (pilar da via expressa Gardiner). |
 | `loc_desc` | 100,0% | - | Local em texto, ex.: Lake Shore Blvd sobre Spadina Ave. |
-| `year_built` | 100,0% | - | Ano de construção (texto). **Atenção:** Às vezes None. |
+| `year_built` | 100,0% | - | Ano de construção como veio da fonte (texto). **Atenção:** Às vezes None ou intervalo (ex.: 1911-1949). Para filtrar ou comparar, use year_built_num. |
+| `year_built_num` | - | - | Ano de construção como número, derivado de year_built; vazio quando a fonte não traz um ano único. |
 | `condition` | 100,0% | - | Condição estrutural como veio da fonte (27 grafias para as mesmas classes). **Atenção:** Use condition_class. |
 | `condition_class` | 100,0% | dimensão `condition_class` | Condição estrutural padronizada a partir de condition. Valores: `Good` = boa; `Fair` = regular; `Poor` = ruim; `Closed` = interditada; `Rehabilitation` = em reabilitação; `Unknown` = sem informação. **Atenção:** Hoje 11 Poor, 6 Rehabilitation e 3 Closed: grupos pequenos demais para estatística. |
 | `last_insp` | 100,0% | data principal | Ano da última inspeção. É a data usada nas análises. **Atenção:** Só 2024 e 2025: serve para retrato atual, não para série histórica. |

@@ -162,6 +162,13 @@ def validate(manifests: list[Manifest], schema: dict[str, Any] | None = None) ->
             if unknown:
                 report.errors.append(f"{where}: coluna '{col}': valores de scale fora de values: {unknown}")
 
+        documented = set((m.data.get("columns") or {}).keys())
+        for i, check in enumerate(m.data.get("checks") or []):
+            if check["column"] not in documented:
+                report.errors.append(f"{where}: checks[{i}]: coluna '{check['column']}' fora de columns")
+            if "min_converted" in check and "from" not in check:
+                report.errors.append(f"{where}: checks[{i}]: min_converted exige from")
+
         report.errors.extend(validate_i18n(where, m.data))
 
     return report
