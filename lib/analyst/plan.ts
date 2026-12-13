@@ -374,7 +374,7 @@ export function buildPlan(catalog: Catalog, input: PlanInput, lang: Lang = "pt")
       rowsFull,
       rowsPreview,
       dbSecondsFull,
-      // A prévia e a execução são determinísticas; a revisão crítica (Fase 6) acrescenta o revisor.
+      // Prévia, execução e revisão crítica (review.ts) são determinísticas: nenhuma chamada à LLM.
       llmCallsPreview: 0,
       llmCallsFull: 0,
       withinBudget,

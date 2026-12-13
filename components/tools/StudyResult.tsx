@@ -19,6 +19,7 @@ import {
   YAxis,
 } from "recharts";
 
+import type { CheckStatus, Review } from "@/lib/analyst/review";
 import type { StudyResult as Result } from "@/lib/analyst/study";
 
 import { LOCALE, type Lang } from "@/lib/i18n";
@@ -198,6 +199,27 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
   }
 }
 
+/** Revisão crítica (PRD 8.5): motivo do nível de confiança e cada verificação feita. */
+function ReviewBox({ review }: { review: Review }) {
+  const { t } = useI18n();
+  const status: Record<CheckStatus, string> = { ok: t("atende"), falhou: t("não atende"), limitado: t("limitado"), nao_se_aplica: t("não se aplica") };
+  return (
+    <details className="mt-1 text-xs">
+      <summary className="cursor-pointer select-none">
+        {t("Revisão crítica:")} {review.reasons.join(" ")}
+        {review.direction && <> ({review.direction === "positiva" ? t("sentido positivo") : t("sentido negativo")})</>}
+      </summary>
+      <ul className="mt-1 space-y-0.5 text-muted">
+        {review.checks.map((c) => (
+          <li key={c.id}>
+            <span className="font-semibold text-foreground">{c.label}</span> · {status[c.status]} · {c.detail}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 export function StudyResult({ result }: { result: Result }) {
   const { t, lang } = useI18n();
   const num = numIn(lang);
@@ -230,6 +252,7 @@ export function StudyResult({ result }: { result: Result }) {
         </p>
       ))}
       <Body r={result} asTable={asTable} />
+      {result.review && <ReviewBox review={result.review} />}
       <Caveats items={result.caveats} />
       <details className="mt-1 text-xs text-muted">
         <summary className="cursor-pointer select-none">{t("SQL executado ({n})", { n: result.queries.length })}</summary>

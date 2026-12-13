@@ -231,3 +231,23 @@ export function studyDatasetInfo(e: StudyEntry): DatasetInfo {
     i18n: { en: studyText(e, translator("en")), fr: studyText(e, translator("fr")) },
   };
 }
+
+/** Arquivo de fonte Study no disco, com o último uso conhecido. */
+export type StudyFile = { path: string; size: number; used: number };
+
+/**
+ * Arquivos a remover para caber no orçamento de disco, dos menos usados para os mais usados,
+ * poupando `keep` (as fontes do pedido). Conta o que ainda vai ser baixado (`incoming`): remover
+ * só até os arquivos presentes caberem deixaria o disco acima do orçamento depois do download.
+ */
+export function chooseVictims(files: readonly StudyFile[], keep: ReadonlySet<string>, budget: number, incoming = 0): string[] {
+  let total = files.reduce((s, f) => s + f.size, 0) + incoming;
+  const out: string[] = [];
+  for (const f of [...files].sort((a, b) => a.used - b.used)) {
+    if (total <= budget) break;
+    if (keep.has(f.path)) continue;
+    out.push(f.path);
+    total -= f.size;
+  }
+  return out;
+}

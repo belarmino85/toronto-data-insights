@@ -5,6 +5,7 @@ import { I18nError, translator, type Lang, type T, type Vars } from "../i18n/ind
 import { runAnalyticQuery } from "../db/connection.ts";
 import { resolveDbSource } from "../db/source.ts";
 import { BUDGET, buildPlan, type Method, type PlanInput, type PlanResult, type SpatialUnit } from "./plan.ts";
+import { reviewStudy, type Level, type Review } from "./review.ts";
 import { anomalies, coOccurrence, correlate, leadLag, toMatrix, type UnitPeriodCount } from "./stats.ts";
 import { lastDay, normalizerSql, periodDate, periodIndex, periodLabel, signalsSql } from "./study_sql.ts";
 
@@ -27,7 +28,9 @@ type Base = {
   records: { dataset: string; metric: string; value: number }[];
   warnings: string[];
   caveats: string[];
-  level: "Descritivo";
+  /** nível de confiança decidido pela revisão crítica (review.ts) */
+  level: Level;
+  review?: Review;
   queries: StudyQuery[];
   dataVersion: string;
   elapsedMs: number;
@@ -111,8 +114,23 @@ export async function runStudy(
   if (hit) return { plan, result: { ...hit, cached: true } };
 
   const started = performance.now();
-  const result = await execute(catalog, plan, mode, version, translator(lang), options.signal);
-  const final: StudyResult = { ...result, elapsedMs: Math.round(performance.now() - started) };
+  const t = translator(lang);
+  const result = await execute(catalog, plan, mode, version, t, options.signal);
+  // Revisão crítica (PRD 8.5): regras sobre o plano revalidado e os números, nunca sobre o texto.
+  const review = reviewStudy(
+    {
+      mode,
+      method: result.method,
+      spatialUnit: plan.spec.spatial_unit,
+      normalize: plan.spec.normalize,
+      co: result.method === "co_occurrence" ? result.co : undefined,
+      lag: result.method === "lead_lag" ? result.lag : undefined,
+      corr: result.method === "correlate" ? result.corr : undefined,
+      anom: result.method === "anomalies" ? result.anom : undefined,
+    },
+    t,
+  );
+  const final: StudyResult = { ...result, level: review.level, review, elapsedMs: Math.round(performance.now() - started) };
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
   cache.set(key, final);
   return { plan, result: final };
@@ -160,14 +178,13 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
     records,
     warnings: [] as string[],
     caveats: [] as string[],
-    level: "Descritivo" as const,
+    level: "Descritivo" as Level,
     queries,
     dataVersion: version,
     elapsedMs: 0,
     cached: false,
   };
   if (preview) base.caveats.push(t("PRÉVIA: mostra o formato e a ordem de grandeza; sem teste contra o acaso e sem conclusão."));
-  base.caveats.push(t("Nível de confiança provisório: Descritivo. A revisão crítica dos resultados entra na próxima fase."));
 
   switch (spec.method) {
     case "co_occurrence": {

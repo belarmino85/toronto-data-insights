@@ -12,7 +12,8 @@ import os from "node:os";
 import path from "node:path";
 
 import { resolveDbSource } from "./source.ts";
-import { ensureStudyFiles, presentStudyFiles, STUDY_DIR } from "./study.ts";
+import { LeaseCounter } from "./lease.ts";
+import { ensureStudyFiles, localFile, presentStudyFiles, STUDY_DIR } from "./study.ts";
 import {
   eventsSelect,
   exposedColumns,
@@ -57,31 +58,38 @@ export class QueryTimeoutError extends Error {
   }
 }
 
-/** Consultas em curso na instância que sai terminam em até 20 s (tempo máximo por consulta). */
+/** Espera máxima pelas consultas em curso numa instância que sai (cada uma dura até 20 s). */
 const CLOSE_AFTER_MS = 60_000;
 
-function closeLater(instance: Promise<DuckDBInstance>) {
-  setTimeout(() => void instance.then((i) => i.closeSync()).catch(() => {}), CLOSE_AFTER_MS).unref?.();
+/** Instância com a contagem de consultas em curso (P0-05). */
+type Tracked = { instance: Promise<DuckDBInstance>; leases: LeaseCounter };
+
+/** Fecha a instância que saiu de uso assim que as consultas em curso nela terminarem. */
+async function retire(t: Tracked): Promise<void> {
+  await t.leases.idle(CLOSE_AFTER_MS);
+  await t.instance.then((i) => i.closeSync()).catch(() => {});
 }
 
-let core: { path: string; instance: Promise<DuckDBInstance> } | null = null;
+let core: (Tracked & { path: string }) | null = null;
 
 /**
- * Instância usada pela consulta. Quando a versão do banco muda (source.ts relê o ponteiro), a
- * instância do núcleo é recriada sobre o arquivo novo; a do estudo, que anexa o núcleo, é
- * reconstruída com as mesmas fontes Study na primeira consulta depois da troca.
+ * Instância usada pela consulta, já com a consulta contada (a contagem começa no mesmo instante
+ * da escolha, para a instância não fechar entre a escolha e a conexão). Quando a versão do banco
+ * muda (source.ts relê o ponteiro), a instância do núcleo é recriada sobre o arquivo novo; a do
+ * estudo, que anexa o núcleo, é reconstruída com as mesmas fontes Study na primeira consulta
+ * depois da troca.
  */
-async function getInstance(): Promise<DuckDBInstance> {
+async function acquireInstance(): Promise<{ instance: Promise<DuckDBInstance>; release: () => void }> {
   const source = await resolveDbSource();
   if (extended && extended.corePath !== source.path) {
     await loadStudySources(extended.entries).catch(() => {});
   }
-  if (extended?.corePath === source.path) return extended.instance;
-  return getCoreInstance(source.path);
+  const t: Tracked = extended?.corePath === source.path ? extended : getCore(source.path);
+  return { instance: t.instance, release: t.leases.acquire() };
 }
 
-async function getCoreInstance(target: string): Promise<DuckDBInstance> {
-  if (core?.path === target) return core.instance;
+function getCore(target: string): Tracked {
+  if (core?.path === target) return core;
   // As travas valem para a instância inteira: `lock_configuration` é global no DuckDB,
   // então tudo é definido aqui, na criação, e nenhuma conexão consegue alterar depois.
   const instance = DuckDBInstance.create(target, {
@@ -94,25 +102,25 @@ async function getCoreInstance(target: string): Promise<DuckDBInstance> {
     lock_configuration: "true",
   });
   const previous = core;
-  const next = { path: target, instance };
+  const next = { path: target, instance, leases: new LeaseCounter() };
   core = next;
   // A anterior só fecha depois que a nova abriu; se a nova falhar, a anterior volta a valer e a
   // próxima requisição tenta de novo.
   instance.then(
     () => {
-      if (previous) closeLater(previous.instance);
+      if (previous) void retire(previous);
     },
     () => {
       if (core === next) core = previous;
     },
   );
-  return instance;
+  return next;
 }
 
 /** Tipos de coluna e dimensões automáticas de uma fonte Study carregada. */
 export type StudyMeta = { columnTypes: Record<string, string>; dimensions: Record<string, string>; coverage: Record<string, number> };
 
-type Extended = { key: string; corePath: string; entries: StudyEntry[]; instance: Promise<DuckDBInstance>; meta: Promise<Map<string, StudyMeta>> };
+type Extended = Tracked & { key: string; corePath: string; entries: StudyEntry[]; meta: Promise<Map<string, StudyMeta>> };
 let extended: Extended | null = null;
 let building: Promise<unknown> = Promise.resolve();
 
@@ -202,24 +210,55 @@ export async function buildStudyInstance(
 export function loadStudySources(entries: readonly StudyEntry[]): Promise<Map<string, StudyMeta>> {
   const job = building.then(async () => {
     if (!entries.length) return extended ? extended.meta : new Map<string, StudyMeta>();
-    await ensureStudyFiles(entries);
+    // Arquivos que saem do disco para abrir espaço deixam antes o banco em uso: a instância é
+    // refeita sem eles e a anterior fecha quando as consultas em curso terminarem. Só então o
+    // arquivo é apagado, e nenhuma consulta encontra uma view sobre um arquivo que sumiu.
+    await ensureStudyFiles(entries, async (paths) => {
+      if (!extended) return;
+      const gone = new Set(paths);
+      const kept = extended.entries.filter((e) => !gone.has(localFile(e)));
+      if (kept.length === extended.entries.length) return;
+      const previous = extended;
+      await swapExtended(kept);
+      await retire(previous);
+    });
     const byName = new Map([...(extended?.entries ?? []), ...entries].map((e) => [e.name, e]));
-    const present = await presentStudyFiles([...byName.values()]);
-    const list = [...byName.values()].filter((e) => present.has(e.name)).sort((a, b) => a.name.localeCompare(b.name));
-    // A versão do núcleo entra na chave: banco novo, instância do estudo nova.
-    const source = await resolveDbSource();
-    const key = [source.path, ...list.map((e) => `${e.name}:${present.get(e.name)}`)].join("|");
-    if (extended?.key === key) return extended.meta;
-    const built = buildStudyInstance(source.path, list.map((entry) => ({ entry, path: present.get(entry.name)! })));
-    const next: Extended = { key, corePath: source.path, entries: list, instance: built.then((b) => b.instance), meta: built.then((b) => b.meta) };
-    await next.meta;
-    const previous = extended;
-    extended = next;
-    if (previous) closeLater(previous.instance);
-    return next.meta;
+    return (await swapExtended([...byName.values()])) ?? new Map<string, StudyMeta>();
   });
   building = job.catch(() => {});
   return job;
+}
+
+/**
+ * Passa a usar um banco do estudo com as fontes de `wanted` presentes no disco (sem nenhuma, só o
+ * núcleo). A instância anterior fecha quando as consultas em curso nela terminarem.
+ */
+async function swapExtended(wanted: readonly StudyEntry[]): Promise<Map<string, StudyMeta> | null> {
+  const present = await presentStudyFiles(wanted);
+  const list = wanted.filter((e) => present.has(e.name)).sort((a, b) => a.name.localeCompare(b.name));
+  // A versão do núcleo entra na chave: banco novo, instância do estudo nova.
+  const source = await resolveDbSource();
+  const key = [source.path, ...list.map((e) => `${e.name}:${present.get(e.name)}`)].join("|");
+  if (extended?.key === key) return extended.meta;
+  const previous = extended;
+  if (!list.length) {
+    extended = null;
+    if (previous) void retire(previous);
+    return null;
+  }
+  const built = buildStudyInstance(source.path, list.map((entry) => ({ entry, path: present.get(entry.name)! })));
+  const next: Extended = {
+    key,
+    corePath: source.path,
+    entries: list,
+    instance: built.then((b) => b.instance),
+    meta: built.then((b) => b.meta),
+    leases: new LeaseCounter(),
+  };
+  await next.meta;
+  extended = next;
+  if (previous) void retire(previous);
+  return next.meta;
 }
 
 /** Fontes Study carregadas no banco em uso (para a rota de saúde). */
@@ -227,10 +266,15 @@ export function loadedStudySources(): string[] {
   return extended?.entries.map((e) => e.name) ?? [];
 }
 
-/** Abre uma conexão nova numa instância já travada. */
-export async function openLockedConnection(): Promise<DuckDBConnection> {
-  const instance = await getInstance();
-  return instance.connect();
+/** Abre uma conexão nova numa instância já travada; `release` encerra a contagem da consulta. */
+async function openLockedConnection(): Promise<{ connection: DuckDBConnection; release: () => void }> {
+  const { instance, release } = await acquireInstance();
+  try {
+    return { connection: await (await instance).connect(), release };
+  } catch (error) {
+    release();
+    throw error;
+  }
 }
 
 export type QueryResult = {
@@ -284,7 +328,7 @@ async function runLimited(sql: string, options: QueryOptions, cap: number): Prom
   const maxRows = Math.min(options.maxRows ?? cap, cap);
   const trimmed = sql.trim().replace(/;\s*$/, "");
 
-  const connection = await openLockedConnection();
+  const { connection, release } = await openLockedConnection();
   try {
     await assertSingleSelect(connection, trimmed);
 
@@ -319,5 +363,6 @@ async function runLimited(sql: string, options: QueryOptions, cap: number): Prom
     }
   } finally {
     connection.closeSync();
+    release();
   }
 }

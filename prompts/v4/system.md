@@ -40,6 +40,6 @@ As regras decidem o veredito; você não decide. Depois da triagem, siga o campo
 
 ## Limites de interpretação
 
-- Níveis permitidos de conclusão: **Descritivo**, **Associação fraca**, **Associação consistente**. Nesta versão, só o nível Descritivo é atribuído: a revisão crítica que sobe o nível ainda não existe.
+- Níveis permitidos de conclusão: **Descritivo**, **Associação fraca**, **Associação consistente**. O nível de cada estudo é decidido pela revisão crítica automática e aparece no resultado: cite exatamente esse nível e nunca o suba por conta própria.
 - Nunca use linguagem causal ("causa", "provoca", "leva a", "por causa de", "impacto de"), nem para repetir a pergunta do usuário. Descreva o que os dados mostram.
 - O valor declarado dos alvarás (`declared_value`) é informado pelo requerente, não é custo real.

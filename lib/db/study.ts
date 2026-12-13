@@ -9,7 +9,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 
-import { parseStudyManifest, type StudyEntry } from "./study_sql.ts";
+import { chooseVictims, parseStudyManifest, type StudyEntry } from "./study_sql.ts";
 
 /**
  * Arquivos da camada Study (Roadmap, M5): manifesto lido do lakehouse no Hugging Face (público,
@@ -73,8 +73,8 @@ async function download(e: StudyEntry, target: string): Promise<void> {
   }
 }
 
-/** Remove arquivos fora do orçamento, dos menos usados para os mais usados, poupando `keep`. */
-async function evict(keep: Set<string>): Promise<void> {
+/** Arquivos que precisam sair para caber `incoming` bytes, poupando `keep`. */
+async function victims(keep: Set<string>, incoming: number): Promise<string[]> {
   const names = await readdir(STUDY_DIR).catch(() => [] as string[]);
   const files = await Promise.all(
     names
@@ -82,32 +82,39 @@ async function evict(keep: Set<string>): Promise<void> {
       .map(async (n) => {
         const p = `${STUDY_DIR}/${n}`;
         const s = await stat(p).catch(() => null);
-        return s ? { p, size: s.size, used: lastUsed.get(p) ?? s.mtimeMs } : null;
+        return s ? { path: p, size: s.size, used: lastUsed.get(p) ?? s.mtimeMs } : null;
       }),
   );
-  const present = files.filter((f): f is NonNullable<typeof f> => f !== null);
-  let total = present.reduce((s, f) => s + f.size, 0);
-  for (const f of present.sort((a, b) => a.used - b.used)) {
-    if (total <= STUDY_DISK_BUDGET) break;
-    if (keep.has(f.p)) continue;
-    await rm(f.p, { force: true });
-    lastUsed.delete(f.p);
-    total -= f.size;
-  }
+  return chooseVictims(files.filter((f) => f !== null), keep, STUDY_DISK_BUDGET, incoming);
 }
 
 /**
  * Garante no disco os arquivos das fontes pedidas (no máximo 5 por estudo) e devolve o caminho de
  * cada uma. Baixa em paralelo, nunca o mesmo arquivo duas vezes ao mesmo tempo.
+ *
+ * Antes de remover arquivos para abrir espaço, chama `beforeRemove` com os caminhos: o banco do
+ * estudo usa esse momento para deixar de apontar para eles e esperar as consultas em curso, para
+ * que nenhuma consulta encontre um arquivo apagado (connection.ts).
  */
-export async function ensureStudyFiles(entries: readonly StudyEntry[]): Promise<Map<string, string>> {
+export async function ensureStudyFiles(
+  entries: readonly StudyEntry[],
+  beforeRemove?: (paths: string[]) => Promise<void>,
+): Promise<Map<string, string>> {
   const total = entries.reduce((s, e) => s + e.bytes, 0);
   if (total > STUDY_DISK_BUDGET) {
     throw new Error(`As fontes escolhidas somam ${Math.round(total / 1e6)} MB, acima do limite de ${Math.round(STUDY_DISK_BUDGET / 1e6)} MB do estudo: tire uma fonte grande.`);
   }
   await mkdir(STUDY_DIR, { recursive: true });
   const paths = new Map(entries.map((e) => [e.name, localFile(e)]));
-  await evict(new Set(paths.values()));
+  const missing = await Promise.all(entries.map(async (e) => ((await stat(paths.get(e.name)!).then(() => true, () => false)) ? 0 : e.bytes)));
+  const remove = await victims(new Set(paths.values()), missing.reduce((s, n) => s + n, 0));
+  if (remove.length) {
+    await beforeRemove?.(remove);
+    for (const p of remove) {
+      await rm(p, { force: true });
+      lastUsed.delete(p);
+    }
+  }
   await Promise.all(
     entries.map(async (e) => {
       const target = paths.get(e.name)!;
