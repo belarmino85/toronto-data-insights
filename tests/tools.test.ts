@@ -160,7 +160,8 @@ describe("ferramentas", () => {
   });
 
   it("query_data: endereços com alvará e corte de vala em 2025 (cruzamento por endereço)", async () => {
-    const out = await run<{ rows: Record<string, number>[] }>(tools.query_data, {
+    type Side = { total: number; located: number; matched: number };
+    const out = await run<{ rows: Record<string, number>[]; crossHealth?: { a: Side; b: Side; pairsMax: number | null } }>(tools.query_data, {
       purpose: "endereços nas duas fontes",
       dataset: "building_permits_active",
       measures: [{ op: "count_distinct", column: "geo_id" }],
@@ -169,6 +170,14 @@ describe("ferramentas", () => {
     });
     const n = Number(out.rows[0].distintos_geo_id);
     assert.ok(n > 1_000 && n < 2_000, `obtido ${n}`);
+    // Saúde do cruzamento (P1-04): com par <= localizados <= total, nos dois lados.
+    const h = out.crossHealth;
+    assert.ok(h, "cruzamento sem saúde");
+    for (const side of [h.a, h.b]) {
+      assert.ok(side.total > 0 && side.located <= side.total && side.matched <= side.located, JSON.stringify(side));
+    }
+    assert.ok(h.a.matched >= n, "alvarás com par cobrem os endereços contados");
+    assert.ok((h.pairsMax ?? 0) >= 1);
   });
 
   it("query_data: cortes por concessionária em 2025 saem em barras; filtro errado devolve valores válidos", async () => {

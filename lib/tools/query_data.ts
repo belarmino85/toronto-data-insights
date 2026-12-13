@@ -12,7 +12,9 @@ import { choosePresentation, type Form, type ResultColumn } from "../presentatio
 import { quoteIdent } from "../queries/builders.ts";
 import {
   buildSpecQuery,
+  crossHealthFromRow,
   CROSS_AXES,
+  type CrossHealth,
   FILTER_OPS,
   MEASURE_OPS,
   NORMALIZERS,
@@ -41,6 +43,8 @@ export type QueryDataOutput = {
   elapsedMs: number;
   /** versão do banco que respondeu */
   dataVersion?: string;
+  /** taxas de casamento do cruzamento, por lado (só com cross) */
+  crossHealth?: CrossHealth;
 };
 
 const filterSchema = z.object({
@@ -111,7 +115,14 @@ export async function executeQuerySpec(catalog: Catalog, { purpose, ...spec }: Q
   const other = spec.cross ? catalog.datasets.find((d) => d.name === spec.cross!.dataset) : undefined;
   // SpecError traz a mensagem em português (para o modelo) e a chave para a rota traduzir.
   const built = buildSpecQuery(spec, ds, { other, concepts: catalog.concepts, lang });
-  const result = await cachedQuery(built.sql, { params: built.params, maxRows: 200 });
+  // A saúde do cruzamento roda junto; se falhar, o resultado sai sem ela (não derruba a resposta).
+  const healthRun = built.health
+    ? cachedQuery(built.health.sql, { params: built.params, maxRows: 1 }).catch((error) => {
+        console.warn("cross_health", error instanceof Error ? error.message : error);
+        return null;
+      })
+    : Promise.resolve(null);
+  const [result, health] = await Promise.all([cachedQuery(built.sql, { params: built.params, maxRows: 200 }), healthRun]);
   if (result.rows.length === 0 || (result.rows.length === 1 && Number(result.rows[0].registros ?? 1) === 0)) {
     const eq = [...(spec.filters ?? []), ...(spec.cross?.filters ?? [])].find((f: FilterSpec) => f.op === "eq" || f.op === "in");
     if (eq) {
@@ -147,6 +158,7 @@ export async function executeQuerySpec(catalog: Catalog, { purpose, ...spec }: Q
     cached: result.cached,
     elapsedMs: result.elapsedMs,
     dataVersion: result.dataVersion,
+    ...(health?.rows[0] && other ? { crossHealth: crossHealthFromRow(health.rows[0], ds.title, other.title) } : {}),
   };
 
 }
@@ -170,6 +182,7 @@ export function makeQueryData(catalog: Catalog, lang: Lang = "pt") {
         treatments: output.treatments,
         caveats: output.caveats.slice(0, 5),
         shownAs: output.form,
+        ...(output.crossHealth ? { crossHealth: output.crossHealth } : {}),
       },
     }),
   });

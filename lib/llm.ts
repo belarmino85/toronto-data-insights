@@ -4,9 +4,10 @@ import type { LanguageModelV4, LanguageModelV4CallOptions } from "@ai-sdk/provid
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 
-import { modelGroups } from "./llm_groups.ts";
+import { modelGroups, roleOrder, type ModelRole } from "./llm_groups.ts";
 
 export { modelGroups };
+export type { ModelRole };
 
 /**
  * Modelos na ordem OPENROUTER_LLM_MODEL_001..004 e depois NVIDIA_LLM_MODEL_001..002:
@@ -29,14 +30,23 @@ const MODEL_VARS = [
 
 const NVIDIA_VARS = ["NVIDIA_LLM_MODEL_001", "NVIDIA_LLM_MODEL_002"] as const;
 
+const RAPIDO_VARS = [
+  "OPENROUTER_LLM_MODEL_RAPIDO_001",
+  "OPENROUTER_LLM_MODEL_RAPIDO_002",
+  "OPENROUTER_LLM_MODEL_RAPIDO_003",
+  "OPENROUTER_LLM_MODEL_RAPIDO_004",
+] as const;
+
 const envList = (vars: readonly string[]) => vars.map((v) => process.env[v]?.trim()).filter((m): m is string => Boolean(m));
 
 function nvidiaModels(): string[] {
   return process.env.NVIDIA_APIKEY?.trim() ? envList(NVIDIA_VARS) : [];
 }
 
-export function configuredModels(): string[] {
-  return [...(process.env.OPENROUTER_APIKEY?.trim() ? envList(MODEL_VARS) : []), ...nvidiaModels()];
+export function configuredModels(role: ModelRole = "principal"): string[] {
+  const principal = [...(process.env.OPENROUTER_APIKEY?.trim() ? envList(MODEL_VARS) : []), ...nvidiaModels()];
+  const rapido = process.env.OPENROUTER_APIKEY?.trim() ? envList(RAPIDO_VARS) : [];
+  return roleOrder(role, principal, rapido);
 }
 
 /** Modelo cobrado por uso: OpenRouter sem o sufixo :free. A NVIDIA usa créditos de desenvolvedor, sem cobrança. */
@@ -48,9 +58,10 @@ export function isPaidModel(model: string): boolean {
  * Ordem de tentativa: o modelo escolhido na interface primeiro, depois os demais na ordem configurada.
  * Sem `allowPaid`, os modelos pagos saem da lista (orçamento diário esgotado).
  */
-export function modelOrder(preferred?: string | null, allowPaid = true): string[] {
-  const models = configuredModels().filter((m) => allowPaid || !isPaidModel(m));
-  if (preferred && models.includes(preferred)) {
+export function modelOrder(preferred?: string | null, allowPaid = true, role: ModelRole = "principal"): string[] {
+  const models = configuredModels(role).filter((m) => allowPaid || !isPaidModel(m));
+  // O modelo escolhido na interface vale para o raciocínio; o perfil rápido segue a própria ordem.
+  if (role === "principal" && preferred && models.includes(preferred)) {
     return [preferred, ...models.filter((m) => m !== preferred)];
   }
   return models;
@@ -92,8 +103,8 @@ function fallbackModel(groups: Group[]): LanguageModelV4 {
   };
 }
 
-export function getModel(preferred?: string | null, { allowPaid = true }: { allowPaid?: boolean } = {}) {
-  const order = modelOrder(preferred, allowPaid);
+export function getModel(preferred?: string | null, { allowPaid = true, role = "principal" }: { allowPaid?: boolean; role?: ModelRole } = {}) {
+  const order = modelOrder(preferred, allowPaid, role);
   if (order.length === 0) {
     throw new Error("Nenhum LLM configurado (OPENROUTER_APIKEY e OPENROUTER_LLM_MODEL_001, ou NVIDIA_APIKEY e NVIDIA_LLM_MODEL_001).");
   }

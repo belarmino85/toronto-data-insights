@@ -9,6 +9,7 @@ import type { QueryDataOutput } from "@/lib/tools/query_data";
 import { rangeLabel } from "../format";
 import { useI18n } from "../i18n";
 import { Caveats, ToolCard } from "./Caveats";
+import { CrossHealth } from "./CrossHealth";
 import { ResultView } from "./ResultView";
 
 export function QueryData({ output: original }: { output: QueryDataOutput }) {
@@ -46,6 +47,7 @@ export function QueryData({ output: original }: { output: QueryDataOutput }) {
     <ToolCard title={adjusted ? `${output.purpose} (${t("ajustado")})` : output.purpose} subtitle={`${output.datasetTitle} · ${rangeLabel(lang, output.from, output.to)}${crossLabel}`}>
       <ResultView key={output.sql + JSON.stringify(output.spec)} columns={output.columns} rows={output.rows} form={output.form} />
       {output.truncated && <p className="mt-1 text-xs text-muted">{t("Mostrando as primeiras {n} linhas.", { n: output.rows.length })}</p>}
+      {output.crossHealth && <CrossHealth health={output.crossHealth} />}
       {output.treatments.length > 0 && (
         <details className="mt-2 text-xs text-muted">
           <summary className="cursor-pointer select-none">{t("Tratamentos aplicados ({n})", { n: output.treatments.length })}</summary>

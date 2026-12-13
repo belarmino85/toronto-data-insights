@@ -1043,5 +1043,11 @@ const fr: Record<string, string> = {
   "Testes da sessão": "Tests de la session",
   "{n} estudos completos nesta sessão; valor-p ajustado {q}.": "{n} études complètes dans cette session ; valeur p ajustée {q}.",
   "Depois da correção pelos {n} estudos da sessão, o resultado não se distingue do acaso.": "Après correction pour les {n} études de la session, le résultat ne se distingue pas du hasard.",
+  "com par": "avec correspondance",
+  "localizados sem par": "localisés sans correspondance",
+  "{p} dos {n} registros de {fonte} têm par em {outra}; {q} não têm localização.": "{p} des {n} enregistrements de {fonte} ont une correspondance dans {outra} ; {q} n'ont pas de localisation.",
+  "Saúde do cruzamento": "Santé du croisement",
+  "Pares por registro com par: mediana {m}, máximo {x}.": "Correspondances par enregistrement apparié : médiane {m}, maximum {x}.",
+  "Um registro casa com muitos da outra fonte: contagens do cruzamento podem inflar.": "Un enregistrement correspond à beaucoup d'autres dans l'autre source : les comptes du croisement peuvent être gonflés.",
 };
 export default fr;

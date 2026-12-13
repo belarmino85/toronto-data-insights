@@ -8,7 +8,7 @@ import { categoryColorTokens, choosePresentation, inferRoles, mainMeasure } from
 import { adjustments } from "../lib/queries/adjust.ts";
 import { entryFromTool, fileName, recorteOfOutput, toCsv, toMarkdown } from "../lib/notebook.ts";
 import { pointsSql, POINTS_MAX } from "../lib/queries/builders.ts";
-import { buildSpecQuery, SpecError } from "../lib/queries/spec.ts";
+import { buildSpecQuery, crossHealthFromRow, SpecError } from "../lib/queries/spec.ts";
 
 const permits = {
   name: "permits", title: "Alvarás de construção", role: "fact", idColumn: "permit_num", strategy: "geo_id_lookup", granularity: "day",
@@ -67,7 +67,13 @@ describe("consulta estruturada", () => {
     );
     assert.match(q.sql, /TRY_CAST\(o\."geo_id" AS BIGINT\) = TRY_CAST\(b\."geo_id" AS BIGINT\)/);
     assert.deepEqual(q.params, ["permits", "cuts", "2025-01-01", "2025-12-31", "2025-01-01", "2025-12-31"]);
-    assert.equal(placeholders(q.sql), q.params.length);
+    assert.equal(placeholders(q.sql), q.params.length);    // saúde do cruzamento: mesma lista de parâmetros, base sem a exigência do par
+    assert.ok(q.health);
+    assert.equal(placeholders(q.health.sql), q.params.length);
+    assert.match(q.health.sql, /bf AS \(SELECT \* FROM base b WHERE b\._t >= CAST/);
+    assert.doesNotMatch(q.health.sql.split("bf AS")[1].split("pares AS")[0], /EXISTS/);
+    const h = crossHealthFromRow({ a_total: 10, a_localizados: 8, a_com_par: 3, b_total: 5, b_localizados: null, b_com_par: 2, pares_max: 4, pares_mediana: null }, "A", "B");
+    assert.deepEqual(h, { a: { title: "A", total: 10, located: 8, matched: 3 }, b: { title: "B", total: 5, located: 0, matched: 2 }, pairsMax: 4, pairsMedian: null });
   });
 
   it("idade a partir de ano exclui anos implausíveis; série por ano vem ordenada no tempo", () => {

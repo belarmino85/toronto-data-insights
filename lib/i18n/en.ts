@@ -1043,5 +1043,11 @@ const en: Record<string, string> = {
   "Testes da sessão": "Tests in this session",
   "{n} estudos completos nesta sessão; valor-p ajustado {q}.": "{n} full studies in this session; adjusted p-value {q}.",
   "Depois da correção pelos {n} estudos da sessão, o resultado não se distingue do acaso.": "After correcting for the {n} studies in this session, the result cannot be told apart from chance.",
+  "com par": "with a match",
+  "localizados sem par": "located, no match",
+  "{p} dos {n} registros de {fonte} têm par em {outra}; {q} não têm localização.": "{p} of the {n} records in {fonte} have a match in {outra}; {q} have no location.",
+  "Saúde do cruzamento": "Join health",
+  "Pares por registro com par: mediana {m}, máximo {x}.": "Matches per matched record: median {m}, maximum {x}.",
+  "Um registro casa com muitos da outra fonte: contagens do cruzamento podem inflar.": "One record matches many in the other source: join counts may be inflated.",
 };
 export default en;

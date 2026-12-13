@@ -530,6 +530,10 @@ describe("grupos de modelos", () => {
     const { modelGroups } = await import("../lib/llm_groups.ts");
     assert.deepEqual(modelGroups(["a/pago", "b:free", "c:free", "d:free", "e:free"]), [["a/pago"], ["b:free", "c:free", "d:free"], ["e:free"]]);
     assert.deepEqual(modelGroups(["a:free", "b/pago", "c/pago"]), [["a:free"], ["b/pago", "c/pago"]]);
+    const { roleOrder } = await import("../lib/llm_groups.ts");
+    assert.deepEqual(roleOrder("rapido", ["p1", "p2"], []), ["p1", "p2"], "sem lista própria, usa a principal");
+    assert.deepEqual(roleOrder("rapido", ["p1", "p2"], ["r1", "p2"]), ["r1", "p2", "p1"], "a principal fica como reserva");
+    assert.deepEqual(roleOrder("principal", ["p1"], ["r1"]), ["p1"]);
   });
 });
 

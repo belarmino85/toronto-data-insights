@@ -110,6 +110,8 @@ export async function POST(req: Request) {
   const { version: dataVersion } = await resolveDbSource();
   const tools = withDataVersion(withRecorte(buildTools(catalog, lang), recorte, catalog), dataVersion);
   const { model } = getModel(body.model, { allowPaid });
+  // Redação final (passo só de texto) no perfil rápido; sem lista própria, é o mesmo modelo.
+  const writer = getModel(body.model, { allowPaid, role: "rapido" }).model;
   const recorder = new TurnRecorder(input.question);
   // Números do texto final conferidos contra as saídas das ferramentas (lib/chat/grounding.ts).
   const grounding = new GroundingRecorder();
@@ -133,7 +135,7 @@ export async function POST(req: Request) {
         case "triage_first":
           return { activeTools: route.tools as ToolName[], toolChoice: "required" };
         case "text_only":
-          return { activeTools: [], toolChoice: "none" };
+          return { activeTools: [], toolChoice: "none", model: writer };
         case "no_plan":
           return { activeTools: ANSWER_TOOLS };
         case "no_more_queries":
@@ -221,7 +223,7 @@ export async function POST(req: Request) {
 /** Classificação de escopo nos casos que as regras não resolvem: uma chamada curta, sem ferramentas. */
 async function classifyScope(question: string, preferred: string | undefined, allowPaid: boolean): Promise<"dentro" | "fora"> {
   try {
-    const { model } = getModel(preferred, { allowPaid });
+    const { model } = getModel(preferred, { allowPaid, role: "rapido" });
     const { text } = await generateText({
       model,
       instructions: SCOPE_CLASSIFIER_PROMPT,

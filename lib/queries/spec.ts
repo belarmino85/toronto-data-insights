@@ -63,6 +63,12 @@ export type BuiltQuery = Query & {
   treatments: string[];
   usedColumns: string[];
   timeKey: boolean;
+  /**
+   * Saúde do cruzamento (Roadmap P1-04): consulta de uma linha com, por lado, registros no recorte,
+   * localizados (com a chave do cruzamento) e com par, e a cardinalidade dos pares. Usa os mesmos
+   * parâmetros de `params`.
+   */
+  health?: { sql: string };
 };
 
 export class SpecError extends I18nError {
@@ -320,7 +326,9 @@ export function buildSpecQuery(
   periodSql("b", spec.from, spec.to, where, wParams);
 
   // Cruzamento
+  let healthSql: string | undefined;
   if (spec.cross) {
+    const baseWhere = [...where];
     const o = ctx.other;
     if (!o || o.name !== spec.cross.dataset) throw new SpecError("Dataset de cruzamento desconhecido: {fonte}.", { fonte: spec.cross.dataset });
     if (o.name === ds.name) throw new SpecError("O cruzamento precisa de outro dataset.");
@@ -330,6 +338,7 @@ export function buildSpecQuery(
     if ((spec.cross.from || spec.cross.to) && !o.idColumn) throw new SpecError("{fonte} não tem data de evento.", { fonte: o.name });
     periodSql("o", spec.cross.from, spec.cross.to, oWhere, oParams);
     let match: string;
+    let keys2: [string, string];
     if (spec.cross.by === "endereco") {
       const a = addressColumn(ctx.concepts, ds.name);
       const b = addressColumn(ctx.concepts, o.name);
@@ -337,16 +346,39 @@ export function buildSpecQuery(
         throw new SpecError("Cruzamento por endereço só entre datasets com ponto de endereço ({fonte} não tem). Use ward ou celula_h3.", { fonte: a ? o.name : ds.name });
       }
       match = `TRY_CAST(${col("o", b)} AS BIGINT) = TRY_CAST(${col("b", a)} AS BIGINT)`;
+      keys2 = [`TRY_CAST(${col("b", a)} AS BIGINT)`, `TRY_CAST(${col("o", b)} AS BIGINT)`];
       treatments.push(tt("Cruzamento por ponto de endereço: {a} = {b}.", { a: `${ds.name}.${a}`, b: `${o.name}.${b}` }));
     } else {
       if (!ds.idColumn || !o.idColumn) throw new SpecError("Cruzamento por ward ou célula só entre datasets nos eixos comuns.");
       match = spec.cross.by === "ward" ? "o._ward = b._ward" : "o._h3 = b._h3";
+      keys2 = spec.cross.by === "ward" ? ["b._ward", "o._ward"] : ["b._h3", "o._h3"];
       treatments.push(spec.cross.by === "ward" ? tt("Cruzamento por ward, pelo núcleo de eventos.") : tt("Cruzamento por célula H3, pelo núcleo de eventos."));
     }
     // O CTE "outro" vem antes da consulta principal: seus parâmetros entram em seguida aos da base.
     ctes.push(`outro AS (SELECT * FROM (${baseRelation(o, "o", params)}) o${oWhere.length ? ` WHERE ${oWhere.join(" AND ")}` : ""})`);
     params.push(...oParams);
     where.push(`${spec.cross.mode === "sem" ? "NOT " : ""}EXISTS (SELECT 1 FROM outro o WHERE ${match})`);
+    const [aKey, oKey] = keys2;
+    const oCount = o.idColumn ? `count(DISTINCT ${col("o", o.idColumn)})` : "count(*)";
+    // Pares por registro: só por endereço e célula. Por ward todo registro casa com o ward inteiro
+    // (a contagem seria uma junção enorme e não diria nada sobre a qualidade da chave).
+    const pairsSql =
+      spec.cross.by === "ward"
+        ? "SELECT NULL::BIGINT AS n WHERE false"
+        : `SELECT (SELECT count(*) FROM outro o WHERE ${match}) AS n FROM bf b WHERE ${aKey} IS NOT NULL`;
+    // "bf": a fonte principal com filtros e período, antes de exigir (ou excluir) o par.
+    healthSql = `WITH ${ctes.join(",\n")},
+bf AS (SELECT * FROM base b${baseWhere.length ? ` WHERE ${baseWhere.join(" AND ")}` : ""}),
+pares AS (${pairsSql})
+SELECT
+  (SELECT ${countExpr} FROM bf b) AS a_total,
+  (SELECT ${countExpr} FROM bf b WHERE ${aKey} IS NOT NULL) AS a_localizados,
+  (SELECT ${countExpr} FROM bf b WHERE EXISTS (SELECT 1 FROM outro o WHERE ${match})) AS a_com_par,
+  (SELECT ${oCount} FROM outro o) AS b_total,
+  (SELECT ${oCount} FROM outro o WHERE ${oKey} IS NOT NULL) AS b_localizados,
+  (SELECT ${oCount} FROM outro o WHERE EXISTS (SELECT 1 FROM bf b WHERE ${match})) AS b_com_par,
+  (SELECT max(n) FROM pares WHERE n > 0) AS pares_max,
+  (SELECT median(n) FROM pares WHERE n > 0) AS pares_mediana`;
   }
 
   const select = [
@@ -408,5 +440,21 @@ LIMIT ${limit}`;
     treatments: [...new Set(treatments)],
     usedColumns: [...used].filter((c) => !isVirtual(c)),
     timeKey,
+    ...(healthSql ? { health: { sql: healthSql } } : {}),
+  };
+}
+
+export type CrossSide = { title: string; total: number; located: number; matched: number };
+export type CrossHealth = { a: CrossSide; b: CrossSide; pairsMax: number | null; pairsMedian: number | null };
+
+/** Linha da consulta de saúde -> números por lado (nulos viram 0). */
+export function crossHealthFromRow(row: Record<string, unknown>, aTitle: string, bTitle: string): CrossHealth {
+  const n = (v: unknown) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? 0 : Number(v));
+  const opt = (v: unknown) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+  return {
+    a: { title: aTitle, total: n(row.a_total), located: n(row.a_localizados), matched: n(row.a_com_par) },
+    b: { title: bTitle, total: n(row.b_total), located: n(row.b_localizados), matched: n(row.b_com_par) },
+    pairsMax: opt(row.pares_max),
+    pairsMedian: opt(row.pares_mediana),
   };
 }

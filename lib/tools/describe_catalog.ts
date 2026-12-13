@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import type { Catalog, ColumnInfo, Concept } from "../catalog.ts";
 import { runReadOnlyQuery } from "../db/connection.ts";
+import { catalogForModel } from "./catalog_model.ts";
 import { caveats, dimensionValues } from "./shared.ts";
 
 export type DescribeCatalogOutput = {
@@ -112,5 +113,6 @@ export function makeDescribeCatalog(catalog: Catalog, lang: Lang = "pt") {
       });
       return { datasets, concepts, coreTables };
     },
+    toModelOutput: ({ output }) => ({ type: "json", value: catalogForModel(output) }),
   });
 }
