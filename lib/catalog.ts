@@ -3,9 +3,9 @@ import "server-only";
 import { runReadOnlyQuery, loadStudySources } from "./db/connection.ts";
 import { resolveDbSource } from "./db/source.ts";
 import { getStudyManifest } from "./db/study.ts";
-import { studyDatasetInfo } from "./db/study_sql.ts";
+import { qualityNotes, studyDatasetInfo } from "./db/study_sql.ts";
 import { localizeCatalog } from "./i18n/catalog.ts";
-import { I18nError, type Lang, type Vars } from "./i18n/index.ts";
+import { I18nError, translator, type Lang, type Vars } from "./i18n/index.ts";
 
 export { localizeCatalog };
 
@@ -40,6 +40,8 @@ export type DatasetInfo = {
   planned?: boolean;
   /** normalizador padrão ao comparar áreas (manifesto, normalize_by) */
   normalizeBy?: "area_km2" | "road_km" | "address_points";
+  /** false quando os testes de conteúdo acharam datas suspeitas (fontes Study, P2-04) */
+  temporalOk?: boolean;
   idColumn: string | null;
   metrics: Record<string, string>;
   /** dimensão -> coluna na tabela de origem */
@@ -251,6 +253,14 @@ async function loadFor(names: readonly string[]): Promise<Catalog> {
     d.columnTypes = m.columnTypes;
     d.dimensions = m.dimensions;
     d.columnCoverage = m.coverage;
+    if (m.quality && !d.notes.some((n) => n.startsWith("Teste de conteúdo"))) {
+      d.temporalOk = m.quality.temporalOk;
+      d.notes.push(...qualityNotes(m.quality, translator("pt")));
+      for (const lang of ["en", "fr"] as const) {
+        const text = (d.i18n ??= {})[lang] ?? (d.i18n[lang] = {});
+        text.coverage_notes = [...(text.coverage_notes ?? []), ...qualityNotes(m.quality, translator(lang))];
+      }
+    }
   }
   return catalog;
 }

@@ -5,12 +5,16 @@ import { describe, it } from "node:test";
 import { scopeCatalog } from "../lib/chat/fontes.ts";
 import type { Catalog, DatasetInfo } from "../lib/catalog.ts";
 import { localizeCatalog } from "../lib/i18n/catalog.ts";
+import { translator } from "../lib/i18n/index.ts";
 import {
   eventsSelect,
   exposedColumns,
   isPersonalColumn,
   parseStudyManifest,
   pickDimensions,
+  qualityIssues,
+  qualityNotes,
+  qualitySql,
   signalsSelect,
   studyDatasetInfo,
   titleKeywords,
@@ -184,5 +188,27 @@ describe("idiomas: catálogo", () => {
     assert.equal(localizeCatalog(catalog, "en").facts[0].title, "Pontes");
     assert.equal(localizeCatalog(catalog, "pt"), catalog);
     assert.equal(catalog.facts[0].title, "Pontes");
+  });
+});
+
+describe("testes de conteúdo das fontes Study (P2-04)", () => {
+  const ok = { n: 1000, dated: 1000, old: 0, future: 0, warded: 900, bad_ward: 0, located: 950, outside: 2 };
+  it("fonte limpa passa sem ressalva", () => {
+    assert.deepEqual(qualityIssues(ok), { issues: [], temporalOk: true });
+  });
+
+  it("data padrão de 1970 tira a fonte dos métodos temporais e vira ressalva traduzida", () => {
+    const q = qualityIssues({ ...ok, old: 120, bad_ward: 3, outside: 40 });
+    assert.equal(q.temporalOk, false);
+    assert.deepEqual(q.issues.map((i) => i.code), ["datas_antigas", "ward_invalido", "fora_de_toronto"]);
+    assert.match(qualityNotes(q, translator("pt"))[0], /12% das datas são anteriores a 1990/);
+    assert.match(qualityNotes(q, translator("en"))[0], /12%/);
+  });
+
+  it("SQL lê o arquivo com TRY_CAST e o envelope de Toronto", () => {
+    const sql = qualitySql("/tmp/tdi-study/x.parquet");
+    assert.match(sql, /read_parquet\('\/tmp\/tdi-study\/x\.parquet'\)/);
+    assert.match(sql, /TRY_CAST\(period AS DATE\) < DATE '1990-01-01'/);
+    assert.match(sql, /'01', '02'/);
   });
 });

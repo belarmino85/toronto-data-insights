@@ -18,11 +18,15 @@ import {
   eventsSelect,
   exposedColumns,
   pickDimensions,
+  qualityIssues,
+  qualitySql,
   quote,
   signalsSelect,
   viewSql,
   type ColumnStats,
+  type QualityCounts,
   type StudyEntry,
+  type StudyQuality,
 } from "./study_sql.ts";
 
 /**
@@ -118,7 +122,13 @@ function getCore(target: string): Tracked {
 }
 
 /** Tipos de coluna e dimensões automáticas de uma fonte Study carregada. */
-export type StudyMeta = { columnTypes: Record<string, string>; dimensions: Record<string, string>; coverage: Record<string, number> };
+export type StudyMeta = {
+  columnTypes: Record<string, string>;
+  dimensions: Record<string, string>;
+  coverage: Record<string, number>;
+  /** testes de conteúdo na carga (P2-04); ausente se a leitura falhou */
+  quality?: StudyQuality;
+};
 
 type Extended = Tracked & { key: string; corePath: string; entries: StudyEntry[]; meta: Promise<Map<string, StudyMeta>> };
 let extended: Extended | null = null;
@@ -179,12 +189,22 @@ export async function buildStudyInstance(
         stats = text.map((x, i) => ({ name: x.name, type: x.type, distinct: Number(row[`d${i}`]), filled: Number(row[`f${i}`]) }));
       }
       const dimensions = pickDimensions(stats, entry.rows);
+      // Testes de conteúdo (P2-04): uma leitura a mais do arquivo, antes da trava. Falha aqui não
+      // impede a carga; a fonte só fica sem o resultado dos testes.
+      let quality: StudyQuality | undefined;
+      try {
+        const q = (await c.runAndReadAll(qualitySql(file.replaceAll("\\", "/")))).getRowObjectsJson()[0];
+        quality = qualityIssues(Object.fromEntries(Object.entries(q).map(([k, v]) => [k, Number(v)])) as QualityCounts);
+      } catch (error) {
+        console.error("study_quality", entry.name, error);
+      }
       await c.run(viewSql(entry, file.replaceAll("\\", "/"), cols));
       const types = (await c.runAndReadAll(`DESCRIBE ${quote(entry.name)}`)).getRowObjectsJson();
       meta.set(entry.name, {
         columnTypes: Object.fromEntries(types.map((r) => [String(r.column_name), String(r.column_type)])),
         dimensions,
         coverage: Object.fromEntries(stats.filter((s) => s.name in dimensions).map((s) => [s.name, entry.rows ? s.filled / entry.rows : 0])),
+        quality,
       });
       events.push(`SELECT * FROM (${eventsSelect(entry)})`);
       signals.push(`SELECT * FROM (${signalsSelect(entry, dimensions)})`);

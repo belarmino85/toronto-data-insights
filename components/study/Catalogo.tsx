@@ -7,6 +7,7 @@ import {
   ATUALIZADO_OPCOES,
   contagens,
   dicaVazio,
+  proximas,
   etiquetas,
   FILTROS_VAZIOS,
   filtra,
@@ -140,6 +141,8 @@ export function CatalogoDialog({ fichas, selected, onClose }: { fichas: Ficha[];
   };
   const tags = etiquetas(f, t);
   const dica = result.length === 0 && itens.length ? dicaVazio(itens, f, hoje, t) : null;
+  // Busca sem nenhum resultado: as fontes que casam mais termos, em vez de um beco sem saída.
+  const perto = useMemo(() => (result.length === 0 && f.q.trim() ? proximas(itens, f.q) : []), [result.length, itens, f.q]);
   const item = open ? itens.find((i) => i.id === open) : undefined;
   const orgaos = useMemo(() => [...new Set(itens.map((i) => i.o).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [itens]);
   const n = (m: Map<string, number>, k: string) => m.get(k) ?? 0;
@@ -299,6 +302,20 @@ export function CatalogoDialog({ fichas, selected, onClose }: { fichas: Ficha[];
                 </button>{" "}
                 {t("devolve {n}.", { n: nf.format(dica.sobram) })}
               </p>
+            )}
+            {perto.length > 0 && (
+              <div className="px-4 pt-2 text-sm">
+                <p className="text-muted">{t("Nenhum dataset casa todos os termos. Os mais próximos:")}</p>
+                <ul className="mt-1 space-y-0.5">
+                  {perto.map((i) => (
+                    <li key={i.id}>
+                      <button type="button" className="text-left text-accent underline" onClick={() => setOpen(i.id)}>
+                        {i.t}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </div>
             )}
             <ul className="divide-y divide-border">
               {result.slice(0, limit).map((i) => (

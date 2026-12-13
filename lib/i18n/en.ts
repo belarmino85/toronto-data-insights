@@ -1097,5 +1097,11 @@ const en: Record<string, string> = {
   "Útil": "Useful",
   "Não útil": "Not useful",
   "O que faltou?": "What was missing?",
+  "Nenhum dataset casa todos os termos. Os mais próximos:": "No dataset matches every term. The closest ones:",
+  "{fontes} tem datas suspeitas nos testes de conteúdo (anteriores a 1990 ou no futuro distante): fica fora de coocorrência, defasagem e anomalias. Use descrição ou correlação entre áreas.": "{fontes} has suspicious dates in the content tests (before 1990 or far in the future): it is left out of co-occurrence, lag and anomalies. Use description or correlation across areas.",
+  "Teste de conteúdo: {pct} das datas são anteriores a 1990 (provável data padrão); a fonte fica fora de coocorrência, defasagem e anomalias.": "Content test: {pct} of the dates are before 1990 (likely a default date); the source is left out of co-occurrence, lag and anomalies.",
+  "Teste de conteúdo: {pct} das datas estão mais de um ano no futuro; a fonte fica fora de coocorrência, defasagem e anomalias.": "Content test: {pct} of the dates are more than a year in the future; the source is left out of co-occurrence, lag and anomalies.",
+  "Teste de conteúdo: {pct} dos registros com ward têm um valor fora de 01 a 25.": "Content test: {pct} of the records with a ward have a value outside 01 to 25.",
+  "Teste de conteúdo: {pct} das coordenadas caem fora de Toronto.": "Content test: {pct} of the coordinates fall outside Toronto.",
 };
 export default en;

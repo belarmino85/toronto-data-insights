@@ -308,11 +308,76 @@ export function dicaVazio(itens: CatItem[], f: Filtros, hoje = new Date(), t: T 
   return melhor;
 }
 
-/** Ordem: com busca, título que casa primeiro; depois prontos para cruzar; depois atualização recente. */
+// ---------------------------------------------------------------- relevância (P2-06)
+
+const BM25 = { k1: 1.2, b: 0.75 };
+const palavrasCache = new WeakMap<CatItem, { titulo: string[]; resto: string[] }>();
+function palavras(i: CatItem) {
+  let p = palavrasCache.get(i);
+  if (!p) {
+    const split = (s: string) => normaliza(s).split(/[^a-z0-9]+/).filter(Boolean);
+    p = { titulo: split(i.t), resto: split(texto(i)) };
+    palavrasCache.set(i, p);
+  }
+  return p;
+}
+
+/**
+ * Pontuação BM25 de cada item para a busca, com os sinônimos de `termos` (um termo vale pela
+ * melhor das suas alternativas) e casamento pelo começo da palavra. O título pesa o dobro. Itens
+ * que não casam nenhum termo ficam com 0. Sem embeddings: roda no navegador sobre o catálogo.
+ */
+export function pontua(itens: CatItem[], q: string | string[][]): Map<CatItem, number> {
+  const ts = typeof q === "string" ? termos(q) : q;
+  const out = new Map<CatItem, number>();
+  if (!ts.length || !itens.length) return out;
+  const docs = itens.map(palavras);
+  const avg = docs.reduce((n, d) => n + d.resto.length, 0) / docs.length || 1;
+  const conta = (ws: string[], a: string) => ws.reduce((n, w) => n + (w.startsWith(a) ? 1 : 0), 0);
+  const df = new Map<string, number>();
+  for (const a of new Set(ts.flat())) df.set(a, docs.filter((d) => d.resto.some((w) => w.startsWith(a))).length);
+  itens.forEach((i, k) => {
+    const d = docs[k];
+    let score = 0;
+    for (const alts of ts) {
+      let melhor = 0;
+      for (const a of alts) {
+        const tf = conta(d.resto, a) + conta(d.titulo, a);
+        if (!tf) continue;
+        const n = df.get(a) ?? 0;
+        const idf = Math.log(1 + (docs.length - n + 0.5) / (n + 0.5));
+        melhor = Math.max(melhor, (idf * tf * (BM25.k1 + 1)) / (tf + BM25.k1 * (1 - BM25.b + (BM25.b * d.resto.length) / avg)));
+      }
+      score += melhor;
+    }
+    if (score > 0) out.set(i, score);
+  });
+  return out;
+}
+
+/**
+ * Quando nenhum item casa todos os termos: os que casam mais (pela pontuação), para o leigo não
+ * ficar num beco sem saída. Só itens que casam pelo menos um termo.
+ */
+export function proximas(itens: CatItem[], q: string, n = 3): CatItem[] {
+  const s = pontua(itens, q);
+  return [...s].sort((a, b) => b[1] - a[1] || a[0].t.localeCompare(b[0].t)).slice(0, n).map(([i]) => i);
+}
+
+/** Ordem: com busca, pela relevância (título que casa tudo primeiro); depois prontos para cruzar; depois atualização recente. */
 export function ordena(itens: CatItem[], q: string): CatItem[] {
   const ts = termos(q);
   const titulo = (i: CatItem) => (ts.length && ts.every((alts) => alts.some((a) => inicioDePalavra(a).test(normaliza(i.t)))) ? 1 : 0);
-  return [...itens].sort((a, b) => titulo(b) - titulo(a) || Number(!!b.s?.length) - Number(!!a.s?.length) || (b.u ?? "").localeCompare(a.u ?? "") || a.t.localeCompare(b.t));
+  const score = ts.length ? pontua(itens, ts) : new Map<CatItem, number>();
+  const rel = (i: CatItem) => score.get(i) ?? 0;
+  return [...itens].sort(
+    (a, b) =>
+      titulo(b) - titulo(a) ||
+      rel(b) - rel(a) ||
+      Number(!!b.s?.length) - Number(!!a.s?.length) ||
+      (b.u ?? "").localeCompare(a.u ?? "") ||
+      a.t.localeCompare(b.t),
+  );
 }
 
 /** Lê o JSON do catálogo descartando o que não tem formato de item. */

@@ -301,6 +301,13 @@ describe("plano", () => {
     const corr = buildPlan(cat, { ...base, sources: two, method: "correlate", spatial_unit: "ward", time_unit: "year", period: { from: "2025", to: "2026" }, presentation: { shape: "two_measures" } });
     assert.equal(corr.normalize, "address_points", "declarado no manifesto");
   });
+
+  it("fonte com datas suspeitas nos testes de conteúdo fica fora dos métodos temporais", () => {
+    const bad = { ...facts[1], temporalOk: false };
+    const cat: Catalog = { ...catalog, facts: [facts[0], bad, facts[2], facts[3], facts[4]], datasets: [facts[0], bad, facts[2], facts[3], facts[4]] };
+    const two = [{ dataset: "cuts", metric: "cuts" }, { dataset: bad.name, metric: Object.keys(bad.metrics)[0] }];
+    assert.throws(() => buildPlan(cat, { ...base, sources: two, method: "co_occurrence" }), /datas suspeitas/);
+  });
 });
 
 describe("plano: correções para a execução", () => {

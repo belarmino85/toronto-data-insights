@@ -12,6 +12,8 @@ import {
   filtra,
   ordena,
   parseCatalogo,
+  pontua,
+  proximas,
   remove,
   temMapa,
   type CatItem,
@@ -114,5 +116,22 @@ describe("catálogo: arquivo diário", () => {
     assert.equal(new Set(cat.itens.map((i) => i.id)).size, cat.itens.length, "ids únicos");
     assert.deepEqual(parseCatalogo({ itens: [{ id: 1 }] })?.itens, []);
     assert.equal(parseCatalogo("x"), null);
+  });
+});
+
+describe("catálogo: relevância (P2-06)", () => {
+  it("pontua pelos sinônimos e põe o título que casa na frente", () => {
+    const s = pontua(itens, "árvores na rua");
+    assert.ok((s.get(itens[2]) ?? 0) > 0, "árvore -> tree, rua -> street");
+    assert.equal(s.get(itens[3]), undefined);
+    const ord = ordena([itens[0], itens[2]], "incêndios");
+    assert.equal(ord[0].id, "fire-incidents");
+  });
+
+  it("sem item com todos os termos, devolve os mais próximos", () => {
+    assert.equal(filtra(itens, { ...FILTROS_VAZIOS, q: "pontes e incêndios", docs: true, aposentados: true }, hoje).length, 0);
+    const p = proximas(itens, "pontes e incêndios");
+    assert.deepEqual(p.map((i) => i.id).sort(), ["bridge-structure", "fire-incidents"]);
+    assert.deepEqual(proximas(itens, "zzz"), []);
   });
 });

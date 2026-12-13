@@ -266,6 +266,13 @@ export function buildPlan(catalog: Catalog, input: PlanInput, lang: Lang = "pt")
       fontes: snapshots.map((d) => d.name).join(", "),
     });
   }
+  // Fonte Study cujos testes de conteúdo acharam datas suspeitas (P2-04): fora dos métodos temporais.
+  const badDates = infos.filter((d) => d.temporalOk === false);
+  if (temporal && badDates.length) {
+    throw new PlanError("{fontes} tem datas suspeitas nos testes de conteúdo (anteriores a 1990 ou no futuro distante): fica fora de coocorrência, defasagem e anomalias. Use descrição ou correlação entre áreas.", {
+      fontes: badDates.map((d) => d.name).join(", "),
+    });
+  }
   const coarse = infos.filter((d) => GRAIN_ORDER[d.granularity] > GRAIN_ORDER[input.time_unit]);
   if (coarse.length) {
     const yearly = coarse[0].granularity === "year";

@@ -6,7 +6,7 @@
  */
 
 import type { DatasetInfo } from "../catalog.ts";
-import { translator, type T } from "../i18n/index.ts";
+import { m, translator, type T } from "../i18n/index.ts";
 
 export type StudyEntry = {
   name: string;
@@ -140,6 +140,62 @@ FROM ${quote(e.name)}`;
 }
 
 export type ColumnStats = { name: string; type: string; distinct: number; filled: number };
+
+// ---------------------------------------------------------------- qualidade (P2-04)
+
+/** Envelope de Toronto com folga (graus): fora dele, a coordenada está trocada ou é padrão. */
+export const TORONTO_BOX = { lat: [43.5, 43.9], lon: [-79.7, -79.05] } as const;
+const WARDS = Array.from({ length: 25 }, (_, i) => `'${String(i + 1).padStart(2, "0")}'`).join(", ");
+
+/** Contagens de conteúdo de uma fonte Study, numa leitura do arquivo (antes da trava). */
+export function qualitySql(file: string): string {
+  return `SELECT count(*) AS n,
+  count(TRY_CAST(period AS DATE)) AS dated,
+  count_if(TRY_CAST(period AS DATE) < DATE '1990-01-01') AS old,
+  count_if(TRY_CAST(period AS DATE) > current_date + INTERVAL 1 YEAR) AS future,
+  count(ward) AS warded,
+  count_if(ward IS NOT NULL AND CAST(ward AS VARCHAR) NOT IN (${WARDS})) AS bad_ward,
+  count(lat) AS located,
+  count_if(lat IS NOT NULL AND (lat NOT BETWEEN ${TORONTO_BOX.lat[0]} AND ${TORONTO_BOX.lat[1]} OR lon NOT BETWEEN ${TORONTO_BOX.lon[0]} AND ${TORONTO_BOX.lon[1]})) AS outside
+FROM read_parquet(${lit(file)})`;
+}
+
+export type QualityCounts = { n: number; dated: number; old: number; future: number; warded: number; bad_ward: number; located: number; outside: number };
+export type QualityIssue = { code: "datas_antigas" | "datas_futuras" | "ward_invalido" | "fora_de_toronto"; share: number };
+export type StudyQuality = { issues: QualityIssue[]; /** false: fica fora de coocorrência, defasagem e anomalias */ temporalOk: boolean };
+
+/** Limite de registros problemáticos a partir do qual a fonte ganha ressalva (1%). */
+export const QUALITY_TOLERANCE = 0.01;
+
+/**
+ * Testes de conteúdo de uma fonte Study: datas antes de 1990 ou mais de um ano no futuro (datas
+ * padrão como 1970 contaminam séries), ward fora de 01 a 25 e coordenadas fora de Toronto. Acima
+ * de 1% dos registros, a fonte entra com ressalva; datas suspeitas a tiram dos métodos temporais.
+ */
+export function qualityIssues(c: QualityCounts): StudyQuality {
+  const share = (k: number, of: number) => (of > 0 ? k / of : 0);
+  const issues: QualityIssue[] = [];
+  const old = share(c.old, c.dated);
+  const future = share(c.future, c.dated);
+  if (old > QUALITY_TOLERANCE) issues.push({ code: "datas_antigas", share: old });
+  if (future > QUALITY_TOLERANCE) issues.push({ code: "datas_futuras", share: future });
+  if (c.bad_ward > 0) issues.push({ code: "ward_invalido", share: share(c.bad_ward, c.warded) });
+  const outside = share(c.outside, c.located);
+  if (outside > QUALITY_TOLERANCE) issues.push({ code: "fora_de_toronto", share: outside });
+  return { issues, temporalOk: old <= QUALITY_TOLERANCE && future <= QUALITY_TOLERANCE };
+}
+
+const ISSUE_TEXT: Record<QualityIssue["code"], string> = {
+  datas_antigas: m("Teste de conteúdo: {pct} das datas são anteriores a 1990 (provável data padrão); a fonte fica fora de coocorrência, defasagem e anomalias."),
+  datas_futuras: m("Teste de conteúdo: {pct} das datas estão mais de um ano no futuro; a fonte fica fora de coocorrência, defasagem e anomalias."),
+  ward_invalido: m("Teste de conteúdo: {pct} dos registros com ward têm um valor fora de 01 a 25."),
+  fora_de_toronto: m("Teste de conteúdo: {pct} das coordenadas caem fora de Toronto."),
+};
+
+/** Ressalva de cada problema, num idioma. */
+export function qualityNotes(q: StudyQuality, t: T): string[] {
+  return q.issues.map((i) => t(ISSUE_TEXT[i.code], { pct: `${Math.max(1, Math.round(i.share * 100))}%` }));
+}
 
 /**
  * Dimensões automáticas: colunas de texto com poucas categorias (2 a 40) e preenchidas em pelo
