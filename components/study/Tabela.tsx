@@ -108,6 +108,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
   const [vista, setVista] = useState<Vista>({ follow: true });
   const [loadedFor, setLoadedFor] = useState("");
   const [draft, setDraft] = useState<Group>(EMPTY);
+  const [sortSugerida, setSortSugerida] = useState<SortKey[] | null>(null);
   const [offset, setOffset] = useState(0);
   const [data, setData] = useState<Resposta | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -127,6 +128,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
     setLoadedFor(ds);
     setVista(v);
     setDraft(v.where ?? EMPTY);
+    setSortSugerida(null);
     setOffset(0);
     setData(null);
     setInfo(null);
@@ -397,17 +399,22 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
 
       {painel === "filtro" && colunas.length > 0 && (
         <FiltroAvancado
+          dataset={ds}
           draft={draft.items.length ? draft : { join: draft.join, items: [novaCondicao(colunas)] }}
           cols={colunas}
-          dirty={dirty}
+          dirty={dirty || Boolean(sortSugerida?.length)}
           onChange={setDraft}
+          sortSugerida={sortSugerida}
+          onSort={setSortSugerida}
           onApply={() => {
             const where = limpaGrupo(draft);
             setDraft(where);
-            update({ where: where.items.length ? where : undefined });
+            update({ where: where.items.length ? where : undefined, ...(sortSugerida?.length ? { sort: sortSugerida } : {}) });
+            setSortSugerida(null);
           }}
           onClear={() => {
             setDraft(EMPTY);
+            setSortSugerida(null);
             update({ where: undefined });
           }}
         />

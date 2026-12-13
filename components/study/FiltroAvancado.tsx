@@ -1,7 +1,9 @@
 "use client";
 
+import { useState } from "react";
+
 import { m } from "@/lib/i18n";
-import { LIST_OPS, MAX_CONDS, MAX_DEPTH, NO_VALUE, OPS_BY_KIND, OP_LABEL, countConds, type Cond, type CondOp, type Group, type Kind } from "@/lib/queries/tabela";
+import { LIST_OPS, MAX_CONDS, MAX_DEPTH, NO_VALUE, OPS_BY_KIND, OP_LABEL, countConds, type Cond, type CondOp, type Group, type Kind, type SortKey } from "@/lib/queries/tabela";
 
 import { useI18n } from "../i18n";
 
@@ -167,21 +169,130 @@ function GroupEditor({ group, cols, depth, total, onChange, onRemove }: EditorPr
   );
 }
 
-type Props = { draft: Group; cols: Coluna[]; onChange: (g: Group) => void; onApply: () => void; onClear: () => void; dirty: boolean };
+const MAX_PEDIDO = 500;
+
+type Resposta = { where?: Group; sort?: SortKey[]; ignored: string[]; note?: string };
+
+/**
+ * Assistente: o usuário descreve o filtro em palavras e o modelo preenche o rascunho
+ * (POST /api/tabela/assistente). Nada é aplicado sem o usuário revisar e clicar em "Aplicar filtro".
+ */
+function AssistenteFiltro({ dataset, onResult }: { dataset: string; onResult: (r: Resposta) => void }) {
+  const { t, lang } = useI18n();
+  const [pedido, setPedido] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; note?: string; ignored: string[] } | null>(null);
+  const enviar = async () => {
+    const texto = pedido.trim();
+    if (texto.length < 3 || busy) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await fetch("/api/tabela/assistente", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-lang": lang },
+        body: JSON.stringify({ dataset, pedido: texto }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) {
+        setMsg({ ok: false, note: j.error ?? t("O assistente não respondeu agora. Tente de novo."), ignored: [] });
+        return;
+      }
+      const res = j as Resposta;
+      if (res.where || res.sort) onResult(res);
+      setMsg({ ok: Boolean(res.where || res.sort), note: res.note, ignored: res.ignored ?? [] });
+    } catch {
+      setMsg({ ok: false, note: t("O assistente não respondeu agora. Tente de novo."), ignored: [] });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="space-y-1.5">
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void enviar();
+        }}
+      >
+        <label htmlFor="filtro-assistente" className="text-xs text-muted">
+          {t("Descreva o filtro")}
+        </label>
+        <input
+          id="filtro-assistente"
+          className={`${input} min-w-0 flex-1 basis-64`}
+          maxLength={MAX_PEDIDO}
+          value={pedido}
+          placeholder={t("ex.: alvarás de demolição de 2025 com valor acima de 1 milhão, os maiores primeiro")}
+          onChange={(e) => setPedido(e.target.value)}
+        />
+        <button type="submit" disabled={busy || pedido.trim().length < 3} className="h-7 rounded-md border border-accent px-2 text-xs text-accent hover:bg-accent/10 disabled:opacity-50">
+          {busy ? t("Montando...") : t("Montar filtro")}
+        </button>
+      </form>
+      {msg && (
+        <div role="status" className="space-y-0.5 text-[11px]">
+          {msg.ok && <p className="text-muted">{t("O assistente preencheu as condições abaixo. Revise antes de aplicar.")}</p>}
+          {msg.note && <p className={msg.ok ? "text-muted" : "text-foreground"}>{msg.note}</p>}
+          {msg.ignored.length > 0 && (
+            <details className="text-muted">
+              <summary className="cursor-pointer">{t("{n} sugestão(ões) descartada(s) na validação", { n: msg.ignored.length })}</summary>
+              <ul className="ml-4 list-disc">
+                {msg.ignored.map((x, i) => (
+                  <li key={i}>{x}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+type Props = {
+  dataset: string;
+  draft: Group;
+  cols: Coluna[];
+  onChange: (g: Group) => void;
+  onApply: () => void;
+  onClear: () => void;
+  dirty: boolean;
+  /** ordenação sugerida pelo assistente, aplicada junto com o filtro */
+  sortSugerida?: SortKey[] | null;
+  onSort?: (s: SortKey[] | null) => void;
+};
 
 /** Filtro avançado: condições por coluna, combinadas em grupos E/OU, aplicadas de uma vez. */
-export function FiltroAvancado({ draft, cols, onChange, onApply, onClear, dirty }: Props) {
+export function FiltroAvancado({ dataset, draft, cols, onChange, onApply, onClear, dirty, sortSugerida, onSort }: Props) {
   const { t } = useI18n();
   const total = countConds(draft);
   return (
+    <div className="space-y-3 border-b border-border bg-panel/40 px-3 py-3">
+    <AssistenteFiltro
+      dataset={dataset}
+      onResult={(r) => {
+        if (r.where) onChange(r.where);
+        onSort?.(r.sort ?? null);
+      }}
+    />
     <form
-      className="space-y-3 border-b border-border bg-panel/40 px-3 py-3"
+      className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();
         onApply();
       }}
     >
       <GroupEditor group={draft} cols={cols} depth={1} total={total} onChange={onChange} />
+      {sortSugerida && sortSugerida.length > 0 && (
+        <p className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          {t("Ordenação sugerida:")} {sortSugerida.map((s) => `${s.column} ${s.desc ? "↓" : "↑"}`).join(", ")}
+          <button type="button" className="text-muted underline hover:text-foreground" onClick={() => onSort?.(null)}>
+            {t("descartar")}
+          </button>
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <button type="submit" disabled={!dirty} className="h-7 rounded-md bg-accent px-3 text-xs font-medium text-white disabled:opacity-50">
           {t("Aplicar filtro")}
@@ -194,5 +305,6 @@ export function FiltroAvancado({ draft, cols, onChange, onApply, onClear, dirty 
         </span>
       </div>
     </form>
+    </div>
   );
 }
