@@ -46,15 +46,29 @@ export async function POST(req: Request) {
     if (!d) return jsonError(404, t("Fonte desconhecida."));
     const { model } = getModel(typeof body.model === "string" ? body.model : null, { allowPaid: await paidAllowed() });
     const today = new Date().toISOString().slice(0, 10);
-    const { text } = await generateText({
+    const { text, finishReason, usage } = await generateText({
       model,
       instructions: assistantPrompt(d, lang, today),
       prompt: `Pedido do usuário: """${pedido}"""\nJSON:`,
-      maxOutputTokens: 2_000,
+      // Modelos com raciocínio gastam a cota de saída antes de escrever o JSON (finishReason
+      // "length", texto vazio): esforço baixo e folga de tokens. A tarefa é mapear palavras em colunas.
+      maxOutputTokens: 4_000,
+      providerOptions: { openrouter: { reasoning: { effort: "low" } } },
       abortSignal: AbortSignal.timeout(25_000),
     });
     const result = parseAssistantAnswer(text, d, lang);
-    console.info(JSON.stringify({ evt: "filtro_assistente", dataset: name, chars: pedido.length, conds: result.where ? JSON.stringify(result.where).split('"column"').length - 1 : 0, ignored: result.ignored.length }));
+    console.info(
+      JSON.stringify({
+        evt: "filtro_assistente",
+        dataset: name,
+        chars: pedido.length,
+        conds: result.where ? JSON.stringify(result.where).split('"column"').length - 1 : 0,
+        ignored: result.ignored.length,
+        finish: finishReason,
+        outputTokens: usage.outputTokens ?? null,
+        ...(result.where || result.sort ? {} : { textChars: text.length }),
+      }),
+    );
     return Response.json({ ok: true, ...result });
   } catch (error) {
     console.error("filtro_assistente", error);
