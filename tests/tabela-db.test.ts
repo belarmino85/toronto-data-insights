@@ -10,7 +10,9 @@ import {
   buildCsvQuery,
   buildHistogramQuery,
   buildProfileQueries,
+  buildRecordQuery,
   buildTableQueries,
+  ROW_KEY,
   parseTableSpec,
   tableColumns,
   type Cond,
@@ -36,7 +38,13 @@ async function exercise(d: DatasetInfo) {
   const total = Number((await run(q.count, 1)).rows[0].n);
   assert.equal(total, d.rowCount, `${d.name}: contagem sem filtro igual ao catálogo`);
   assert.equal(page.rows.length, Math.min(100, total));
-  assert.deepEqual(page.columns, cols.map((c) => c.name));
+  assert.deepEqual(page.columns, [...cols.map((c) => c.name), ROW_KEY]);
+  // a chave da linha abre o registro inteiro, igual à linha da página
+  if (page.rows.length) {
+    const rec = await run(buildRecordQuery(d, String(page.rows[0][ROW_KEY])), 2);
+    assert.equal(rec.rows.length, 1, `${d.name}: chave da linha identifica um registro`);
+    assert.equal(rec.rows[0][cols[0].name], page.rows[0][cols[0].name]);
+  }
 
   // ordenação estável: duas páginas seguidas não repetem linha
   const sorted = parseTableSpec({ dataset: d.name, sort: [{ column: cols[0].name, desc: true }], limit: 50 }, d);

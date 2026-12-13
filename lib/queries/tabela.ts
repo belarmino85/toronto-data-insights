@@ -374,6 +374,9 @@ function projection(spec: TableSpec, ds: TableDs, cutText: boolean): { list: str
   return { list: columns.map((c) => `${expr(c)} AS ${quoteIdent(c.name)}`).join(", "), columns };
 }
 
+/** Chave de cada linha da página, para abrir a ficha do registro (não é coluna da fonte). */
+export const ROW_KEY = "__linha";
+
 export type TableQueries = { page: Query; count: Query; columns: { name: string; type: string; kind: Kind }[] };
 
 /** Página (com ordenação estável) e contagem das linhas filtradas. */
@@ -383,7 +386,7 @@ export function buildTableQueries(spec: TableSpec, ds: TableDs): TableQueries {
   const { list, columns } = projection(spec, ds, true);
   const order = [...(spec.sort ?? []).map((s) => `${col(s.column)} ${s.desc ? "DESC" : "ASC"} NULLS LAST`), tiebreak].join(", ");
   const page = {
-    sql: `SELECT ${list}\nFROM (${from}) b${whereSql(where)}\nORDER BY ${order}\nLIMIT ${spec.limit ?? PAGE_SIZE} OFFSET ${spec.offset ?? 0}`,
+    sql: `SELECT ${list}, CAST(${tiebreak} AS VARCHAR) AS ${quoteIdent(ROW_KEY)}\nFROM (${from}) b${whereSql(where)}\nORDER BY ${order}\nLIMIT ${spec.limit ?? PAGE_SIZE} OFFSET ${spec.offset ?? 0}`,
     params: pp,
   };
   const cp: Query["params"] = [];
@@ -456,4 +459,34 @@ FROM (${s.from}) b${whereSql([...s.where, `${col(column)} IS NOT NULL`])}
 GROUP BY 1 ORDER BY 1`,
     params,
   };
+}
+
+/**
+ * Um registro inteiro (texto sem corte), pela chave da linha devolvida na página: a posição na
+ * tabela, nas curadas, ou o identificador de linha da view, nas automáticas.
+ */
+export function buildRecordQuery(ds: TableDs, key: string): Query {
+  if (!/^\d{1,12}$/.test(key)) throw new TableError("Registro inválido.");
+  const study = ds.origin === "study";
+  if (study && !ds.idColumn) throw new TableError("Esta fonte não tem identificador de linha.");
+  const cols = tableColumns(ds)
+    .map((c) => (c.kind === "h3" ? `lower(hex(b.${quoteIdent(c.name)})) AS ${quoteIdent(c.name)}` : c.kind === "date" || /^(BIGINT|HUGEINT|UBIGINT|UHUGEINT|DECIMAL)/i.test(c.type) ? `CAST(b.${quoteIdent(c.name)} AS VARCHAR) AS ${quoteIdent(c.name)}` : `b.${quoteIdent(c.name)}`))
+    .join(", ");
+  const from = study ? `SELECT * FROM ${quoteIdent(ds.name)}` : `SELECT a.*, a.rowid AS _ordem FROM ${quoteIdent(ds.name)} a`;
+  const where = study ? `b.${quoteIdent(ds.idColumn!)} = CAST(? AS BIGINT)` : "b._ordem = CAST(? AS BIGINT)";
+  return { sql: `SELECT ${cols}\nFROM (${from}) b\nWHERE ${where}`, params: [key] };
+}
+
+/** O filtro em texto, para o caderno e o relatório: "utility contém "gas" E (a > 1 OU b está vazio)". */
+export function descreveFiltro(g: Group | undefined): string {
+  if (!g || g.items.length === 0) return "";
+  const parts = g.items.map((it) => {
+    if (isGroup(it)) return `(${descreveFiltro(it)})`;
+    const q = (v: string | number | undefined) => (typeof v === "number" ? String(v) : `"${String(v ?? "")}"`);
+    if (NO_VALUE.includes(it.op)) return `${it.column} ${OP_LABEL[it.op]}`;
+    if (LIST_OPS.includes(it.op)) return `${it.column} ${OP_LABEL[it.op]} ${(it.values ?? []).map(q).join(", ")}`;
+    if (it.op === "between") return `${it.column} entre ${q(it.value)} e ${q(it.value2)}`;
+    return `${it.column} ${OP_LABEL[it.op]} ${q(it.value)}`;
+  });
+  return parts.join(g.join === "and" ? " E " : " OU ");
 }

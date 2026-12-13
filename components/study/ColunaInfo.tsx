@@ -9,6 +9,8 @@ export type ColunaMeta = {
   type: string;
   kind: Kind;
   description: string | null;
+  /** "catalogo": manifesto revisado; "portal": nota do portal de dados abertos, em inglês */
+  descriptionSource?: "catalogo" | "portal" | null;
   unit: string | null;
   caveat: string | null;
   values: Record<string, string> | null;
@@ -28,7 +30,7 @@ const n = (v: unknown) => (v === null || v === undefined || v === "" ? "–" : t
 const pct = (a: number, b: number) => (b > 0 ? `${NUM.format((a / b) * 100)}%` : "–");
 
 /** Explicação de uma coluna: dicionário do catálogo e perfil medido sob o filtro atual. */
-export function ColunaInfo({ col, spec, onFilter, onClose }: { col: ColunaMeta; spec: TableSpec; onFilter: (value: string) => void; onClose: () => void }) {
+export function ColunaInfo({ col, spec, onFilter, onCount, onClose }: { col: ColunaMeta; spec: TableSpec; onFilter: (value: string) => void; onCount: () => void; onClose: () => void }) {
   const [perfil, setPerfil] = useState<Perfil | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const key = JSON.stringify({ ...spec, offset: 0, sort: undefined, columns: undefined });
@@ -72,7 +74,10 @@ export function ColunaInfo({ col, spec, onFilter, onClose }: { col: ColunaMeta; 
           ×
         </button>
       </div>
-      <p className="leading-relaxed text-foreground">{col.description ?? <span className="text-muted">Sem descrição no catálogo. As fontes automáticas ainda não têm dicionário revisado; o nome vem do portal.</span>}</p>
+      <p className="leading-relaxed text-foreground">
+        {col.description ?? <span className="text-muted">Sem descrição: nem o catálogo nem o portal de dados abertos documentam esta coluna.</span>}
+        {col.descriptionSource === "portal" && <span className="mt-0.5 block text-[11px] text-muted">Nota do portal de dados abertos (em inglês), sem revisão.</span>}
+      </p>
       {col.caveat && <p className="rounded bg-panel px-2 py-1 leading-relaxed">Atenção: {col.caveat}</p>}
       {col.values && (
         <details>
@@ -163,6 +168,9 @@ export function ColunaInfo({ col, spec, onFilter, onClose }: { col: ColunaMeta; 
           </div>
         )}
       </div>
+      <button type="button" className="h-7 w-full rounded-md border border-border px-2 text-left hover:border-muted" onClick={onCount}>
+        Contar registros por esta coluna (vira artefato)
+      </button>
       {col.coverage !== null && <p className="text-[11px] text-muted">Na ingestão, {pct(col.coverage, 1)} dos registros da fonte tinham esta coluna preenchida.</p>}
     </div>
   );

@@ -1,14 +1,18 @@
 // Metadados do catálogo de dados abertos de Toronto (Roadmap, M4), lidos uma vez por dia pela rotina
 // .github/workflows/catalogo.yml e gravados em public/catalogo.json. O navegador filtra localmente;
 // nada aqui toca o banco do chat. Também lê o manifesto da camada Study do lakehouse para marcar
-// quais datasets já podem entrar num estudo.
+// quais datasets já podem entrar num estudo, e o dicionário de colunas (notas do portal) dessas
+// fontes, gravado em public/dicionario.json para o "i" da aba Dados.
 //
-// Uso: node scripts/catalogo-snapshot.mjs [saida]   (padrão: public/catalogo.json)
+// Uso: node scripts/catalogo-snapshot.mjs [catalogo] [dicionario]
+//      (padrão: public/catalogo.json public/dicionario.json)
 import { writeFileSync } from "node:fs";
 
-const CKAN = "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action/package_search";
+const API = "https://ckan0.cf.opendata.inter.prod-toronto.ca/api/3/action";
+const CKAN = `${API}/package_search`;
 const STUDY = "https://huggingface.co/datasets/belarminodrive/toronto-infrastructure-lakehouse/resolve/main/study/manifest.json";
 const out = process.argv[2] ?? "public/catalogo.json";
+const outDict = process.argv[3] ?? "public/dicionario.json";
 
 async function getJson(url) {
   for (let attempt = 1; ; attempt++) {
@@ -82,3 +86,44 @@ const head = JSON.stringify({ gerado: doc.gerado, fonte: doc.fonte, total: doc.t
 writeFileSync(out, `${head},\n"itens":[\n${items.map((i) => JSON.stringify(i)).join(",\n")}\n]}\n`);
 JSON.parse((await import("node:fs")).readFileSync(out, "utf8"));
 console.log(`${items.length} datasets, ${items.filter((i) => i.s).length} prontos para cruzar, ${(JSON.stringify(doc).length / 1024).toFixed(0)} KB -> ${out}`);
+
+// ---------- dicionário das colunas das fontes prontas ----------
+// O portal guarda uma nota por campo nos recursos do datastore. A camada Study grava as colunas em
+// minúsculas com "_" (e às vezes renomeia: renamed_columns); a chave normalizada liga as duas.
+const norm = (c) => String(c).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const notesByPackage = new Map();
+for (const pkg of ready.keys()) {
+  const notes = {};
+  try {
+    const show = await getJson(`${API}/package_show?id=${encodeURIComponent(pkg)}`);
+    const resources = (show.result?.resources ?? []).filter((r) => r.datastore_active).slice(0, 6);
+    for (const r of resources) {
+      await sleep(150);
+      const fields = (await getJson(`${API}/datastore_search?resource_id=${encodeURIComponent(r.id)}&limit=0`)).result?.fields ?? [];
+      for (const f of fields) {
+        const text = clip(f.info?.notes || f.info?.label || "", 300);
+        const k = norm(f.id);
+        if (text && k && !notes[k]) notes[k] = text;
+      }
+    }
+  } catch (e) {
+    console.warn(`dicionário de ${pkg} indisponível: ${e.message}`);
+  }
+  notesByPackage.set(pkg, notes);
+  await sleep(150);
+}
+const dict = {};
+for (const [name, v] of Object.entries(study)) {
+  if (!/^[a-z0-9_]{1,80}$/.test(name) || typeof v?.package_id !== "string") continue;
+  const notes = { ...(notesByPackage.get(v.package_id) ?? {}) };
+  for (const [from, to] of Object.entries(v.renamed_columns ?? {})) {
+    const k = norm(from);
+    if (notes[k] && typeof to === "string") notes[norm(to)] = notes[k];
+  }
+  if (Object.keys(notes).length) dict[name] = Object.fromEntries(Object.entries(notes).sort(([a], [b]) => a.localeCompare(b)));
+}
+const names = Object.keys(dict).sort();
+writeFileSync(outDict, `{"gerado":${JSON.stringify(new Date().toISOString())},\n"fontes":{\n${names.map((n) => `${JSON.stringify(n)}:${JSON.stringify(dict[n])}`).join(",\n")}\n}}\n`);
+JSON.parse((await import("node:fs")).readFileSync(outDict, "utf8"));
+console.log(`dicionário: ${names.length} de ${Object.keys(study).length} fontes com notas de coluna -> ${outDict}`);

@@ -180,3 +180,53 @@ export function artifactFromResult(id: string, title: string, spec: QuerySpec & 
   }
   return { id, title: title.slice(0, 160), spec: clean, form: "auto", followRecorte: follow, createdAt: at };
 }
+
+type TableCond = { column: string; op: string; value?: string | number; value2?: string | number; values?: (string | number)[] };
+type TableGroup = { join: "and" | "or"; items: (TableCond | TableGroup)[] };
+
+/**
+ * Filtro da aba Dados como filtros de uma consulta estruturada, para "contar por esta coluna".
+ * Só cabe o que a consulta estruturada expressa igual (condições combinadas por E, sem grupos OU
+ * e sem "não contém", "começa com", "maior que" estrito...). Devolve null quando não cabe: o
+ * artefato não pode contar sobre um filtro diferente do que o usuário vê.
+ */
+export function filtersFromTable(where: TableGroup | undefined): QuerySpec["filters"] | null {
+  if (!where || where.items.length === 0) return [];
+  const flat: TableCond[] = [];
+  const walk = (g: TableGroup): boolean => {
+    if (g.join === "or" && g.items.length > 1) return false;
+    for (const it of g.items) {
+      if ("items" in it) {
+        if (!walk(it)) return false;
+      } else flat.push(it);
+    }
+    return true;
+  };
+  if (!walk(where)) return null;
+  const out: NonNullable<QuerySpec["filters"]> = [];
+  for (const c of flat) {
+    switch (c.op) {
+      case "eq":
+      case "ne":
+      case "contains":
+      case "gte":
+      case "lte":
+        out.push({ column: c.column, op: c.op, value: c.value });
+        break;
+      case "in":
+        out.push({ column: c.column, op: "in", values: c.values });
+        break;
+      case "between": {
+        const [lo, hi] = [c.value!, c.value2!].sort((a, b) => (typeof a === "number" && typeof b === "number" ? a - b : String(a).localeCompare(String(b), undefined, { numeric: true })));
+        out.push({ column: c.column, op: "gte", value: lo }, { column: c.column, op: "lte", value: hi });
+        break;
+      }
+      case "not_empty":
+        out.push({ column: c.column, op: "not_null" });
+        break;
+      default:
+        return null;
+    }
+  }
+  return out.length > 8 ? null : out;
+}

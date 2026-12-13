@@ -6,8 +6,10 @@ import {
   buildCsvQuery,
   buildHistogramQuery,
   buildProfileQueries,
+  buildRecordQuery,
   buildTableQueries,
   countConds,
+  descreveFiltro,
   kindOf,
   parseTableSpec,
   tableColumns,
@@ -114,6 +116,7 @@ describe("tabela: SQL", () => {
     const s = spec({ sort: [{ column: "length_m", desc: true }], offset: 200 });
     const q = buildTableQueries(s, curated);
     assert.match(q.page.sql, /ORDER BY b\."length_m" DESC NULLS LAST, b\._ordem\nLIMIT 100 OFFSET 200/);
+    assert.match(q.page.sql, /CAST\(b\._ordem AS VARCHAR\) AS "__linha"/);
     assert.match(q.page.sql, /left\(CAST\(b\."utility" AS VARCHAR\), 300\)/);
     assert.match(q.page.sql, /lower\(hex\(b\."h3_9"\)\)/);
     const csv = buildCsvQuery(s, curated);
@@ -145,5 +148,18 @@ describe("tabela: SQL", () => {
     assert.ok(y.top, "anos também mostram os valores mais comuns");
     assert.match(buildHistogramQuery(spec(), curated, "length_m", 0, 120).sql, /floor\(\(CAST\(b\."length_m" AS DOUBLE\) - \(0\)\) \/ \(10\)\)/);
     assert.throws(() => buildHistogramQuery(spec(), curated, "length_m", NaN, 1), /inválida/);
+  });
+  it("registro inteiro pela chave da linha, só com dígitos", () => {
+    const c = buildRecordQuery(curated, "41");
+    assert.match(c.sql, /b\._ordem = CAST\(\? AS BIGINT\)/);
+    assert.doesNotMatch(c.sql, /left\(/);
+    assert.deepEqual(c.params, ["41"]);
+    assert.match(buildRecordQuery(study, "7").sql, /b\."_rid" = CAST/);
+    assert.throws(() => buildRecordQuery(curated, "1 OR 1=1"), /inválido/);
+  });
+  it("descreve o filtro em texto", () => {
+    const g = spec({ where: { join: "and", items: [{ column: "utility", op: "contains", value: "gas" }, { join: "or", items: [{ column: "length_m", op: "gt", value: 50 }, { column: "issued", op: "empty" }] }] } }).where;
+    assert.equal(descreveFiltro(g), 'utility contém "gas" E (length_m maior que 50 OU issued está vazio)');
+    assert.equal(descreveFiltro(undefined), "");
   });
 });

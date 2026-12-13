@@ -4,10 +4,16 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { Ficha } from "@/lib/chat/fontes";
 import type { Recorte } from "@/lib/chat/recorte";
-import { CSV_ROWS, MAX_SORT, PAGE_SIZE, TEXT_CUT, countConds, type Group, type SortKey, type TableSpec } from "@/lib/queries/tabela";
+import type { NotebookEntry } from "@/lib/notebook";
+import { CSV_ROWS, MAX_SORT, PAGE_SIZE, ROW_KEY, TEXT_CUT, countConds, descreveFiltro, type Group, type SortKey, type TableSpec } from "@/lib/queries/tabela";
+import { filtersFromTable, type Artifact } from "@/lib/study/artifact";
+import { colunasComLimites, estilo, parseRegras, type Limites, type Regra } from "@/lib/study/formatacao";
 
 import { ColunaInfo, type ColunaMeta } from "./ColunaInfo";
 import { FiltroAvancado, limpaGrupo, novaCondicao } from "./FiltroAvancado";
+import { FormatacaoPainel } from "./FormatacaoPainel";
+import { RegistroFicha } from "./RegistroFicha";
+import { pinEntry, recorteFromSearch, setPanel, setRecorte, upsertArtifact } from "./stores";
 
 type Fonte = {
   name: string;
@@ -38,8 +44,8 @@ type Resposta = {
   params: (string | number)[];
 };
 
-/** Vista guardada por fonte: colunas, filtro, ordenação e se segue o recorte do topo. */
-type Vista = { columns?: string[]; where?: Group; sort?: SortKey[]; follow: boolean };
+/** Vista guardada por fonte: colunas, filtro, ordenação, formatação e se segue o recorte do topo. */
+type Vista = { columns?: string[]; where?: Group; sort?: SortKey[]; follow: boolean; formatos?: Regra[] };
 
 const VIEWS_KEY = "tdi-tabela";
 const EMPTY: Group = { join: "and", items: [] };
@@ -49,7 +55,10 @@ const RAW_NUM = /(^|_)(id|year|ano|code|codigo|ward|number|num|no)(_|$)|_id$/i;
 function readViews(): Record<string, Vista> {
   try {
     const v: unknown = JSON.parse(localStorage.getItem(VIEWS_KEY) ?? "{}");
-    return v && typeof v === "object" ? (v as Record<string, Vista>) : {};
+    if (!v || typeof v !== "object") return {};
+    const out: Record<string, Vista> = {};
+    for (const [k, x] of Object.entries(v as Record<string, Vista>)) out[k] = { ...x, formatos: parseRegras(x?.formatos) };
+    return out;
   } catch {
     return {};
   }
@@ -76,6 +85,10 @@ function cell(v: unknown, c: ColunaMeta): string {
 
 const btn = "h-7 rounded-md border border-border px-2 text-xs hover:border-muted disabled:opacity-50";
 
+/** Identificador e hora de um item novo (chamados só em cliques, nunca na renderização). */
+const novoId = (prefixo: string) => `${prefixo}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+const agora = () => new Date();
+
 type Props = { fichas: Ficha[]; selected: string[]; recorte: Recorte; wardName: (w: string) => string | null; onNotice: (t: string) => void };
 
 /** Aba Dados: registros de uma fonte do estudo, com filtro avançado, ordenação, colunas e perfil de cada coluna. */
@@ -92,7 +105,11 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
   const [erro, setErro] = useState<string | null>(null);
   /** ficha da última resposta (com ou sem erro): carregando enquanto difere da ficha atual */
   const [doneKey, setDoneKey] = useState("");
-  const [painel, setPainel] = useState<"" | "filtro" | "colunas" | "sql" | "fonte">("");
+  const [painel, setPainel] = useState<"" | "filtro" | "colunas" | "sql" | "fonte" | "formato">("");
+  /** chave da linha com a ficha aberta */
+  const [aberto, setAberto] = useState<string | null>(null);
+  /** limites (perfil) das colunas com escala, barra ou divergente, por filtro */
+  const [limites, setLimites] = useState<{ key: string; map: Record<string, Limites> }>({ key: "", map: {} });
   const [info, setInfo] = useState<string | null>(null);
   const [exportando, setExportando] = useState(false);
 
@@ -105,6 +122,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
     setOffset(0);
     setData(null);
     setInfo(null);
+    setAberto(null);
   }
 
   const temRecorte = Boolean(recorte.ward || recorte.from || recorte.to);
@@ -119,7 +137,31 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
   }, [ds, offset, vista, recorte, temRecorte]);
   const specKey = JSON.stringify(spec);
   const carregando = Boolean(spec) && doneKey !== specKey;
+  const regras = useMemo(() => vista.formatos ?? [], [vista.formatos]);
+  // limites dependem do filtro e do recorte, não da página, da ordenação ou das colunas visíveis
+  const filtroKey = spec ? JSON.stringify({ ...spec, offset: 0, sort: undefined, columns: undefined }) : "";
+  const precisa = colunasComLimites(regras).join(",");
 
+  useEffect(() => {
+    if (!filtroKey || !precisa) return;
+    const ctrl = new AbortController();
+    const key = `${filtroKey}|${precisa}`;
+    Promise.all(
+      precisa.split(",").map((column) =>
+        fetch("/api/tabela", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ spec: JSON.parse(filtroKey), perfil: column }), signal: ctrl.signal })
+          .then((r) => r.json())
+          .then((j: { ok: boolean; perfil?: { stats: Record<string, unknown> } }) => {
+            const st = j.perfil?.stats ?? {};
+            const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+            return [column, { min: n(st.min), max: n(st.max), mediana: n(st.mediana), media: n(st.media) }] as const;
+          }),
+      ),
+    )
+      .then((pairs) => setLimites({ key, map: Object.fromEntries(pairs) }))
+      .catch(() => undefined);
+    return () => ctrl.abort();
+  }, [filtroKey, precisa]);
+  const lim = limites.key === `${filtroKey}|${precisa}` ? limites.map : {};
   useEffect(() => {
     if (!spec) return;
     const ctrl = new AbortController();
@@ -186,6 +228,59 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
     setInfo(null);
   };
 
+  /** Contar por uma coluna vira um artefato agrupado, com o mesmo filtro (quando cabe na consulta estruturada). */
+  const contar = (column: string) => {
+    const found = filtersFromTable(vista.where);
+    if (found === null) {
+      onNotice("Este filtro usa OU, \"maior que\" estrito, \"vazio\" ou exclusões que a contagem não reproduz igual. Simplifique o filtro (condições com E) para contar por coluna.");
+      return;
+    }
+    const filters = found ?? [];
+    const titulo = fichas.find((f) => f.name === ds)?.title ?? ds;
+    const a: Artifact = {
+      id: novoId("art"),
+      title: `Registros por ${column} · ${titulo}${filters.length ? " (filtrado)" : ""}`.slice(0, 160),
+      spec: { dataset: ds, measures: [{ op: "count" }], group_by: [column], ...(filters.length ? { filters } : {}), limit: 50 },
+      form: "auto",
+      followRecorte: vista.follow,
+      createdAt: agora().toISOString(),
+    };
+    if (!upsertArtifact(a)) onNotice("O navegador recusou guardar o artefato (espaço cheio).");
+    setInfo(null);
+    setPanel({ tab: "artefatos", active: a.id });
+  };
+
+  /** A página atual vira um retrato no caderno (e, portanto, no relatório). */
+  const fixar = () => {
+    if (!data) return;
+    const cols = data.visiveis.map((n) => colunas.find((c) => c.name === n)!).filter(Boolean);
+    const filtro = descreveFiltro(vista.where);
+    const ordem = (vista.sort ?? []).map((s) => `${s.column} ${s.desc ? "decrescente" : "crescente"}`).join(", ");
+    const e: NotebookEntry = {
+      id: novoId("tab"),
+      at: agora().toLocaleString("pt-BR"),
+      question: "",
+      recorte: vista.follow && temRecorte ? recorteTexto : "toda a cidade, todo o período",
+      tool: "tabela",
+      title: `${data.fonte.title}: registros${filtro ? " filtrados" : ""}`,
+      source: data.fonte.title,
+      columns: cols.map((c) => c.name),
+      rows: data.linhas.map((r) => cols.map((c) => {
+        const v = r[c.name];
+        return v === null || v === undefined ? null : typeof v === "number" ? v : String(v);
+      })),
+      totalRows: data.total,
+      caveats: [
+        `Retrato das linhas ${(data.offset + 1).toLocaleString("pt-BR")} a ${fim.toLocaleString("pt-BR")} de ${data.total.toLocaleString("pt-BR")} que atendem à vista.`,
+        ...(filtro ? [`Filtro: ${filtro}.`] : []),
+        ...(ordem ? [`Ordem: ${ordem}.`] : []),
+        `Textos longos cortados em ${TEXT_CUT} caracteres.`,
+      ],
+      sql: data.sql,
+    };
+    onNotice(pinEntry(e) ? "Vista fixada no caderno." : "O navegador recusou guardar no caderno (espaço cheio).");
+  };
+
   const exportCsv = async () => {
     if (!spec) return;
     setExportando(true);
@@ -218,7 +313,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
   const fim = data ? Math.min(data.offset + data.linhas.length, data.total) : 0;
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <label className="flex items-center gap-1.5 text-xs text-muted">
           Fonte
@@ -241,6 +336,12 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
         </button>
         <button type="button" className={btn} onClick={exportCsv} disabled={!data || exportando || data.total === 0} title={`Até ${CSV_ROWS.toLocaleString("pt-BR")} linhas, com o filtro e a ordenação atuais`}>
           {exportando ? "Exportando..." : "CSV"}
+        </button>
+        <button type="button" className={`${btn} ${regras.length ? "border-accent text-foreground" : ""}`} aria-expanded={painel === "formato"} onClick={() => setPainel(painel === "formato" ? "" : "formato")} disabled={!colunas.length}>
+          Formatação{regras.length ? ` (${regras.length})` : ""}
+        </button>
+        <button type="button" className={btn} onClick={fixar} disabled={!data || data.total === 0} title="Guarda a página atual, com o filtro e a ordem, no caderno e no relatório">
+          Fixar no caderno
         </button>
         <button type="button" className={btn} aria-expanded={painel === "sql"} onClick={() => setPainel(painel === "sql" ? "" : "sql")} disabled={!data}>
           Ver consulta
@@ -350,6 +451,8 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
         </div>
       )}
 
+      {painel === "formato" && colunas.length > 0 && <FormatacaoPainel regras={regras} cols={colunas} onChange={(formatos) => update({ formatos })} />}
+
       {painel === "sql" && data && (
         <div className="space-y-1 border-b border-border bg-panel/40 px-3 py-3 text-xs">
           <p className="text-muted">Consulta gerada a partir da vista (somente leitura). Valores entram como parâmetros, na ordem dos marcadores ?.</p>
@@ -400,7 +503,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
                       </span>
                       {info === c.name && spec && (
                         <div className="absolute left-0 top-full z-20 mt-1 text-left font-normal">
-                          <ColunaInfo col={c} spec={spec} onFilter={(v) => addFilter(c.name, v)} onClose={() => setInfo(null)} />
+                          <ColunaInfo col={c} spec={spec} onFilter={(v) => addFilter(c.name, v)} onCount={() => contar(c.name)} onClose={() => setInfo(null)} />
                         </div>
                       )}
                     </th>
@@ -409,23 +512,34 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
               </tr>
             </thead>
             <tbody>
-              {data.linhas.map((r, i) => (
-                <tr key={data.offset + i} className="hover:bg-panel/60">
-                  <td className="sticky left-0 border-b border-border/60 bg-background px-2 py-1 text-right tabular-nums text-muted">{data.offset + i + 1}</td>
-                  {visiveis.map((c) => {
-                    const v = cell(r[c.name], c);
-                    return (
-                      <td
-                        key={c.name}
-                        title={c.kind === "text" && v.length > 40 ? v : undefined}
-                        className={`max-w-72 truncate border-b border-border/60 px-2 py-1 ${c.kind === "num" ? "text-right tabular-nums" : ""} ${v === "" ? "bg-panel/30" : ""}`}
-                      >
-                        {v}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
+              {data.linhas.map((r, i) => {
+                const key = String(r[ROW_KEY] ?? "");
+                return (
+                  <tr key={data.offset + i} className={`cursor-pointer hover:bg-panel/60 ${aberto === key ? "bg-panel" : ""}`} onClick={() => key && setAberto(key)}>
+                    <td className="sticky left-0 border-b border-border/60 bg-background px-0 py-0 text-right tabular-nums text-muted">
+                      <button type="button" className="h-full w-full px-2 py-1 text-right hover:text-accent" aria-label={`Abrir a ficha do registro ${data.offset + i + 1}`} onClick={(e) => { e.stopPropagation(); if (key) setAberto(key); }}>
+                        {data.offset + i + 1}
+                      </button>
+                    </td>
+                    {visiveis.map((c) => {
+                      const v = cell(r[c.name], c);
+                      const st = regras.length ? estilo(regras, c.name, c.kind, r[c.name], lim[c.name]) : {};
+                      const tip = [c.kind === "text" && v.length > 40 ? v : "", st.titulo ?? ""].filter(Boolean).join(" · ");
+                      return (
+                        <td
+                          key={c.name}
+                          title={tip || undefined}
+                          style={st.background ? { backgroundColor: st.background } : undefined}
+                          className={`relative max-w-72 truncate border-b border-border/60 px-2 py-1 ${c.kind === "num" ? "text-right tabular-nums" : ""} ${v === "" && !st.background ? "bg-panel/30" : ""}`}
+                        >
+                          {st.barra && <span aria-hidden="true" className="pointer-events-none absolute inset-y-1" style={{ left: `${st.barra.de}%`, width: `${Math.max(0.5, st.barra.ate - st.barra.de)}%`, backgroundColor: st.barra.cor }} />}
+                          <span className="relative">{v}</span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         )}
@@ -447,6 +561,17 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
             </button>
           </span>
         </div>
+      )}
+
+      {aberto && (
+        <RegistroFicha
+          dataset={ds}
+          rowKey={aberto}
+          colunas={colunas}
+          wardAtual={recorte.ward}
+          onWard={(ward) => setRecorte({ ...recorteFromSearch(window.location.search), ward })}
+          onClose={() => setAberto(null)}
+        />
       )}
     </div>
   );

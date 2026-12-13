@@ -5,6 +5,7 @@ import { QueryTimeoutError, runReadOnlyQuery } from "@/lib/db/connection";
 import { cachedQuery } from "@/lib/db/cache";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { csvField, fileName, type Cell } from "@/lib/notebook";
+import dicionario from "@/public/dicionario.json";
 import {
   CSV_ROWS,
   HIST_BINS,
@@ -12,6 +13,7 @@ import {
   buildCsvQuery,
   buildHistogramQuery,
   buildProfileQueries,
+  buildRecordQuery,
   buildTableQueries,
   parseTableSpec,
   tableColumns,
@@ -22,11 +24,12 @@ import {
  * POST /api/tabela { spec }                       página filtrada, contagem e dicionário das colunas
  * POST /api/tabela { spec, perfil: "coluna" }     perfil da coluna sob o filtro atual
  * POST /api/tabela { spec, csv: true }            CSV das linhas filtradas (até 10 mil)
+ * POST /api/tabela { spec, registro: "chave" }     um registro inteiro (texto sem corte), para a ficha
  * A ficha é validada contra o catálogo e o SQL é montado no servidor (lib/queries/tabela.ts).
  */
 const MAX_BODY_BYTES = 30_000;
 
-type Body = { spec?: { dataset?: unknown }; perfil?: unknown; csv?: unknown };
+type Body = { spec?: { dataset?: unknown }; perfil?: unknown; csv?: unknown; registro?: unknown };
 
 function datasetInfo(d: DatasetInfo) {
   const shown = new Set(tableColumns(d).map((c) => c.name));
@@ -50,12 +53,19 @@ function datasetInfo(d: DatasetInfo) {
   };
 }
 
+/** Notas das colunas no portal de dados abertos (rotina diária do catálogo), para as fontes automáticas. */
+const PORTAL = (dicionario as { fontes: Record<string, Record<string, string>> }).fontes;
+const norm = (c: string) => c.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+
 function columnInfo(d: DatasetInfo) {
+  const portal = PORTAL[d.name] ?? {};
   return tableColumns(d).map((c) => {
     const info = d.columns[c.name];
+    const note = info?.description ? null : (portal[norm(c.name)] ?? null);
     return {
       ...c,
-      description: info?.description ?? null,
+      description: info?.description ?? note,
+      descriptionSource: info?.description ? "catalogo" : note ? "portal" : null,
       unit: info?.unit ?? null,
       caveat: info?.caveat ?? null,
       values: info?.values ?? null,
@@ -78,7 +88,7 @@ export async function POST(req: Request) {
     return jsonError(400, "Corpo inválido.");
   }
   const ip = clientIp(req);
-  const kind = body.csv ? "csv" : typeof body.perfil === "string" ? "perfil" : "pagina";
+  const kind = body.csv ? "csv" : typeof body.perfil === "string" ? "perfil" : typeof body.registro === "string" ? "registro" : "pagina";
   if (rateLimited(`tabela-${kind}:${ip}`, kind === "csv" ? 10 : kind === "perfil" ? 60 : 120)) {
     return jsonError(429, kind === "csv" ? "Muitas exportações em pouco tempo." : "Muitas consultas em pouco tempo.");
   }
@@ -105,6 +115,13 @@ export async function POST(req: Request) {
           "cache-control": "no-store",
         },
       });
+    }
+
+    if (kind === "registro") {
+      const q = buildRecordQuery(d, String(body.registro));
+      const r = await runReadOnlyQuery(q.sql, { params: q.params, maxRows: 1 });
+      if (!r.rows.length) return jsonError(404, "Registro não encontrado.");
+      return Response.json({ ok: true, registro: r.rows[0] });
     }
 
     if (kind === "perfil") {

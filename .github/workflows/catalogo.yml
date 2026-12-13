@@ -1,6 +1,7 @@
 name: Catalogo
 
 # Metadados diarios do catalogo de dados abertos (Roadmap, M4): grava public/catalogo.json e
+# public/dicionario.json (notas das colunas das fontes prontas, aba Dados) e
 # commita so quando os datasets mudaram (a data de geracao sozinha nao gera commit). O push em main
 # publica o app na Vercel.
 
@@ -28,12 +29,12 @@ jobs:
           node-version: "22"
 
       - name: Ler o catalogo
-        run: node scripts/catalogo-snapshot.mjs public/catalogo.json
+        run: node scripts/catalogo-snapshot.mjs public/catalogo.json public/dicionario.json
 
       - name: Commitar se mudou
         run: |
-          if git diff --quiet -I'^\{"gerado":' -- public/catalogo.json; then
-            git checkout -- public/catalogo.json
+          if git diff --quiet -I'^\{"gerado":' -- public/catalogo.json public/dicionario.json; then
+            git checkout -- public/catalogo.json public/dicionario.json
             echo "Catalogo sem mudanca."
             exit 0
           fi
@@ -41,6 +42,6 @@ jobs:
           # autores ligados a conta do projeto.
           git config user.name "$(git log -1 --format=%an)"
           git config user.email "$(git log -1 --format=%ae)"
-          git add public/catalogo.json
+          git add public/catalogo.json public/dicionario.json
           git commit -m "Catalogo: metadados de $(date -u +%F)"
           git push

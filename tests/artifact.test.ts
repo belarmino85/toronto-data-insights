@@ -8,6 +8,7 @@ import {
   defaultSpec,
   editSpec,
   effectiveForm,
+  filtersFromTable,
   formsFor,
   measureChoice,
   measureFromChoice,
@@ -91,5 +92,26 @@ describe("artefatos: formas e navegador", () => {
     assert.equal(list[0].id, "a1");
     assert.equal(list[1].form, "auto");
     assert.deepEqual(parseArtifacts("x"), []);
+  });
+});
+
+describe("artefato a partir da aba Dados", () => {
+  it("converte condições E equivalentes", () => {
+    assert.deepEqual(
+      filtersFromTable({ join: "and", items: [{ column: "u", op: "contains", value: "gas" }, { join: "and", items: [{ column: "n", op: "between", value: 90, value2: 10 }] }, { column: "d", op: "not_empty" }] }),
+      [
+        { column: "u", op: "contains", value: "gas" },
+        { column: "n", op: "gte", value: 10 },
+        { column: "n", op: "lte", value: 90 },
+        { column: "d", op: "not_null" },
+      ],
+    );
+    assert.deepEqual(filtersFromTable(undefined), []);
+  });
+  it("recusa o que mudaria o resultado: OU, maior estrito, vazio, não contém", () => {
+    assert.equal(filtersFromTable({ join: "or", items: [{ column: "u", op: "eq", value: "a" }, { column: "u", op: "eq", value: "b" }] }), null);
+    assert.equal(filtersFromTable({ join: "and", items: [{ column: "n", op: "gt", value: 1 }] }), null);
+    assert.equal(filtersFromTable({ join: "and", items: [{ column: "u", op: "empty" }] }), null);
+    assert.equal(filtersFromTable({ join: "and", items: [{ column: "u", op: "not_contains", value: "x" }] }), null);
   });
 });
