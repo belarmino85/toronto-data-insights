@@ -257,6 +257,15 @@ export function buildPlan(catalog: Catalog, input: PlanInput, lang: Lang = "pt")
     const noGeo = infos.filter((d) => d.strategy === "none");
     if (noGeo.length) throw new PlanError("{fontes} não tem localização: use spatial_unit = city.", { fontes: noGeo.map((d) => d.name).join(", ") });
   }
+  // Retrato (só a data mais recente de cada registro): a contagem por período mostra quando cada
+  // registro foi visto pela última vez, não uma série. Fica fora dos métodos temporais.
+  const temporal = input.method === "co_occurrence" || input.method === "lead_lag" || input.method === "anomalies";
+  const snapshots = infos.filter((d) => d.timeKind === "snapshot");
+  if (temporal && snapshots.length) {
+    throw new PlanError("{fontes} é um retrato (só a data mais recente de cada registro): não forma série para coocorrência, defasagem ou anomalias. Use descrição ou correlação entre áreas.", {
+      fontes: snapshots.map((d) => d.name).join(", "),
+    });
+  }
   const coarse = infos.filter((d) => GRAIN_ORDER[d.granularity] > GRAIN_ORDER[input.time_unit]);
   if (coarse.length) {
     const yearly = coarse[0].granularity === "year";
@@ -293,7 +302,10 @@ export function buildPlan(catalog: Catalog, input: PlanInput, lang: Lang = "pt")
     corrections.push(t("Normalização não se aplica a este método: cada unidade é comparada com ela mesma ou com o esperado para ela."));
   }
   if (comparesAreas && normalize === "none") {
-    normalize = infos.some((d) => d.strategy === "line" || d.name === "utility_cut_permits") ? "road_km" : "area_km2";
+    // O manifesto diz o denominador natural de cada fonte (normalize_by); sem ele, km de via para
+    // fontes em linha e km² para as demais.
+    const declared = infos.map((d) => d.normalizeBy).filter((n): n is NonNullable<typeof n> => Boolean(n));
+    normalize = declared.includes("road_km") ? "road_km" : declared[0] ?? (infos.some((d) => d.strategy === "line") ? "road_km" : "area_km2");
     corrections.push(t("Unidades de tamanhos diferentes: normalização aplicada ({normalizacao}).", { normalizacao: t(NORMALIZE_LABEL[normalize]).toLowerCase() }));
   }
 

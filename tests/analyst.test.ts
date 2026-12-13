@@ -9,7 +9,7 @@ import { anomalies, benjaminiHochberg, coOccurrence, correlate, h3Parent, leadLa
 import { choosePresentation } from "../lib/analyst/presentation.ts";
 import { MAX_QUERIES_PER_TURN, MAX_STEPS, routeNextStep } from "../lib/analyst/routing.ts";
 import { answeredAndSuggested } from "../lib/chat/stop.ts";
-import { effectiveType, evaluateTriage, filterKey, invalidUses, type TriageInput } from "../lib/analyst/triage.ts";
+import { effectiveType, evaluateTriage, filterKey, invalidUses, pairKey, type TriageInput } from "../lib/analyst/triage.ts";
 import { crossAxes, fontesInstruction, parseFontes, scopeCatalog, suggestFontes } from "../lib/chat/fontes.ts";
 import type { Catalog, DatasetInfo } from "../lib/catalog.ts";
 
@@ -80,6 +80,17 @@ describe("triagem", () => {
     assert.equal(r.verdict, "estudo");
     assert.ok(r.checks.find((c) => c.id === "tipo")?.status === "aviso");
     assert.ok(r.requirements.some((x) => x.includes("km de via")));
+  });
+
+  it("células em comum entre as fontes: zero pede reformular, poucas avisam", () => {
+    const input = q({ question: "Cortes de vala danificam vias recém-recapeadas?", question_type: "causal", datasets: ["cuts", "resurfacing"], crossing: "spatiotemporal", mechanism: "Escavação reabre o pavimento novo.", time_grain: "year" });
+    const key = pairKey("resurfacing", "cuts");
+    assert.equal(key, pairKey("cuts", "resurfacing"));
+    assert.equal(evaluateTriage(catalog, input, {}, "pt", { [key]: 0 }).verdict, "reformular");
+    const few = evaluateTriage(catalog, input, {}, "pt", { [key]: 12 });
+    assert.equal(few.verdict, "estudo");
+    assert.ok(few.checks.some((c) => c.id === "espacial" && c.status === "aviso" && /12 células/.test(c.detail)));
+    assert.equal(evaluateTriage(catalog, input, {}, "pt", { [key]: 400 }).checks.filter((c) => c.id === "espacial").length, 1);
   });
 
   it("causal sem mecanismo é reformulada", () => {
@@ -279,6 +290,16 @@ describe("plano", () => {
     assert.throws(() => buildPlan(catalog, { ...base, sources: [base.sources[0]] }), /cruza duas fontes/);
     assert.throws(() => buildPlan(catalog, { ...base, sources: [{ dataset: "capital", metric: "projects" }, base.sources[0]] }), /não tem localização/);
     assert.throws(() => buildPlan(catalog, { ...base, sources: [{ dataset: "cuts", metric: "permits" }, base.sources[1]] }), /métrica/);
+  });
+
+  it("retrato fica fora dos métodos temporais; normalizador vem do manifesto", () => {
+    const snap = { ...facts[3], tMin: "2020-01-01", tMax: "2026-12-31", timeKind: "snapshot" as const };
+    const cuts = { ...facts[0], normalizeBy: "address_points" as const };
+    const cat: Catalog = { ...catalog, facts: [cuts, facts[1], facts[2], snap, facts[4]], datasets: [cuts, facts[1], facts[2], snap, facts[4]] };
+    const two = [{ dataset: "cuts", metric: "cuts" }, { dataset: "bridges", metric: "structures" }];
+    assert.throws(() => buildPlan(cat, { ...base, sources: two, method: "lead_lag", spatial_unit: "ward", time_unit: "year", period: { from: "2025", to: "2026" } }), /retrato/);
+    const corr = buildPlan(cat, { ...base, sources: two, method: "correlate", spatial_unit: "ward", time_unit: "year", period: { from: "2025", to: "2026" }, presentation: { shape: "two_measures" } });
+    assert.equal(corr.normalize, "address_points", "declarado no manifesto");
   });
 });
 

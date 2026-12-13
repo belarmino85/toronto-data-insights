@@ -10,6 +10,8 @@ space:
 time:
   start: target_award_year
   granularity: year
+  kind: forecast
+  planned: true
 dimensions:
   type_of_work: type_of_work
   delivery_division: delivery_division

@@ -3,7 +3,17 @@ import "server-only";
 import { tool } from "ai";
 import { z } from "zod";
 
-import { evaluateTriage, filterKey, invalidUses, periodApplies, QUESTION_TYPES, type FilterCounts, type TriageResult } from "../analyst/triage.ts";
+import {
+  evaluateTriage,
+  filterKey,
+  invalidUses,
+  pairKey,
+  periodApplies,
+  QUESTION_TYPES,
+  type FilterCounts,
+  type PairOverlap,
+  type TriageResult,
+} from "../analyst/triage.ts";
 import type { Catalog, DatasetInfo } from "../catalog.ts";
 import type { Lang } from "../i18n/index.ts";
 import { runReadOnlyQuery } from "../db/connection.ts";
@@ -42,6 +52,43 @@ async function filterCounts(
       }
       const { rows } = await runReadOnlyQuery(`SELECT sum(value) AS n FROM signals WHERE ${where}`, { params });
       out[filterKey(f)] = num(rows[0]?.n) ?? 0;
+    }),
+  );
+  return out;
+}
+
+/** Células H3 com registro das duas fontes de cada par, no período (P1-06). */
+async function pairOverlap(catalog: Catalog, datasets: string[], period: { from?: string; to?: string } | undefined): Promise<PairOverlap> {
+  const located = [...new Set(datasets)].filter((n) => {
+    const d = catalog.facts.find((x) => x.name === n);
+    return d && d.strategy !== "none";
+  });
+  const out: PairOverlap = {};
+  const cells = (alias: string, params: (string | number)[], dataset: string) => {
+    params.push(dataset);
+    let where = `${alias}.dataset = ? AND ${alias}.unit_type = 'h3_9' AND ${alias}.dimension = '_total' AND ${alias}.h3_9 IS NOT NULL AND ${alias}.value > 0`;
+    if (period?.from) {
+      where += ` AND ${alias}.period >= CAST(? AS DATE)`;
+      params.push(periodStart(period.from));
+    }
+    if (period?.to) {
+      where += ` AND ${alias}.period <= CAST(? AS DATE)`;
+      params.push(periodEnd(period.to));
+    }
+    return `SELECT ${alias}.h3_9 FROM signals ${alias} WHERE ${where} GROUP BY 1`;
+  };
+  const pairs: [string, string][] = [];
+  for (let i = 0; i < located.length; i++) for (let j = i + 1; j < located.length; j++) pairs.push([located[i], located[j]]);
+  await Promise.all(
+    pairs.map(async ([a, b]) => {
+      const params: (string | number)[] = [];
+      const sql = `SELECT count(*) AS n FROM (${cells("x", params, a)} INTERSECT ${cells("y", params, b)})`;
+      try {
+        const { rows } = await runReadOnlyQuery(sql, { params });
+        out[pairKey(a, b)] = num(rows[0]?.n) ?? 0;
+      } catch {
+        out[pairKey(a, b)] = null; // sem a medida, a triagem segue sem esse critério
+      }
     }),
   );
   return out;
@@ -137,7 +184,9 @@ export function makeTriageVerdict(catalog: Catalog, lang: Lang = "pt") {
         input.filters,
         (f) => (periodApplies(input, f.dataset) ? input.period : undefined),
       );
-      return evaluateTriage(catalog, { ...input, mechanism: input.mechanism ?? null }, counts, lang);
+      const spatial = input.crossing === "spatial" || input.crossing === "spatiotemporal";
+      const overlap = spatial && input.datasets.length >= 2 ? await pairOverlap(catalog, input.datasets, input.period_datasets?.length ? undefined : input.period) : {};
+      return evaluateTriage(catalog, { ...input, mechanism: input.mechanism ?? null }, counts, lang, overlap);
     },
     toModelOutput: ({ output }) => ({
       type: "json",

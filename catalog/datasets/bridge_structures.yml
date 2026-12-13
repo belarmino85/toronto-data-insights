@@ -10,10 +10,12 @@ space:
   strategy: point
   geometry_column: geometry
   min_coverage: 0.99
+normalize_by: area_km2
 time:
   start: last_insp
   granularity: year
   valid_range: ["1950-01-01", "today"]
+  kind: snapshot
 dimensions:
   condition_class: condition_class
   structure_type: str_type

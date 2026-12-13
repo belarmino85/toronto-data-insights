@@ -207,6 +207,14 @@ export type FilterCounts = Record<string, number | null>;
 export const filterKey = (f: { dataset: string; dimension: string; value: string }) =>
   `${f.dataset}|${f.dimension}|${f.value}`;
 
+/**
+ * Células H3 res. 9 com registro das duas fontes de cada par (Roadmap P1-06), medidas nos sinais
+ * no período da pergunta. É a amostra real de um estudo "no mesmo lugar": duas fontes que cobrem a
+ * cidade inteira podem quase não se encontrar.
+ */
+export type PairOverlap = Record<string, number | null>;
+export const pairKey = (a: string, b: string) => [a, b].sort().join("|");
+
 /** Eixos comuns do núcleo: existem em toda fonte localizada (ward, célula, trecho) e datada. */
 export const CORE_AXES = new Set(["ward", "h3_9", "h3", "cell", "celula", "centreline_id", "t_start", "t_end", "period", "date", "data", "month", "mes", "year", "ano", "lat", "lon", "location", "localizacao"]);
 
@@ -265,7 +273,13 @@ export function periodApplies(input: Pick<TriageInput, "period_datasets">, datas
   return !input.period_datasets?.length || input.period_datasets.includes(dataset);
 }
 
-export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: FilterCounts = {}, lang: Lang = "pt"): TriageResult {
+export function evaluateTriage(
+  catalog: Catalog,
+  input: TriageInput,
+  counts: FilterCounts = {},
+  lang: Lang = "pt",
+  overlap: PairOverlap = {},
+): TriageResult {
   const t: T = translator(lang);
   const pc = (v: number) => pct(v, lang);
   const checks: TriageCheck[] = [];
@@ -367,6 +381,23 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
           ? { id: "espacial", status: "aviso", detail: t("Localização parcial: {lista}.", { lista: low.map((d) => `${d.title} ${pc(d.spatialCoverage!)}`).join(", ") }) }
           : { id: "espacial", status: "ok", detail: t("Todas as fontes têm localização no eixo H3/ward.") },
       );
+      // Amostra real de um estudo no mesmo lugar: células com as duas fontes.
+      const few: string[] = [];
+      const none: string[] = [];
+      for (let i = 0; i < infos.length; i++)
+        for (let j = i + 1; j < infos.length; j++) {
+          const n = overlap[pairKey(infos[i].name, infos[j].name)];
+          if (n === undefined || n === null) continue;
+          const label = t("{a} e {b}: {n} células", { a: infos[i].title, b: infos[j].title, n: n.toLocaleString(LOCALE[lang]) });
+          if (n === 0) none.push(label);
+          else if (n < MIN_SAMPLE) few.push(label);
+        }
+      if (none.length) {
+        add({ id: "espacial", status: "falha", forces: "reformular", detail: t("As fontes não aparecem na mesma célula H3 no período ({lista}).", { lista: none.join("; ") }) });
+      } else if (few.length && isStudy) {
+        add({ id: "espacial", status: "aviso", detail: t("Poucas células com as duas fontes ({lista}; mínimo {min}): base pequena para estudo no mesmo lugar.", { lista: few.join("; "), min: MIN_SAMPLE }) });
+        requirements.push(t("Poucas células em comum: a prévia deve confirmar se há base antes do estudo completo."));
+      }
     }
   }
 

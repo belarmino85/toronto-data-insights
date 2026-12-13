@@ -1049,5 +1049,10 @@ const fr: Record<string, string> = {
   "Saúde do cruzamento": "Santé du croisement",
   "Pares por registro com par: mediana {m}, máximo {x}.": "Correspondances par enregistrement apparié : médiane {m}, maximum {x}.",
   "Um registro casa com muitos da outra fonte: contagens do cruzamento podem inflar.": "Un enregistrement correspond à beaucoup d'autres dans l'autre source : les comptes du croisement peuvent être gonflés.",
+  "{fontes} é um retrato (só a data mais recente de cada registro): não forma série para coocorrência, defasagem ou anomalias. Use descrição ou correlação entre áreas.": "{fontes} est un instantané (seulement la date la plus récente de chaque enregistrement) : il ne forme pas de série pour la cooccurrence, le décalage ou les anomalies. Utilisez la description ou la corrélation entre zones.",
+  "{a} e {b}: {n} células": "{a} et {b} : {n} cellules",
+  "As fontes não aparecem na mesma célula H3 no período ({lista}).": "Les sources n'apparaissent pas dans la même cellule H3 sur la période ({lista}).",
+  "Poucas células com as duas fontes ({lista}; mínimo {min}): base pequena para estudo no mesmo lugar.": "Peu de cellules avec les deux sources ({lista} ; minimum {min}) : base réduite pour une étude au même endroit.",
+  "Poucas células em comum: a prévia deve confirmar se há base antes do estudo completo.": "Peu de cellules en commun : l'aperçu doit confirmer qu'il y a assez de base avant l'étude complète.",
 };
 export default fr;

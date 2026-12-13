@@ -11,11 +11,14 @@ space:
   key: geo_id
   lookups: [address_points.address_point_id, intersection_file.intersection_id]
   min_coverage: 0.95
+normalize_by: road_km
 time:
   start: proposed_from_date
   end: proposed_to_date
   granularity: day
   valid_range: ["2000-01-01", "today+5y"]
+  kind: interval
+  planned: true
 dimensions:
   client_group: { from: client_name, map: catalog/maps/utility_clients.yml }
   installation_type: installation_type_desc

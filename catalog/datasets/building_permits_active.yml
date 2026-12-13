@@ -11,10 +11,12 @@ space:
   key: geo_id
   lookups: [address_points.address_point_id]
   min_coverage: 0.90
+normalize_by: area_km2
 time:
   start: issued_date
   granularity: day
   valid_range: ["2000-01-01", "today"]
+  kind: event
 dimensions:
   permit_type: permit_type
   work: work

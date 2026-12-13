@@ -1049,5 +1049,10 @@ const en: Record<string, string> = {
   "Saúde do cruzamento": "Join health",
   "Pares por registro com par: mediana {m}, máximo {x}.": "Matches per matched record: median {m}, maximum {x}.",
   "Um registro casa com muitos da outra fonte: contagens do cruzamento podem inflar.": "One record matches many in the other source: join counts may be inflated.",
+  "{fontes} é um retrato (só a data mais recente de cada registro): não forma série para coocorrência, defasagem ou anomalias. Use descrição ou correlação entre áreas.": "{fontes} is a snapshot (only the latest date of each record): it does not form a series for co-occurrence, lag or anomalies. Use description or correlation between areas.",
+  "{a} e {b}: {n} células": "{a} and {b}: {n} cells",
+  "As fontes não aparecem na mesma célula H3 no período ({lista}).": "The sources do not appear in the same H3 cell in the period ({lista}).",
+  "Poucas células com as duas fontes ({lista}; mínimo {min}): base pequena para estudo no mesmo lugar.": "Few cells with both sources ({lista}; minimum {min}): a small base for a same-place study.",
+  "Poucas células em comum: a prévia deve confirmar se há base antes do estudo completo.": "Few cells in common: the preview must confirm there is enough base before the full study.",
 };
 export default en;

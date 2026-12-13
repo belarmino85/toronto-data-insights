@@ -21,7 +21,7 @@ source: hf://datasets/org/repo/silver/sample.parquet
 grain: uma linha
 id: sample_id
 space: {strategy: point, geometry_column: geometry}
-time: {start: created_at, valid_range: ["2000-01-01", "today+5y"]}
+time: {start: created_at, kind: event, valid_range: ["2000-01-01", "today+5y"]}
 metrics: {rows: count(*)}
 """
 
@@ -47,6 +47,13 @@ def test_unquoted_yaml_scalars_are_rejected(tmp_path):
 
 def test_fact_requires_metrics_and_time_start(tmp_path):
     text = FACT.replace("metrics: {rows: count(*)}\n", "")
+    assert not validate([_manifest(tmp_path, text)]).ok
+
+
+def test_fact_requires_time_kind(tmp_path):
+    text = FACT.replace("kind: event, ", "")
+    assert not validate([_manifest(tmp_path, text)]).ok
+    text = FACT.replace("kind: event", "kind: weekly")
     assert not validate([_manifest(tmp_path, text)]).ok
 
 

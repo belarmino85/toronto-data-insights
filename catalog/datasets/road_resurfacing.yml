@@ -10,10 +10,13 @@ space:
   strategy: line
   geometry_column: geometry
   min_coverage: 0.99
+normalize_by: road_km
 time:
   start: start_year
   granularity: year
   valid_range: ["2015-01-01", "today+5y"]
+  kind: event
+  planned: true
 dimensions:
   status: status
   priority: inv_priority

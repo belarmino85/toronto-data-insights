@@ -171,6 +171,24 @@
             "type": "string",
             "pattern": "^(\\d{4}-\\d{2}-\\d{2}|today([+-]\\d+y)?)$"
           }
+        },
+        "kind": {
+          "enum": [
+            "event",
+            "interval",
+            "forecast",
+            "snapshot"
+          ],
+          "description": "event: ocorrência datada; interval: tem início e fim; forecast: datas planejadas ou previstas; snapshot: retrato (só a data mais recente de cada registro, não serve para séries)."
+        },
+        "planned": {
+          "type": "boolean",
+          "description": "As datas incluem o futuro planejado (não só o que aconteceu)."
+        },
+        "publication_lag_days": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Atraso típico, em dias, entre a ocorrência e a publicação: os meses mais recentes saem incompletos."
         }
       }
     },
@@ -338,6 +356,14 @@
           "$ref": "#/$defs/text"
         }
       }
+    },
+    "normalize_by": {
+      "enum": [
+        "area_km2",
+        "road_km",
+        "address_points"
+      ],
+      "description": "Normalizador padrão ao comparar áreas (km², km de via ou pontos de endereço)."
     }
   },
   "$defs": {
@@ -417,6 +443,27 @@
           "time": {
             "required": [
               "start"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "role": {
+            "const": "fact"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "then": {
+        "properties": {
+          "time": {
+            "required": [
+              "kind"
             ]
           }
         }

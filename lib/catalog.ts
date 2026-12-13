@@ -15,6 +15,12 @@ export { localizeCatalog };
  * mudança de código.
  */
 
+/**
+ * event: ocorrência datada; interval: início e fim; forecast: datas planejadas ou previstas;
+ * snapshot: retrato (só a data mais recente de cada registro, não forma série).
+ */
+export type TimeKind = "event" | "interval" | "forecast" | "snapshot";
+
 export type DatasetInfo = {
   name: string;
   title: string;
@@ -28,6 +34,12 @@ export type DatasetInfo = {
   tMax: string | null;
   strategy: "point" | "line" | "geo_id_lookup" | "none";
   granularity: "day" | "month" | "year";
+  /** semântica da data (manifesto, time.kind); ausente nas fontes automáticas */
+  timeKind?: TimeKind;
+  /** as datas incluem o futuro planejado */
+  planned?: boolean;
+  /** normalizador padrão ao comparar áreas (manifesto, normalize_by) */
+  normalizeBy?: "area_km2" | "road_km" | "address_points";
   idColumn: string | null;
   metrics: Record<string, string>;
   /** dimensão -> coluna na tabela de origem */
@@ -94,7 +106,15 @@ export type Catalog = {
 type Manifest = {
   id?: string;
   space?: { strategy?: DatasetInfo["strategy"]; key?: string; geometry_column?: string };
-  time?: { granularity?: DatasetInfo["granularity"]; start?: string; end?: string };
+  time?: {
+    granularity?: DatasetInfo["granularity"];
+    start?: string;
+    end?: string;
+    kind?: TimeKind;
+    planned?: boolean;
+    publication_lag_days?: number;
+  };
+  normalize_by?: "area_km2" | "road_km" | "address_points";
   metrics?: Record<string, string>;
   dimensions?: Record<string, string | { from: string; map: string }>;
   attributes?: Record<string, string>;
@@ -142,6 +162,9 @@ async function loadCatalog(): Promise<Catalog> {
       tMax: (r.t_max as string | null) ?? null,
       strategy: m.space?.strategy ?? "none",
       granularity: m.time?.granularity ?? "day",
+      ...(m.time?.kind ? { timeKind: m.time.kind } : {}),
+      ...(m.time?.planned ? { planned: true } : {}),
+      ...(m.normalize_by ? { normalizeBy: m.normalize_by } : {}),
       idColumn: m.id ?? null,
       metrics: m.metrics ?? {},
       dimensions,
