@@ -17,7 +17,7 @@ import { SuggestNextSteps } from "./suggest_next_steps";
 import { TrendOverTime } from "./trend_over_time";
 import { TriageVerdict } from "./triage_verdict";
 
-type Ctx = { onAsk: (prompt: string) => void; onDraft: (text: string) => void };
+type Ctx = { onAsk: (prompt: string) => void; onDraft: (text: string) => void; onContext?: (token: string) => void };
 type Renderers = { [K in keyof AgentUITools]: (output: AgentUITools[K]["output"], ctx: Ctx) => ReactNode };
 
 /** Um componente por ferramenta, com o mesmo nome (regra 4 do AGENTS.md). */
@@ -28,7 +28,7 @@ export const TOOL_COMPONENTS: Renderers = {
   show_on_map: (o) => <ShowOnMap output={o} />,
   show_points: (o) => <ShowPoints output={o} />,
   kpi_summary: (o) => <KpiSummary output={o} />,
-  query_data: (o) => <QueryData output={o} />,
+  query_data: (o, ctx) => <QueryData output={o} onContext={ctx.onContext} />,
   run_query: (o) => <RunQuery output={o} />,
   suggest_next_steps: (o, ctx) => <SuggestNextSteps output={o} onAsk={ctx.onAsk} />,
   triage_verdict: (o, ctx) => <TriageVerdict output={o} onAsk={ctx.onAsk} />,

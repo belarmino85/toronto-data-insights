@@ -144,6 +144,45 @@ export function setDarkTheme(dark: boolean) {
   window.dispatchEvent(new Event(THEME_EVENT));
 }
 
+// ---------- perfil de leitura (P1-08) ----------
+// Muda o que aparece aberto, não o que é calculado: "simples" esconde o seletor de modelo e deixa
+// SQL e detalhes fechados; "cientista" abre a consulta e o checklist da revisão crítica.
+export const PERSONAS = ["simples", "analista", "cientista"] as const;
+export type Persona = (typeof PERSONAS)[number];
+const PERSONA_KEY = "tdi-perfil";
+const PERSONA_EVENT = "tdi-perfil";
+
+function subscribePersona(l: () => void) {
+  window.addEventListener(PERSONA_EVENT, l);
+  window.addEventListener("storage", l);
+  return () => {
+    window.removeEventListener(PERSONA_EVENT, l);
+    window.removeEventListener("storage", l);
+  };
+}
+
+function readPersona(): Persona {
+  try {
+    const v = localStorage.getItem(PERSONA_KEY);
+    return (PERSONAS as readonly string[]).includes(v ?? "") ? (v as Persona) : "analista";
+  } catch {
+    return "analista";
+  }
+}
+
+export function usePersona(): Persona {
+  return useSyncExternalStore(subscribePersona, readPersona, () => "analista");
+}
+
+export function setPersona(p: Persona) {
+  try {
+    localStorage.setItem(PERSONA_KEY, p);
+  } catch {
+    // sem localStorage: vale só nesta visita
+  }
+  window.dispatchEvent(new Event(PERSONA_EVENT));
+}
+
 // ---------- artefatos ----------
 const ARTIFACTS_KEY = "tdi-artefatos";
 const NO_ARTIFACTS: Artifact[] = [];

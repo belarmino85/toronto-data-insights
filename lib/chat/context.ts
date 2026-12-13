@@ -205,7 +205,7 @@ function pickBrief(input: Record<string, unknown>): ResearchBrief {
   return out as ResearchBrief;
 }
 
-function digest(tool: string, input: Record<string, unknown>, output: Record<string, unknown>): ResultDigest {
+export function digest(tool: string, input: Record<string, unknown>, output: Record<string, unknown>): ResultDigest {
   const rows = Array.isArray(output.rows) ? (output.rows as Record<string, unknown>[]) : undefined;
   const query = typeof input.sql === "string" ? input.sql : JSON.stringify(input);
   return {

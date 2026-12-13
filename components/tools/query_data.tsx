@@ -8,13 +8,16 @@ import type { QueryDataOutput } from "@/lib/tools/query_data";
 
 import { rangeLabel } from "../format";
 import { useI18n } from "../i18n";
+import { usePersona } from "../study/stores";
 import { Caveats, ToolCard } from "./Caveats";
 import { CrossHealth } from "./CrossHealth";
 import { ResultView } from "./ResultView";
 
-export function QueryData({ output: original }: { output: QueryDataOutput }) {
+export function QueryData({ output: original, onContext }: { output: QueryDataOutput; onContext?: (token: string) => void }) {
   const { t, lang } = useI18n();
-  const [showSql, setShowSql] = useState(false);
+  const persona = usePersona();
+  const [sqlToggle, setShowSql] = useState<boolean | null>(null);
+  const showSql = sqlToggle ?? persona === "cientista";
   const [output, setOutput] = useState(original);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,8 +33,12 @@ export function QueryData({ output: original }: { output: QueryDataOutput }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ spec: { ...spec, purpose: original.purpose } }),
       });
-      const json = (await res.json()) as { ok: boolean; output?: QueryDataOutput; error?: string };
-      if (json.ok && json.output) setOutput(json.output);
+      const json = (await res.json()) as { ok: boolean; output?: QueryDataOutput; error?: string; ctx?: string | null };
+      if (json.ok && json.output) {
+        setOutput(json.output);
+        // O ajuste entra no contexto da conversa: a próxima pergunta parte dele.
+        if (typeof json.ctx === "string") onContext?.(json.ctx);
+      }
       else setError(json.error ?? t("Não foi possível ajustar."));
     } catch {
       setError(t("Não foi possível ajustar."));
@@ -49,7 +56,7 @@ export function QueryData({ output: original }: { output: QueryDataOutput }) {
       {output.truncated && <p className="mt-1 text-xs text-muted">{t("Mostrando as primeiras {n} linhas.", { n: output.rows.length })}</p>}
       {output.crossHealth && <CrossHealth health={output.crossHealth} />}
       {output.treatments.length > 0 && (
-        <details className="mt-2 text-xs text-muted">
+        <details className="mt-2 text-xs text-muted" open={persona !== "simples" || undefined}>
           <summary className="cursor-pointer select-none">{t("Tratamentos aplicados ({n})", { n: output.treatments.length })}</summary>
           <ul className="mt-1 list-disc space-y-0.5 pl-4">
             {output.treatments.map((x) => (
@@ -79,7 +86,7 @@ export function QueryData({ output: original }: { output: QueryDataOutput }) {
       </div>
       {error && <p className="mt-1 text-xs text-foreground" role="alert">{error}</p>}
       <Caveats items={output.caveats} />
-      <button type="button" className="mt-1 text-xs text-muted hover:text-foreground" onClick={() => setShowSql((v) => !v)}>
+      <button type="button" className="mt-1 text-xs text-muted hover:text-foreground" onClick={() => setShowSql(!showSql)}>
         {showSql ? t("Ocultar SQL") : t("Ver SQL")}{output.cached ? ` ${t("(resultado em cache)")}` : ""}
       </button>
       {showSql && <pre className="mt-1 overflow-auto rounded bg-panel p-2 text-[11px]">{output.sql}</pre>}

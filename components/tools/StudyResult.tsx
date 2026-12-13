@@ -26,6 +26,7 @@ import { LOCALE, type Lang } from "@/lib/i18n";
 
 import { formatValue as fv, SERIES_VARS } from "../format";
 import { useI18n } from "../i18n";
+import { usePersona } from "../study/stores";
 import { Caveats } from "./Caveats";
 
 const tooltipStyle = { background: "var(--background)", border: "1px solid var(--border)", fontSize: 12 };
@@ -212,9 +213,10 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
 /** Revisão crítica (PRD 8.5): motivo do nível de confiança e cada verificação feita. */
 function ReviewBox({ review }: { review: Review }) {
   const { t } = useI18n();
+  const persona = usePersona();
   const status: Record<CheckStatus, string> = { ok: t("atende"), falhou: t("não atende"), limitado: t("limitado"), nao_se_aplica: t("não se aplica") };
   return (
-    <details className="mt-1 text-xs">
+    <details className="mt-1 text-xs" open={persona === "cientista" || undefined}>
       <summary className="cursor-pointer select-none">
         {t("Revisão crítica:")} {review.reasons.join(" ")}
         {review.direction && <> ({review.direction === "positiva" ? t("sentido positivo") : t("sentido negativo")})</>}

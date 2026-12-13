@@ -5,6 +5,7 @@ import { DefaultChatTransport, type UIDataTypes, type UIMessage } from "ai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { trimHistory } from "@/lib/chat/history";
+import { CONVERSATION_KEY, fromSaved, researchStep, STEPS, toSave, type Step } from "@/lib/chat/persist";
 import { suggestFontes, type Ficha, type FichaConcept, type FonteSugerida } from "@/lib/chat/fontes";
 
 /** Curadas primeiro: nas sugestões, a fonte com dicionário revisado vence a automática. */
@@ -21,11 +22,12 @@ import type { QueryDataOutput } from "@/lib/tools/query_data";
 import { FontesBar } from "../study/FontesBar";
 import { FontesSugeridas } from "../study/FontesSugeridas";
 import { RecorteBar } from "../study/RecorteBar";
-import { fontesFromSearch, pinEntry, recorteFromSearch, setFontes, setPanel, upsertArtifact, useNotebook, usePanel, useRecorteSearch, type PanelTab } from "../study/stores";
+import { fontesFromSearch, pinEntry, recorteFromSearch, setFontes, setPanel, upsertArtifact, useNotebook, usePanel, usePersona, useRecorteSearch, type PanelTab } from "../study/stores";
 import { StudyPanel } from "../study/StudyPanel";
 import { useI18n } from "../i18n";
 import { LangSwitch } from "../study/LangSwitch";
 import { ThemeToggle } from "../study/ThemeToggle";
+import { PersonaSwitch } from "../study/PersonaSwitch";
 import { TOOL_COMPONENTS, TOOL_LABELS } from "../tools/registry";
 import { Markdown } from "./Markdown";
 
@@ -43,7 +45,37 @@ const EXAMPLES = [
   msg("Quais dados existem sobre pontes?"),
 ];
 
-type Ctx = { onAsk: (p: string) => void; onDraft: (t: string) => void };
+type Ctx = { onAsk: (p: string) => void; onDraft: (t: string) => void; onContext: (token: string) => void };
+
+/** Mensagem só de contexto (ajuste por clique): vai ao servidor no histórico, não aparece na tela. */
+const isContextOnly = (m: { metadata?: unknown }) => Boolean((m.metadata as { ajuste?: unknown } | undefined)?.ajuste);
+
+const STEP_LABEL: Record<Step, string> = {
+  descobrir: msg("Descobrir"),
+  consultar: msg("Consultar"),
+  cruzar: msg("Cruzar fontes"),
+  testar: msg("Testar hipótese"),
+  sintetizar: msg("Sintetizar"),
+};
+
+/** Faixa com a etapa do estudo, decidida por regras sobre a conversa e o caderno. */
+function StepStrip({ step }: { step: Step }) {
+  const { t } = useI18n();
+  const at = STEPS.indexOf(step);
+  return (
+    <ol className="flex flex-wrap items-center gap-1 pt-2 text-[11px]" aria-label={t("Etapa do estudo")}>
+      {STEPS.map((s, i) => (
+        <li
+          key={s}
+          aria-current={i === at ? "step" : undefined}
+          className={`rounded-full px-2 py-0.5 ${i === at ? "bg-accent text-white" : i < at ? "bg-panel text-foreground" : "text-muted"}`}
+        >
+          {t(STEP_LABEL[s])}
+        </li>
+      ))}
+    </ol>
+  );
+}
 type Pin = { id: string; question: string; pinned: boolean; onPin: (tool: string, output: unknown) => void; onArtifact: (output: QueryDataOutput) => void };
 
 /** Aviso da conferência automática: números do texto que não aparecem nos resultados do turno. */
@@ -137,6 +169,7 @@ export function ChatApp({ models }: { models: string[] }) {
   const panel = usePanel();
   const [notice, setNotice] = useState<string | null>(null);
   const notebook = useNotebook();
+  const persona = usePersona();
   const pinnedIds = useMemo(() => new Set(notebook.map((e) => e.id)), [notebook]);
   const search = useRecorteSearch();
   const recorte = recorteFromSearch(search);
@@ -162,6 +195,36 @@ export function ChatApp({ models }: { models: string[] }) {
   );
   const { messages, sendMessage, status, stop, error, setMessages } = useChat<ChatMessage>({ transport });
   const busy = status === "submitted" || status === "streaming";
+
+  // Conversa guardada no navegador (P1-07): restaura ao abrir e grava quando a resposta termina.
+  // A gravação ignora a lista vazia do primeiro render: senão apagaria a conversa guardada antes
+  // de a restauração chegar à tela.
+  const restored = useRef(false);
+  const firstSave = useRef(true);
+  useEffect(() => {
+    if (restored.current) return;
+    restored.current = true;
+    try {
+      const saved = fromSaved<ChatMessage>(localStorage.getItem(CONVERSATION_KEY));
+      if (saved.length) setMessages(saved);
+    } catch {
+      // sem localStorage: a conversa vale só nesta visita
+    }
+  }, [setMessages]);
+  useEffect(() => {
+    if (!restored.current || busy) return;
+    if (firstSave.current) {
+      firstSave.current = false;
+      if (messages.length === 0) return;
+    }
+    try {
+      const text = messages.length ? toSave(messages) : null;
+      if (text) localStorage.setItem(CONVERSATION_KEY, text);
+      else localStorage.removeItem(CONVERSATION_KEY);
+    } catch {
+      // cheio ou indisponível: segue sem guardar
+    }
+  }, [messages, busy]);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -203,6 +266,8 @@ export function ChatApp({ models }: { models: string[] }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const ctx: Ctx = {
     onAsk: ask,
+    onContext: (token) =>
+      setMessages((prev) => [...prev, { id: `ajuste-${Date.now().toString(36)}`, role: "assistant", parts: [], metadata: { ctx: token, ajuste: true } }]),
     onDraft: (text) => {
       setInput(text);
       inputRef.current?.focus();
@@ -256,6 +321,8 @@ export function ChatApp({ models }: { models: string[] }) {
               {t("Nova conversa")}
             </button>
           )}
+          <PersonaSwitch />
+          {persona !== "simples" && (
           <label className="text-xs text-muted">
             <span className="sr-only">{t("Modelo")}</span>
             <select
@@ -269,6 +336,7 @@ export function ChatApp({ models }: { models: string[] }) {
               ))}
             </select>
           </label>
+          )}
           <LangSwitch />
           <ThemeToggle />
           <div className="flex overflow-hidden rounded-md border border-border" role="group" aria-label={t("Painel do estudo")}>
@@ -304,7 +372,7 @@ export function ChatApp({ models }: { models: string[] }) {
             </div>
           </div>
         )}
-        {messages.map((m, mi) => (
+        {messages.map((m, mi) => isContextOnly(m) ? null : (
           <div key={m.id} className={m.role === "user" ? "my-3 flex justify-end" : "my-3"}>
             <div className={m.role === "user" ? "max-w-[80%] rounded-lg bg-panel px-3 py-2" : "w-full"}>
               {m.parts.map((part, i) =>
@@ -372,6 +440,7 @@ export function ChatApp({ models }: { models: string[] }) {
           ))}
         </p>
       )}
+      {messages.length > 0 && <StepStrip step={researchStep(messages, notebook.length)} />}
       <p className="pt-2 text-[11px] text-muted">
         {t("Próximas perguntas:")} {describeRecorte(recorte.ward || recorte.from || recorte.to ? recorte : null, wardName, lang)} ·{" "}
         {selected.length ? (selected.length === 1 ? t("1 fonte do estudo") : t("{n} fontes do estudo", { n: selected.length })) : t("fontes curadas")}

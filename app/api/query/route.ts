@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 
 import { getCatalogFor, referencedDatasets } from "@/lib/catalog";
+import { digest, signContext } from "@/lib/chat/context";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { executeQuerySpec, querySpecSchema, type QueryDataInput } from "@/lib/tools/query_data";
 import { errorIn, langFromHeaders, translator } from "@/lib/i18n";
@@ -26,7 +27,24 @@ export async function POST(req: Request) {
     const catalog = await getCatalogFor(referencedDatasets({ spec }));
     const parsed = querySpecSchema(catalog).safeParse(spec);
     if (!parsed.success) return jsonError(400, t("Consulta inválida: {erro}.", { erro: parsed.error.issues[0]?.message ?? "formato" }));
-    return Response.json({ ok: true, output: await executeQuerySpec(catalog, parsed.data as QueryDataInput, lang) });
+    const output = await executeQuerySpec(catalog, parsed.data as QueryDataInput, lang);
+    // Resumo assinado do ajuste (P1-07): o navegador o guarda na conversa, e a próxima pergunta
+    // parte do resultado ajustado, não do original.
+    const secret = process.env.CONTEXT_SECRET?.trim() || null;
+    const ctx = secret
+      ? signContext(
+          {
+            v: 1,
+            q: t("Ajuste por clique: {consulta}", { consulta: output.purpose }),
+            a: "",
+            verdict: "direto",
+            results: [digest("query_data", parsed.data as Record<string, unknown>, { ...output, columns: output.columns.map((c) => c.name) })],
+            t: Date.now(),
+          },
+          secret,
+        )
+      : null;
+    return Response.json({ ok: true, output, ctx });
   } catch (error) {
     return jsonError(400, errorIn(error, lang));
   }

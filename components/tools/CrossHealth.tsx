@@ -4,6 +4,7 @@ import type { CrossHealth as Health, CrossSide } from "@/lib/queries/spec";
 
 import { SERIES_VARS } from "../format";
 import { useI18n } from "../i18n";
+import { usePersona } from "../study/stores";
 
 /**
  * Saúde do cruzamento (Roadmap P1-04): quanto de cada fonte entrou no cruzamento e por que o resto
@@ -41,8 +42,9 @@ function Side({ side, other }: { side: CrossSide; other: string }) {
 
 export function CrossHealth({ health }: { health: Health }) {
   const { t, locale } = useI18n();
+  const persona = usePersona();
   return (
-    <details className="mt-2 text-xs text-muted" open>
+    <details className="mt-2 text-xs text-muted" open={persona !== "simples" || undefined}>
       <summary className="cursor-pointer select-none">{t("Saúde do cruzamento")}</summary>
       <div className="mt-1">
         <Side side={health.a} other={health.b.title} />
