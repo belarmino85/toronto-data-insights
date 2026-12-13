@@ -116,7 +116,7 @@ export function toMarkdown(entries: NotebookEntry[], exportedAt: string): string
 }
 
 /** Um campo de CSV, com aspas quando preciso e sem abrir fórmula em planilhas. */
-function csvField(v: Cell): string {
+export function csvField(v: Cell): string {
   if (v === null) return "";
   if (typeof v === "number") return String(v);
   const s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;

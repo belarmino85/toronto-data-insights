@@ -199,7 +199,7 @@ export function upsertArtifact(a: Artifact): boolean {
 }
 
 // ---------- painel do estudo ----------
-export type PanelTab = "mapa" | "artefatos" | "caderno";
+export type PanelTab = "mapa" | "dados" | "artefatos" | "caderno";
 export type PanelState = { open: boolean; tab: PanelTab; wide: boolean; active: string | null };
 const PANEL_EVENT = "tdi-painel";
 const CLOSED: PanelState = { open: false, tab: "mapa", wide: false, active: null };

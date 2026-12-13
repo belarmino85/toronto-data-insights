@@ -7,6 +7,7 @@ import { Artifacts } from "./Artifacts";
 import { NotebookContent } from "./Notebook";
 import { setPanel, useArtifacts, useNotebook, usePanel, type PanelTab } from "./stores";
 import { StudyMap } from "./StudyMap";
+import { Tabela } from "./Tabela";
 
 type Props = {
   fichas: Ficha[];
@@ -17,13 +18,14 @@ type Props = {
   onNotice: (t: string) => void;
 };
 
-/** Painel lateral do estudo em abas: Mapa, Artefatos e Caderno. Recolhível e alargável. */
+/** Painel lateral do estudo em abas: Mapa, Dados, Artefatos e Caderno. Recolhível e alargável; a aba Dados abre larga. */
 export function StudyPanel(props: Props) {
   const { tab, wide } = usePanel();
   const notebook = useNotebook();
   const artifacts = useArtifacts();
   const tabs: { id: PanelTab; label: string; count?: number }[] = [
     { id: "mapa", label: "Mapa" },
+    { id: "dados", label: "Dados" },
     { id: "artefatos", label: "Artefatos", count: artifacts.length },
     { id: "caderno", label: "Caderno", count: notebook.length },
   ];
@@ -32,7 +34,7 @@ export function StudyPanel(props: Props) {
   return (
     <aside
       aria-label="Painel do estudo"
-      className={`fixed inset-y-0 right-0 z-30 flex w-full flex-col border-l border-border bg-background shadow-xl lg:static lg:z-auto lg:shadow-none ${wide ? "max-w-3xl lg:w-[48rem]" : "max-w-md lg:w-[28rem]"}`}
+      className={`fixed inset-y-0 right-0 z-30 flex w-full flex-col border-l border-border bg-background shadow-xl lg:static lg:z-auto lg:shadow-none ${tab === "dados" ? (wide ? "lg:w-[min(80rem,75vw)]" : "lg:w-[min(56rem,60vw)]") : wide ? "max-w-3xl lg:w-[48rem]" : "max-w-md lg:w-[28rem]"}`}
     >
       <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
         <div role="tablist" aria-label="Painel do estudo" className="flex gap-1">
@@ -65,8 +67,9 @@ export function StudyPanel(props: Props) {
           </button>
         </div>
       </div>
-      <div role="tabpanel" id={`painel-${tab}`} aria-labelledby={`aba-${tab}`} className="flex-1 overflow-y-auto">
+      <div role="tabpanel" id={`painel-${tab}`} aria-labelledby={`aba-${tab}`} className={`min-h-0 flex-1 ${tab === "dados" ? "overflow-hidden" : "overflow-y-auto"}`}>
         {tab === "mapa" && <StudyMap fichas={props.fichas} selected={props.selected} recorte={props.recorte} wards={props.wards} />}
+        {tab === "dados" && <Tabela fichas={props.fichas} selected={props.selected} recorte={props.recorte} wardName={props.wardName} onNotice={props.onNotice} />}
         {tab === "artefatos" && <Artifacts fichas={props.fichas} selected={props.selected} recorte={props.recorte} wardName={props.wardName} onNotice={props.onNotice} />}
         {tab === "caderno" && <NotebookContent />}
       </div>

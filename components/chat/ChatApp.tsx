@@ -230,7 +230,7 @@ export function ChatApp({ models }: { models: string[] }) {
           </label>
           <ThemeToggle />
           <div className="flex overflow-hidden rounded-md border border-border" role="group" aria-label="Painel do estudo">
-            {(["mapa", "artefatos", "caderno"] as const).map((t) => (
+            {(["mapa", "dados", "artefatos", "caderno"] as const).map((t) => (
               <button
                 key={t}
                 type="button"
@@ -238,7 +238,7 @@ export function ChatApp({ models }: { models: string[] }) {
                 onClick={() => openTab(t)}
                 className={`flex h-8 items-center gap-1.5 border-l border-border px-2 text-xs first:border-l-0 ${panel.open && panel.tab === t ? "bg-panel text-foreground" : "text-muted hover:text-foreground"}`}
               >
-                {t === "mapa" ? "Mapa" : t === "artefatos" ? "Artefatos" : "Caderno"}
+                {t === "mapa" ? "Mapa" : t === "dados" ? "Dados" : t === "artefatos" ? "Artefatos" : "Caderno"}
                 {t === "caderno" && <span className="min-w-5 rounded-full bg-panel px-1.5 text-center text-[11px] text-muted">{notebook.length}</span>}
               </button>
             ))}
