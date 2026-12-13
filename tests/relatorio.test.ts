@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import type { NotebookEntry } from "../lib/notebook.ts";
-import { REPORT_ROWS, chartFor, esc, fmt, numericColumns, toReportHtml } from "../lib/study/relatorio.ts";
+import { REPORT_ROWS, chartFor, esc, fmt, numericColumns, synthesis, toReportHtml } from "../lib/study/relatorio.ts";
 
 const entry = (p: Partial<NotebookEntry> = {}): NotebookEntry => ({
   id: "e1",
@@ -99,5 +99,21 @@ describe("relatório: documento", () => {
     const html = toReportHtml([entry({ rows, totalRows: 900 })], { exportedAt: "x" });
     assert.equal((html.match(/<tr>/g) ?? []).length, REPORT_ROWS + 1);
     assert.match(html, /Mostrando 100 de 900 linhas/);
+  });
+});
+
+describe("relatório: síntese", () => {
+  it("junta perguntas, versões e ressalvas repetidas; diz o que foi testado", () => {
+    const a = entry({ question: "Q1", caveats: ["comum", "só a"], dataVersion: "v1" });
+    const b = entry({ question: "Q2", caveats: ["comum"], dataVersion: "v1" });
+    const s = synthesis([a, b], { sessionTests: 0 });
+    assert.deepEqual(s.questions, ["Q1", "Q2"]);
+    assert.deepEqual(s.versions, ["v1"]);
+    assert.deepEqual(s.limitations[0], { text: "comum", items: 2 });
+    assert.match(s.testsNote ?? "", /não foram testadas/);
+    assert.equal(synthesis([a]).testsNote, null);
+    const html = toReportHtml([a, b], { exportedAt: "13/12/2026", sessionTests: 3 });
+    assert.match(html, /Síntese/);
+    assert.match(html, /3 estudos completos/);
   });
 });

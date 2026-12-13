@@ -31,6 +31,8 @@ export type QueryDataOutput = {
   crossTitle?: string;
   spec: QuerySpec;
   sql: string;
+  /** parâmetros do SQL, na ordem dos ? (para reproduzir fora da plataforma) */
+  params?: (string | number)[];
   columns: ResultColumn[];
   rows: Record<string, Json>[];
   form: Form;
@@ -147,6 +149,7 @@ export async function executeQuerySpec(catalog: Catalog, { purpose, ...spec }: Q
     crossTitle: other?.title,
     spec,
     sql: built.sql,
+    params: built.params,
     columns: built.columns,
     rows: result.rows,
     form: choosePresentation(built.columns, result.rows),

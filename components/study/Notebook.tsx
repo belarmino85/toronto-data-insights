@@ -5,18 +5,36 @@ import { useState } from "react";
 import { fileName, toCsv, toMarkdown, type NotebookEntry } from "@/lib/notebook";
 import { nowStamp } from "@/lib/i18n/format";
 import { toReportHtml } from "@/lib/study/relatorio";
+import { reproductionFiles } from "@/lib/study/reproducao";
+import { zipStore } from "@/lib/study/zip";
 
 import { useI18n } from "../i18n";
 
 import { restoreNotebook, unpinEntry, useNotebook } from "./stores";
 
-function download(name: string, text: string, type: string) {
+function download(name: string, text: string | Uint8Array<ArrayBuffer>, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/**
+ * Estudos completos da sessão, lidos da lista assinada que /api/study devolve (a assinatura só
+ * impede adulterar; o conteúdo é legível). Sem lista, nenhum estudo foi feito nesta aba.
+ */
+function sessionTests(): number {
+  try {
+    const token = sessionStorage.getItem("study-session");
+    if (!token) return 0;
+    const json = atob(token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/"));
+    const tests = (JSON.parse(json) as { tests?: unknown }).tests;
+    return Array.isArray(tests) ? tests.length : 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** Imprime o relatório num quadro invisível: o diálogo do navegador oferece "Salvar como PDF". */
@@ -45,7 +63,7 @@ export function NotebookContent() {
   const [open, setOpen] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [withSql, setWithSql] = useState(true);
-  const report = () => toReportHtml(entries, { title, sql: withSql, exportedAt: nowStamp(lang), lang });
+  const report = () => toReportHtml(entries, { title, sql: withSql, exportedAt: nowStamp(lang), lang, sessionTests: sessionTests() });
 
   const remove = (id: string) => {
     setUndo(entries);
@@ -139,6 +157,18 @@ export function NotebookContent() {
                   onClick={() => download(fileName(e.title, "csv"), toCsv(e), "text/csv;charset=utf-8")}
                 >
                   CSV
+                </button>
+                <button
+                  type="button"
+                  className="h-7 rounded-md border border-border px-2 text-xs hover:border-muted"
+                  title={t("Dados, SQL, parâmetros, ficha e um script que refaz o cálculo no banco da ingestão.")}
+                  onClick={() => {
+                    const enc = new TextEncoder();
+                    const zip = zipStore(reproductionFiles(e, lang).map((f) => ({ name: f.name, data: enc.encode(f.text) })));
+                    download(fileName(e.title, "zip"), zip as Uint8Array<ArrayBuffer>, "application/zip");
+                  }}
+                >
+                  {t("Pacote de reprodução")}
                 </button>
                 <button type="button" className="h-7 rounded-md px-2 text-xs text-muted hover:text-foreground" onClick={() => remove(e.id)}>
                   {t("Remover")}

@@ -20,7 +20,47 @@ export type ReportOptions = {
   sql?: boolean;
   /** idioma do relatório (padrão: português) */
   lang?: Lang;
+  /** estudos completos (testados contra o acaso) feitos na sessão; ausente = desconhecido */
+  sessionTests?: number;
 };
+
+export type Synthesis = {
+  questions: string[];
+  versions: string[];
+  /** ressalvas que se repetem entre os itens primeiro, com o número de itens em que aparecem */
+  limitations: { text: string; items: number }[];
+  /** frase sobre os testes contra o acaso (Roadmap P1-11) */
+  testsNote: string | null;
+};
+
+/**
+ * Síntese do estudo (Roadmap P1-11), montada em código a partir do caderno, sem modelo: perguntas,
+ * versões dos dados, limitações consolidadas e o que foi (ou não) testado contra o acaso.
+ */
+export function synthesis(entries: NotebookEntry[], opts: Pick<ReportOptions, "sessionTests" | "lang"> = {}): Synthesis {
+  const t: Tr = (k, v) => tr(opts.lang ?? "pt", k, v);
+  const count = new Map<string, number>();
+  for (const e of entries) for (const c of uniq(e.caveats)) count.set(c, (count.get(c) ?? 0) + 1);
+  const limitations = [...count]
+    .map(([text, items]) => ({ text, items }))
+    .sort((a, b) => b.items - a.items || a.text.localeCompare(b.text))
+    .slice(0, 12);
+  const n = opts.sessionTests;
+  const testsNote =
+    n === undefined
+      ? null
+      : n === 0
+        ? t("Nenhum estudo completo nesta sessão: as relações vistas nos itens não foram testadas contra o acaso.")
+        : n === 1
+          ? t("1 estudo completo nesta sessão, com revisão crítica.")
+          : t("{n} estudos completos nesta sessão; a revisão crítica corrigiu cada valor-p pelos demais.", { n });
+  return {
+    questions: uniq(entries.map((e) => e.question).filter(Boolean)),
+    versions: uniq(entries.map((e) => e.dataVersion ?? "").filter(Boolean)),
+    limitations,
+    testsNote,
+  };
+}
 
 type Tr = (k: string, v?: Vars) => string;
 const ptT: Tr = (k, v) => tr("pt", k, v);
@@ -189,6 +229,16 @@ export function toReportHtml(entries: NotebookEntry[], opts: ReportOptions): str
   const withSql = opts.sql !== false;
   const fontes = uniq(entries.flatMap((e) => e.source.split(" + ")));
   const recortes = uniq(entries.map((e) => e.recorte));
+  const syn = synthesis(entries, { sessionTests: opts.sessionTests, lang });
+  const synHtml = [
+    syn.questions.length ? `<h3>${esc(t("Perguntas"))}</h3><ul>${syn.questions.map((q) => `<li>${esc(q)}</li>`).join("")}</ul>` : "",
+    syn.limitations.length
+      ? `<h3>${esc(t("Limitações consolidadas"))}</h3><ul>${syn.limitations
+          .map((l) => `<li>${esc(l.text)}${l.items > 1 ? ` <span class="muted">(${esc(t("{n} itens", { n: l.items }))})</span>` : ""}</li>`)
+          .join("")}</ul>`
+      : "",
+    syn.testsNote ? `<p>${esc(syn.testsNote)}</p>` : "",
+  ].join("");
 
   const toc = entries.map((e, i) => `<li><a href="#item-${i + 1}">${esc(e.title)}</a></li>`).join("");
   const items = entries
@@ -224,7 +274,9 @@ export function toReportHtml(entries: NotebookEntry[], opts: ReportOptions): str
 <dl class="summary">
 <dt>${esc(t("Fontes"))}</dt><dd>${fontes.length ? fontes.map(esc).join("<br>") : esc(t("nenhuma"))}</dd>
 <dt>${esc(t("Recortes"))}</dt><dd>${recortes.length ? recortes.map(esc).join("<br>") : esc(t("sem recorte"))}</dd>
+${syn.versions.length ? `<dt>${esc(t("Versões dos dados"))}</dt><dd>${syn.versions.map(esc).join("<br>")}</dd>` : ""}
 </dl>
+${synHtml ? `<div class="synthesis"><h2>${esc(t("Síntese"))}</h2>${synHtml}</div>` : ""}
 <p class="disclaimer">${esc(t("Dados abertos da cidade de Toronto. Os resultados são descritivos: mostram contagens, totais e associações nos dados, não causas. Cada item é um retrato do momento em que foi fixado no caderno."))}</p>
 <p class="screen-only hint">${esc(t("Para gerar o PDF: Imprimir (Ctrl+P) e escolha \"Salvar como PDF\". O layout já está ajustado para A4."))}</p>
 ${entries.length > 1 ? `<nav><h2>${esc(t("Sumário"))}</h2><ol>${toc}</ol></nav>` : ""}
@@ -276,6 +328,7 @@ td{border-bottom:1px solid var(--rule);padding:3px 8px 3px 0;vertical-align:top;
 th:last-child,td:last-child{padding-right:0}
 tr{break-inside:avoid;page-break-inside:avoid}
 .caveats ul{margin:0;padding-left:1.2em;font-size:9pt}
+.synthesis{margin-top:1.2em}.synthesis h3{font-size:10.5pt;margin:.8em 0 .3em}.synthesis ul{margin:0;padding-left:1.2em;font-size:9.5pt}.muted{color:var(--muted)}
 .caveats li{margin:2px 0}
 .sql pre{margin:0;background:var(--soft);border-radius:4px;padding:8px 10px;font:8pt/1.45 ui-monospace,"Cascadia Mono",Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
 @page{size:A4;margin:16mm 14mm 18mm}

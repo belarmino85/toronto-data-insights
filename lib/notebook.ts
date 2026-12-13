@@ -23,6 +23,10 @@ export type NotebookEntry = {
   sql?: string;
   /** versão do banco de onde veio o resultado (a base é republicada pela ingestão) */
   dataVersion?: string;
+  /** parâmetros do SQL, na ordem dos ? (pacote de reprodução) */
+  params?: (string | number)[];
+  /** ficha da consulta estruturada (query_data) */
+  spec?: unknown;
 };
 
 export const NOTEBOOK_TOOLS = ["query_data", "run_query", "rank_by", "trend_over_time", "kpi_summary", "show_on_map", "show_points"] as const;
@@ -67,7 +71,12 @@ function entryOf(tool: string, output: unknown, meta: Meta, lang: Lang): Noteboo
     case "query_data": {
       const cols = arr<{ name: string; label?: string }>(o.columns);
       const rows = arr(o.rows).map((r) => cols.map((c) => cell(r[c.name])));
-      return build(meta, tool, str(o.purpose) || source, source, cols.map((c) => c.label || c.name), rows, [...arr<string>(o.treatments), ...arr<string>(o.caveats)], o.sql);
+      const params = arr<unknown>(o.params).filter((p): p is string | number => typeof p === "string" || typeof p === "number");
+      return {
+        ...build(meta, tool, str(o.purpose) || source, source, cols.map((c) => c.label || c.name), rows, [...arr<string>(o.treatments), ...arr<string>(o.caveats)], o.sql),
+        ...(Array.isArray(o.params) ? { params } : {}),
+        ...(o.spec && typeof o.spec === "object" ? { spec: o.spec } : {}),
+      };
     }
     case "run_query": {
       const cols = arr<string>(o.columns);
