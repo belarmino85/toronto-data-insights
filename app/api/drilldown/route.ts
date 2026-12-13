@@ -4,6 +4,7 @@ import { getCatalogFor, resolveFact } from "@/lib/catalog";
 import { runReadOnlyQuery } from "@/lib/db/connection";
 import { clientIp, jsonError, rateLimited } from "@/lib/http/guard";
 import { drilldownSql } from "@/lib/queries/builders";
+import { langFromHeaders, translator } from "@/lib/i18n";
 
 /**
  * Detalhe dos registros de uma célula ou ward, sem LLM: usado pelos componentes ao clicar
@@ -11,20 +12,21 @@ import { drilldownSql } from "@/lib/queries/builders";
  * GET /api/drilldown?dataset=...&cell=...|ward=...&from=AAAA-MM&to=AAAA-MM
  */
 export async function GET(req: NextRequest) {
+  const t = translator(langFromHeaders(req.headers));
   await connection();
-  if (rateLimited(`drill:${clientIp(req)}`, 120)) return jsonError(429, "Muitas consultas.");
+  if (rateLimited(`drill:${clientIp(req)}`, 120)) return jsonError(429, t("Muitas consultas."));
   const p = req.nextUrl.searchParams;
   const dataset = p.get("dataset") ?? "";
   const cell = p.get("cell") ?? undefined;
   const ward = p.get("ward") ?? undefined;
   const from = p.get("from") ?? undefined;
   const to = p.get("to") ?? undefined;
-  if (!cell && !ward) return jsonError(400, "Informe cell ou ward.");
+  if (!cell && !ward) return jsonError(400, t("Informe cell ou ward."));
   try {
     const catalog = await getCatalogFor([dataset]);
     const info = resolveFact(catalog, dataset);
-    if (!info.idColumn) return jsonError(400, "Dataset sem identificador.");
-    if (ward && !catalog.wards.some((w) => w.ward === ward)) return jsonError(400, "Ward inválido.");
+    if (!info.idColumn) return jsonError(400, t("Dataset sem identificador."));
+    if (ward && !catalog.wards.some((w) => w.ward === ward)) return jsonError(400, t("Ward inválido."));
     const q = drilldownSql({
       dataset: info.name,
       idColumn: info.idColumn,

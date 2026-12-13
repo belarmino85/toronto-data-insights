@@ -18,6 +18,13 @@ const nextConfig: NextConfig = {
       "./prompts/**",
     ],
   },
+  // Idiomas: português na raiz (servido pela rota /pt), inglês em /en, francês em /fr.
+  async rewrites() {
+    return { beforeFiles: [{ source: "/", destination: "/pt" }], afterFiles: [], fallback: [] };
+  },
+  async redirects() {
+    return [{ source: "/pt", destination: "/", permanent: false }];
+  },
   turbopack: {
     rules: {
       "*.css": {

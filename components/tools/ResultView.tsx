@@ -6,7 +6,10 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 
 import { mainMeasure, type Form, type ResultColumn } from "@/lib/presentation";
 
-import { formatValue, SERIES_VARS } from "../format";
+import type { Lang } from "@/lib/i18n";
+
+import { formatValue as fv, SERIES_VARS } from "../format";
+import { useI18n } from "../i18n";
 import { quantileBreaks, SEQUENTIAL } from "./MapView";
 
 const MapView = dynamic(() => import("./MapView"), {
@@ -18,11 +21,11 @@ type Row = Record<string, unknown>;
 
 const label = (c: ResultColumn) => c.label ?? c.name;
 const asNumber = (v: unknown) => (v === null || v === undefined || v === "" ? null : Number(v));
-const cell = (c: ResultColumn, v: unknown) => {
+const cellIn = (lang: Lang) => (c: ResultColumn, v: unknown) => {
   if (v === null || v === undefined) return "";
   if (c.role !== "medida") return String(v);
   const n = Number(v);
-  return Number.isFinite(n) ? `${formatValue(n)}${c.unit === "%" ? "%" : ""}` : String(v);
+  return Number.isFinite(n) ? `${fv(lang, n)}${c.unit === "%" ? "%" : ""}` : String(v);
 };
 
 /**
@@ -30,19 +33,20 @@ const cell = (c: ResultColumn, v: unknown) => {
  * tabela por um clique, sem chamada ao modelo. A tabela é a alternativa acessível dos gráficos.
  */
 export function ResultView({ columns, rows, form }: { columns: ResultColumn[]; rows: Row[]; form: Form }) {
+  const { t } = useI18n();
   const [asTable, setAsTable] = useState(form === "tabela");
   const keys = columns.filter((c) => c.role !== "medida");
   const measures = columns.filter((c) => c.role === "medida");
   const main = mainMeasure(columns) ?? measures[0];
 
-  if (rows.length === 0) return <p className="text-xs text-muted">Nenhum registro com esses critérios.</p>;
+  if (rows.length === 0) return <p className="text-xs text-muted">{t("Nenhum registro com esses critérios.")}</p>;
 
   return (
     <div>
       {form !== "tabela" && (
         <div className="mb-1 flex justify-end">
           <button type="button" className="text-xs text-muted hover:text-foreground" onClick={() => setAsTable((v) => !v)}>
-            {asTable ? (form === "numero" ? "Ver cartões" : form === "mapa" ? "Ver mapa" : "Ver gráfico") : "Ver tabela"}
+            {asTable ? (form === "numero" ? t("Ver cartões") : form === "mapa" ? t("Ver mapa") : t("Ver gráfico")) : t("Ver tabela")}
           </button>
         </div>
       )}
@@ -62,6 +66,7 @@ export function ResultView({ columns, rows, form }: { columns: ResultColumn[]; r
 }
 
 function Table({ columns, rows }: { columns: ResultColumn[]; rows: Row[] }) {
+  const cell = cellIn(useI18n().lang);
   return (
     <div className="max-h-72 overflow-auto text-xs">
       <table className="w-full border-collapse">
@@ -89,6 +94,7 @@ function Table({ columns, rows }: { columns: ResultColumn[]; rows: Row[] }) {
 }
 
 function Numbers({ measures, row }: { measures: ResultColumn[]; row: Row }) {
+  const cell = cellIn(useI18n().lang);
   return (
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
       {measures.map((m) => (
@@ -105,19 +111,21 @@ function Numbers({ measures, row }: { measures: ResultColumn[]; row: Row }) {
 }
 
 function Bars({ keyCol, measure, rows }: { keyCol: ResultColumn; measure: ResultColumn; rows: Row[] }) {
+  const { t, lang } = useI18n();
+  const cell = cellIn(lang);
   const values = rows.map((r) => asNumber(r[measure.name]) ?? 0);
   const max = Math.max(...values, 0) || 1;
   return (
     <figure>
-      <figcaption className="mb-1 text-xs text-muted">{label(measure)} por {label(keyCol).toLowerCase()}</figcaption>
+      <figcaption className="mb-1 text-xs text-muted">{label(measure)} {t("por {grupo}", { grupo: label(keyCol).toLowerCase() })}</figcaption>
       <ol className="space-y-1">
         {rows.map((r, i) => (
           <li
             key={`${String(r[keyCol.name])}-${i}`}
             className="grid grid-cols-[minmax(0,14rem)_1fr_auto] items-center gap-2 px-1 text-xs"
-            title={`${String(r[keyCol.name] ?? "(vazio)")}: ${cell(measure, r[measure.name])}`}
+            title={`${String(r[keyCol.name] ?? t("(vazio)"))}: ${cell(measure, r[measure.name])}`}
           >
-            <span className="truncate">{String(r[keyCol.name] ?? "(vazio)")}</span>
+            <span className="truncate">{String(r[keyCol.name] ?? t("(vazio)"))}</span>
             <span className="h-3">
               <span className="block h-3 rounded-r" style={{ width: `${Math.max((values[i] / max) * 100, 0.5)}%`, background: "var(--series-1)" }} />
             </span>
@@ -142,6 +150,7 @@ function loadWardCells() {
 
 /** Mapa coroplético: células H3 direto, ou cada ward pintado pelas suas células. */
 function AreaMap({ keyCol, measure, rows }: { keyCol: ResultColumn; measure: ResultColumn; rows: Row[] }) {
+  const { t, lang } = useI18n();
   const [wards, setWards] = useState<Record<string, string[]> | null>(null);
   const [failed, setFailed] = useState(false);
   const byWard = keyCol.role === "ward";
@@ -160,29 +169,31 @@ function AreaMap({ keyCol, measure, rows }: { keyCol: ResultColumn; measure: Res
     return out;
   }, [rows, measure, keyCol, byWard, wards]);
   const breaks = useMemo(() => quantileBreaks(rows.map((r) => asNumber(r[measure.name]) ?? 0)), [rows, measure]);
-  const format = (v: number) => formatValue(v);
+  const format = (v: number) => fv(lang, v);
 
   if (failed) return <Table columns={[keyCol, measure]} rows={rows} />;
   if (byWard && !wards) return <div className="h-80 w-full animate-pulse rounded-md bg-panel" />;
   return (
     <figure>
-      <figcaption className="mb-1 text-xs text-muted">{label(measure)} por {label(keyCol).toLowerCase()}</figcaption>
+      <figcaption className="mb-1 text-xs text-muted">{label(measure)} {t("por {grupo}", { grupo: label(keyCol).toLowerCase() })}</figcaption>
       <MapView cells={cells} breaks={breaks} format={format} onSelect={() => {}} />
-      <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-muted" aria-label="Legenda">
-        <span>menos</span>
+      <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-muted" aria-label={t("Legenda")}>
+        <span>{t("menos")}</span>
         {[0, ...breaks].map((b, i) => (
           <span key={i} className="flex items-center gap-1">
             <span className="inline-block h-3 w-5 rounded-sm" style={{ background: SEQUENTIAL[i] }} />
             <span className="tabular-nums">{i === 0 ? "" : `≥ ${format(b)}`}</span>
           </span>
         ))}
-        <span>mais</span>
+        <span>{t("mais")}</span>
       </div>
     </figure>
   );
 }
 
 function Lines({ keys, measure, rows }: { keys: ResultColumn[]; measure: ResultColumn; rows: Row[] }) {
+  const { t, lang } = useI18n();
+  const formatValue = (v: number) => fv(lang, v);
   const [x, split] = keys;
   const { data, series } = useMemo(() => {
     if (!split) return { data: rows.map((r) => ({ x: String(r[x.name]), [label(measure)]: asNumber(r[measure.name]) })), series: [label(measure)] };
@@ -201,7 +212,7 @@ function Lines({ keys, measure, rows }: { keys: ResultColumn[]; measure: ResultC
   }, [rows, x, split, measure]);
 
   return (
-    <div className="h-64 text-xs" role="img" aria-label={`${label(measure)} por ${label(x).toLowerCase()}`}>
+    <div className="h-64 text-xs" role="img" aria-label={`${label(measure)} ${t("por {grupo}", { grupo: label(x).toLowerCase() })}`}>
       <ResponsiveContainer width="100%" height="100%">
         <LineChart data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
           <CartesianGrid stroke="var(--grid)" vertical={false} />

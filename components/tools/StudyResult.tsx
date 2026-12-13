@@ -21,11 +21,14 @@ import {
 
 import type { StudyResult as Result } from "@/lib/analyst/study";
 
-import { formatValue, SERIES_VARS } from "../format";
+import { LOCALE, type Lang } from "@/lib/i18n";
+
+import { formatValue as fv, SERIES_VARS } from "../format";
+import { useI18n } from "../i18n";
 import { Caveats } from "./Caveats";
 
 const tooltipStyle = { background: "var(--background)", border: "1px solid var(--border)", fontSize: 12 };
-const num = (v: number | null | undefined, d = 2) => (v === null || v === undefined ? "-" : v.toLocaleString("pt-BR", { maximumFractionDigits: d }));
+const numIn = (lang: Lang) => (v: number | null | undefined, d = 2) => (v === null || v === undefined ? "-" : v.toLocaleString(LOCALE[lang], { maximumFractionDigits: d }));
 
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
@@ -38,6 +41,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 }
 
 function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) {
+  const num = numIn(useI18n().lang);
   return (
     <div className="max-h-64 overflow-auto text-xs">
       <table className="w-full">
@@ -63,25 +67,28 @@ function Table({ head, rows }: { head: string[]; rows: (string | number)[][] }) 
 }
 
 function Body({ r, asTable }: { r: Result; asTable: boolean }) {
+  const { t, lang } = useI18n();
+  const num = numIn(lang);
+  const formatValue = (v: number) => fv(lang, v);
   switch (r.method) {
     case "co_occurrence": {
       const c = r.co;
       return (
         <>
           <div className="mb-2 grid grid-cols-3 gap-2">
-            <Stat label="Pares observados" value={formatValue(c.observed)} />
-            <Stat label="Esperado ao acaso" value={formatValue(c.expected)} />
+            <Stat label={t("Pares observados")} value={formatValue(c.observed)} />
+            <Stat label={t("Esperado ao acaso")} value={formatValue(c.expected)} />
             <Stat
-              label="Razão observado / esperado"
+              label={t("Razão observado / esperado")}
               value={num(c.lift, 3)}
-              hint={c.chanceRange ? `acaso: ${num(c.chanceRange[0], 3)} a ${num(c.chanceRange[1], 3)}` : undefined}
+              hint={c.chanceRange ? t("acaso: {de} a {ate}", { de: num(c.chanceRange[0], 3), ate: num(c.chanceRange[1], 3) }) : undefined}
             />
           </div>
           <p className="mb-1 text-xs text-muted">
-            {c.b} na {c.windowLabel} de {c.a.toLowerCase()} · {c.unitsWithBoth} de {c.unitsWithA} unidades com as duas fontes
+            {t("{b} na {janela} de {a}", { b: c.b, janela: c.windowLabel, a: c.a.toLowerCase() })} · {t("{n} de {total} unidades com as duas fontes", { n: c.unitsWithBoth, total: c.unitsWithA })}
           </p>
           {asTable ? (
-            <Table head={["Período da referência", "Observado", "Esperado"]} rows={c.byPeriod.map((p) => [p.period, p.observed, p.expected])} />
+            <Table head={[t("Período da referência"), t("Observado"), t("Esperado")]} rows={c.byPeriod.map((p) => [p.period, p.observed, p.expected])} />
           ) : (
             <div className="h-52 text-xs">
               <ResponsiveContainer width="100%" height="100%">
@@ -91,8 +98,8 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
                   <YAxis stroke="var(--muted)" tick={{ fontSize: 11 }} tickFormatter={(v) => formatValue(v)} width={52} />
                   <Tooltip contentStyle={tooltipStyle} cursor={{ fill: "var(--grid)" }} formatter={(v) => formatValue(Number(v))} />
                   <Legend wrapperStyle={{ fontSize: 11 }} itemSorter={null} />
-                  <Bar dataKey="observed" name="Observado" fill={SERIES_VARS[0]} radius={[4, 4, 0, 0]} isAnimationActive={false} />
-                  <Bar dataKey="expected" name="Esperado ao acaso" fill={SERIES_VARS[1]} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="observed" name={t("Observado")} fill={SERIES_VARS[0]} radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="expected" name={t("Esperado ao acaso")} fill={SERIES_VARS[1]} radius={[4, 4, 0, 0]} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -106,11 +113,11 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
       return (
         <>
           <p className="mb-1 text-xs text-muted">
-            {l.a} em t contra {l.b} em t + defasagem ({l.unitLabel}) · {l.units} unidades, {l.periods} períodos · maior correlação em{" "}
+            {t("{a} em t contra {b} em t + defasagem ({unidade})", { a: l.a, b: l.b, unidade: l.unitLabel })} · {t("{n} unidades, {p} períodos", { n: l.units, p: l.periods })} · {t("maior correlação em")}{" "}
             {l.bestLag ?? "-"} ({num(l.bestR)})
           </p>
           {asTable ? (
-            <Table head={["Defasagem", "Correlação", "Acaso de", "Acaso até"]} rows={l.lags.map((x) => [String(x.lag), x.r ?? "-", x.lo ?? "-", x.hi ?? "-"])} />
+            <Table head={[t("Defasagem"), t("Correlação"), t("Acaso de"), t("Acaso até")]} rows={l.lags.map((x) => [String(x.lag), x.r ?? "-", x.lo ?? "-", x.hi ?? "-"])} />
           ) : (
             <div className="h-52 text-xs">
               <ResponsiveContainer width="100%" height="100%">
@@ -119,10 +126,10 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
                   <XAxis dataKey="lag" stroke="var(--muted)" tick={{ fontSize: 11 }} />
                   <YAxis stroke="var(--muted)" tick={{ fontSize: 11 }} width={44} />
                   <ReferenceLine y={0} stroke="var(--muted)" />
-                  <Tooltip contentStyle={tooltipStyle} formatter={(v) => (Array.isArray(v) ? v.map((x) => num(Number(x))).join(" a ") : num(Number(v), 3))} />
+                  <Tooltip contentStyle={tooltipStyle} formatter={(v) => (Array.isArray(v) ? v.map((x) => num(Number(x))).join(" – ") : num(Number(v), 3))} />
                   <Legend wrapperStyle={{ fontSize: 11 }} itemSorter={null} />
-                  <Area dataKey="band" name="Faixa do acaso" fill="var(--grid)" stroke="none" isAnimationActive={false} />
-                  <Line dataKey="r" name="Correlação" stroke={SERIES_VARS[0]} strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />
+                  <Area dataKey="band" name={t("Faixa do acaso")} fill="var(--grid)" stroke="none" isAnimationActive={false} />
+                  <Line dataKey="r" name={t("Correlação")} stroke={SERIES_VARS[0]} strokeWidth={2} dot={{ r: 4 }} isAnimationActive={false} />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
@@ -135,11 +142,11 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
       return (
         <>
           <div className="mb-2 grid grid-cols-2 gap-2">
-            <Stat label="Spearman" value={num(c.rho)} hint={c.interval ? `intervalo: ${num(c.interval[0])} a ${num(c.interval[1])}` : undefined} />
-            <Stat label="Unidades" value={formatValue(c.n)} hint={c.normalizeLabel} />
+            <Stat label="Spearman" value={num(c.rho)} hint={c.interval ? t("intervalo: {de} a {ate}", { de: num(c.interval[0]), ate: num(c.interval[1]) }) : undefined} />
+            <Stat label={t("Unidades")} value={formatValue(c.n)} hint={c.normalizeLabel} />
           </div>
           {asTable ? (
-            <Table head={["Unidade", c.x, c.y]} rows={c.points.slice(0, 200).map((p) => [p.unit, p.x, p.y])} />
+            <Table head={[t("Unidade"), c.x, c.y]} rows={c.points.slice(0, 200).map((p) => [p.unit, p.x, p.y])} />
           ) : (
             <div className="h-56 text-xs">
               <ResponsiveContainer width="100%" height="100%">
@@ -161,7 +168,7 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
       return (
         <>
           <p className="mb-1 text-xs text-muted">
-            {a.source}: {a.flagged} de {a.tested} combinações acima de 3 desvios
+            {a.source}: {t("{n} de {total} combinações acima de 3 desvios", { n: a.flagged, total: a.tested })}
           </p>
           {a.series && !asTable && (
             <div className="h-44 text-xs">
@@ -171,13 +178,13 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
                   <XAxis dataKey="period" stroke="var(--muted)" tick={{ fontSize: 11 }} minTickGap={24} />
                   <YAxis stroke="var(--muted)" tick={{ fontSize: 11 }} width={44} />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Line dataKey="value" name={`Unidade ${a.series.unit}`} stroke={SERIES_VARS[0]} strokeWidth={2} dot={false} isAnimationActive={false} />
+                  <Line dataKey="value" name={t("Unidade {u}", { u: a.series.unit })} stroke={SERIES_VARS[0]} strokeWidth={2} dot={false} isAnimationActive={false} />
                 </LineChart>
               </ResponsiveContainer>
             </div>
           )}
           <Table
-            head={["Unidade", "Período", "Valor", "Média 12 meses", "Ano anterior", "Desvios"]}
+            head={[t("Unidade"), t("Período"), t("Valor"), t("Média 12 meses"), t("Ano anterior"), t("Desvios")]}
             rows={a.items.map((i) => [i.unit, i.period, i.value, i.baseline, i.lastYear ?? "-", i.score])}
           />
         </>
@@ -185,12 +192,14 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
     }
     default: {
       const d = r.desc;
-      return <Table head={["Unidade", d.source, d.normalizeLabel]} rows={d.items.map((i) => [i.unit, i.value, i.rate ?? "-"])} />;
+      return <Table head={[t("Unidade"), d.source, d.normalizeLabel]} rows={d.items.map((i) => [i.unit, i.value, i.rate ?? "-"])} />;
     }
   }
 }
 
 export function StudyResult({ result }: { result: Result }) {
+  const { t, lang } = useI18n();
+  const num = numIn(lang);
   const [asTable, setAsTable] = useState(false);
   const preview = result.mode === "preview";
   const total = result.records.reduce((s, x) => s + x.value, 0);
@@ -198,41 +207,41 @@ export function StudyResult({ result }: { result: Result }) {
     <section className={`mt-2 rounded-md border p-2 ${preview ? "border-dashed border-accent" : "border-border"}`}>
       <header className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
         <span className="font-semibold">
-          {preview ? `PRÉVIA — amostra de ${formatValue(total)} registros` : "Resultado da execução completa"}
+          {preview ? t("PRÉVIA — amostra de {n} registros", { n: fv(lang, total) }) : t("Resultado da execução completa")}
           <span className="ml-2 font-normal text-muted">
-            nível de confiança: {result.level}
-            {result.cached ? " · do cache" : ` · ${num(result.elapsedMs / 1000, 1)} s`}
+            {t("nível de confiança: {nivel}", { nivel: t(result.level) })}
+            {result.cached ? ` · ${t("do cache")}` : ` · ${num(result.elapsedMs / 1000, 1)} s`}
           </span>
         </span>
         <button type="button" className="text-muted hover:text-foreground" onClick={() => setAsTable((v) => !v)}>
-          {asTable ? "Ver gráfico" : "Ver tabela"}
+          {asTable ? t("Ver gráfico") : t("Ver tabela")}
         </button>
       </header>
       {result.sample && (
         <p className="mb-1 text-xs text-muted">
-          Amostra {result.sample.strategy.toLowerCase()}: {result.sample.detail}
+          {t("Amostra {estrategia}:", { estrategia: result.sample.strategy.toLowerCase() })} {result.sample.detail}
         </p>
       )}
       {result.warnings.map((w) => (
         <p key={w} className="mb-1 rounded border border-border px-2 py-1 text-xs">
-          <span aria-label="aviso" className="mr-1 font-semibold">!</span>
+          <span aria-label={t("aviso")} className="mr-1 font-semibold">!</span>
           {w}
         </p>
       ))}
       <Body r={result} asTable={asTable} />
       <Caveats items={result.caveats} />
       <details className="mt-1 text-xs text-muted">
-        <summary className="cursor-pointer select-none">SQL executado ({result.queries.length})</summary>
+        <summary className="cursor-pointer select-none">{t("SQL executado ({n})", { n: result.queries.length })}</summary>
         {result.queries.map((q) => (
           <div key={q.label + q.sql} className="mt-1">
             <div>
-              {q.label} · {q.rows} linhas · {q.elapsedMs} ms
+              {q.label} · {t("{n} linhas", { n: q.rows })} · {q.elapsedMs} ms
             </div>
             <pre className="overflow-x-auto whitespace-pre-wrap rounded bg-[var(--grid)] p-1 font-mono text-[11px] text-foreground">{q.sql}</pre>
-            <div className="font-mono text-[11px]">parâmetros: {JSON.stringify(q.params)}</div>
+            <div className="font-mono text-[11px]">{t("parâmetros:")} {JSON.stringify(q.params)}</div>
           </div>
         ))}
-        <div className="mt-1">Versão dos dados: {result.dataVersion.split("/").pop()}</div>
+        <div className="mt-1">{t("Versão dos dados:")} {result.dataVersion.split("/").pop()}</div>
       </details>
     </section>
   );

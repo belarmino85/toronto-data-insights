@@ -1,8 +1,13 @@
+"use client";
+
+import { useI18n } from "../i18n";
+
 export function Caveats({ items }: { items: string[] }) {
+  const { t } = useI18n();
   if (!items.length) return null;
   return (
     <details className="mt-2 text-xs text-muted">
-      <summary className="cursor-pointer select-none">Ressalvas dos dados ({items.length})</summary>
+      <summary className="cursor-pointer select-none">{t("Ressalvas dos dados ({n})", { n: items.length })}</summary>
       <ul className="mt-1 list-disc space-y-0.5 pl-4">
         {items.map((c) => (
           <li key={c}>{c}</li>

@@ -5,16 +5,19 @@ import { useState } from "react";
 import type { StudyResult as Result } from "@/lib/analyst/study";
 import type { AnalysisPlanOutput } from "@/lib/tools/analysis_plan";
 
+import type { T } from "@/lib/i18n";
+
 import { formatValue } from "../format";
+import { useI18n } from "../i18n";
 import { ToolCard } from "./Caveats";
 import { StudyResult } from "./StudyResult";
 
 type Stage = "plano" | "previa" | "completo" | "cancelado";
 
-async function runStudy(body: unknown): Promise<{ result: Result }> {
+async function runStudy(body: unknown, t: T): Promise<{ result: Result }> {
   const res = await fetch("/api/study", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const json = await res.json().catch(() => ({ error: "Resposta inválida do servidor." }));
-  if (!res.ok || !json.ok) throw new Error(json.error ?? `Falha (HTTP ${res.status}).`);
+  const json = await res.json().catch(() => ({ error: t("Resposta inválida do servidor.") }));
+  if (!res.ok || !json.ok) throw new Error(json.error ?? t("Falha (HTTP {status}).", { status: String(res.status) }));
   return json;
 }
 
@@ -28,6 +31,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function AnalysisPlan({ output, onDraft }: { output: AnalysisPlanOutput; onDraft: (text: string) => void }) {
+  const { t, lang, locale } = useI18n();
   const [stage, setStage] = useState<Stage>("plano");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +48,7 @@ export function AnalysisPlan({ output, onDraft }: { output: AnalysisPlanOutput; 
         spec: output.spec,
         mode,
         approved: mode === "full" ? { rowsFull: c.rowsFull, dbSecondsFull: c.dbSecondsFull } : undefined,
-      });
+      }, t);
       if (mode === "preview") {
         setPreview(result);
         setStage("previa");
@@ -60,17 +64,18 @@ export function AnalysisPlan({ output, onDraft }: { output: AnalysisPlanOutput; 
   }
 
   const subtitle = {
-    plano: "Aguardando prévia",
-    previa: "Prévia pronta: aguardando aprovação",
-    completo: "Executado",
-    cancelado: "Cancelado",
+    plano: t("Aguardando prévia"),
+    previa: t("Prévia pronta: aguardando aprovação"),
+    completo: t("Executado"),
+    cancelado: t("Cancelado"),
   }[stage];
+  const secs = c.dbSecondsFull.toLocaleString(locale);
   return (
-    <ToolCard title="Plano de análise" subtitle={subtitle}>
+    <ToolCard title={t("Plano de análise")} subtitle={subtitle}>
       <dl className="text-xs">
-        <Row label="Pergunta">{output.questionReframed}</Row>
-        <Row label="Hipótese">{output.hypothesis}</Row>
-        <Row label="Fontes e filtros">
+        <Row label={t("Pergunta")}>{output.questionReframed}</Row>
+        <Row label={t("Hipótese")}>{output.hypothesis}</Row>
+        <Row label={t("Fontes e filtros")}>
           <ul>
             {output.sources.map((s) => (
               <li key={s.dataset}>
@@ -80,17 +85,17 @@ export function AnalysisPlan({ output, onDraft }: { output: AnalysisPlanOutput; 
             ))}
           </ul>
         </Row>
-        <Row label="Período">
-          {output.period.from} a {output.period.to}
+        <Row label={t("Período")}>
+          {t("{de} a {ate}", { de: output.period.from, ate: output.period.to })}
         </Row>
-        <Row label="Unidade de análise">{output.unit}</Row>
-        <Row label="Método">
+        <Row label={t("Unidade de análise")}>{output.unit}</Row>
+        <Row label={t("Método")}>
           {output.methodLabel}
           {output.window &&
-            ` (janela: ${[output.window.distance_m !== undefined && `${output.window.distance_m} m`, output.window.months !== undefined && `${output.window.months} meses`].filter(Boolean).join(", ")})`}
+            ` (${t("janela:")} ${[output.window.distance_m !== undefined && `${output.window.distance_m} m`, output.window.months !== undefined && t("{n} meses", { n: output.window.months })].filter(Boolean).join(", ")})`}
         </Row>
-        <Row label="Normalização">{output.normalizeLabel}</Row>
-        <Row label="Apresentação">
+        <Row label={t("Normalização")}>{output.normalizeLabel}</Row>
+        <Row label={t("Apresentação")}>
           {output.presentation.label}
           <ul className="mt-0.5 list-disc pl-4 text-muted">
             {output.presentation.rules.map((r) => (
@@ -98,16 +103,16 @@ export function AnalysisPlan({ output, onDraft }: { output: AnalysisPlanOutput; 
             ))}
           </ul>
         </Row>
-        <Row label="Custo estimado">
-          {formatValue(c.rowsFull)} linhas na execução completa ({formatValue(c.rowsPreview)} na prévia), cerca de{" "}
-          {String(c.dbSecondsFull).replace(".", ",")} s de banco, {c.llmCallsFull ? `até ${c.llmCallsFull} chamadas ao modelo` : "sem chamadas ao modelo"}
-          {!c.withinBudget && " · acima do orçamento"}
+        <Row label={t("Custo estimado")}>
+          {t("{linhas} linhas na execução completa ({previa} na prévia), cerca de {seg} s de banco", { linhas: formatValue(lang, c.rowsFull), previa: formatValue(lang, c.rowsPreview), seg: secs })},{" "}
+          {c.llmCallsFull ? t("até {n} chamadas ao modelo", { n: c.llmCallsFull }) : t("sem chamadas ao modelo")}
+          {!c.withinBudget && ` · ${t("acima do orçamento")}`}
         </Row>
-        <Row label="Prévia">
+        <Row label={t("Prévia")}>
           {output.sample.strategy}: {output.sample.detail}
         </Row>
         {output.corrections.length > 0 && (
-          <Row label="Correções das regras">
+          <Row label={t("Correções das regras")}>
             <ul className="list-disc pl-4">
               {output.corrections.map((x) => (
                 <li key={x}>{x}</li>
@@ -115,7 +120,7 @@ export function AnalysisPlan({ output, onDraft }: { output: AnalysisPlanOutput; 
             </ul>
           </Row>
         )}
-        <Row label="Riscos e ressalvas">
+        <Row label={t("Riscos e ressalvas")}>
           <ul className="list-disc pl-4">
             {output.risks.map((x) => (
               <li key={x}>{x}</li>
@@ -135,7 +140,7 @@ export function AnalysisPlan({ output, onDraft }: { output: AnalysisPlanOutput; 
         <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
           {stage === "plano" ? (
             <button type="button" disabled={busy} onClick={() => go("preview")} className="rounded-md bg-accent px-3 py-1 text-white disabled:opacity-50">
-              {busy ? "Gerando prévia..." : "Gerar prévia"}
+              {busy ? t("Gerando prévia...") : t("Gerar prévia")}
             </button>
           ) : (
             <button
@@ -144,25 +149,25 @@ export function AnalysisPlan({ output, onDraft }: { output: AnalysisPlanOutput; 
               onClick={() => go("full")}
               className="rounded-md bg-accent px-3 py-1 text-white disabled:opacity-50"
             >
-              {busy ? "Executando..." : "Executar completo"}
+              {busy ? t("Executando...") : t("Executar completo")}
             </button>
           )}
           <button
             type="button"
-            onClick={() => onDraft("Ajuste no plano: ")}
+            onClick={() => onDraft(t("Ajuste no plano: "))}
             className="rounded-md border border-border px-3 py-1 hover:border-accent"
           >
-            Ajustar plano
+            {t("Ajustar plano")}
           </button>
           <button type="button" onClick={() => setStage("cancelado")} className="rounded-md border border-border px-3 py-1">
-            Cancelar
+            {t("Cancelar")}
           </button>
           <span className="text-muted">
             {stage === "plano"
-              ? `A prévia roda numa amostra (${formatValue(c.rowsPreview)} linhas estimadas).`
+              ? t("A prévia roda numa amostra ({n} linhas estimadas).", { n: formatValue(lang, c.rowsPreview) })
               : c.withinBudget
-                ? `Custo aprovado ao executar: ${formatValue(c.rowsFull)} linhas, cerca de ${String(c.dbSecondsFull).replace(".", ",")} s de banco.`
-                : "Acima do orçamento: ajuste o plano."}
+                ? t("Custo aprovado ao executar: {n} linhas, cerca de {seg} s de banco.", { n: formatValue(lang, c.rowsFull), seg: secs })
+                : t("Acima do orçamento: ajuste o plano.")}
           </span>
         </div>
       )}

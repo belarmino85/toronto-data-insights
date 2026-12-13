@@ -29,6 +29,7 @@ import { fontesInstruction, parseFontes, scopeCatalog } from "@/lib/chat/fontes"
 import { parseRecorte, recorteInstruction } from "@/lib/chat/recorte";
 import { buildTools, TOOL_NAMES } from "@/lib/tools";
 import { withRecorte } from "@/lib/tools/recorte";
+import { LANG_FOR_MODEL, langFromHeaders, tr, translator, type Lang } from "@/lib/i18n";
 
 export const maxDuration = 60;
 
@@ -50,34 +51,36 @@ function contextSecret(): string | null {
 }
 
 export async function POST(req: Request) {
-  if (!sameOrigin(req)) return jsonError(403, "Origem não permitida.");
+  const lang = langFromHeaders(req.headers);
+  const t = translator(lang);
+  if (!sameOrigin(req)) return jsonError(403, t("Origem não permitida."));
   const ip = clientIp(req);
   if (rateLimited(`chat:${ip}`, REQUESTS_PER_WINDOW)) {
-    return jsonError(429, "Muitas perguntas em pouco tempo. Tente de novo em alguns minutos.");
+    return jsonError(429, t("Muitas perguntas em pouco tempo. Tente de novo em alguns minutos."));
   }
   const raw = await req.text();
-  if (raw.length > MAX_BODY_BYTES) return jsonError(413, "Conversa longa demais: comece uma nova.");
+  if (raw.length > MAX_BODY_BYTES) return jsonError(413, t("Conversa longa demais: comece uma nova."));
 
   let body: { messages?: unknown; model?: string; recorte?: unknown; fontes?: unknown };
   try {
     body = JSON.parse(raw);
   } catch {
-    return jsonError(400, "Requisição inválida.");
+    return jsonError(400, t("Requisição inválida."));
   }
   const secret = contextSecret();
   const input = sanitizeInput(body.messages, secret);
-  if (!input.ok) return jsonError(input.status, input.error);
-  if (overDailyQuota(ip)) return jsonError(429, "Limite diário de perguntas atingido. Volte amanhã.");
+  if (!input.ok) return jsonError(input.status, input.vars ? t("Pergunta longa demais: até {n} caracteres.", input.vars) : t(input.error));
+  if (overDailyQuota(ip)) return jsonError(429, t("Limite diário de perguntas atingido. Volte amanhã."));
 
   const allowPaid = await paidAllowed();
 
   // Fase B: fora do tema ou cumprimento não chegam ao modelo principal.
   let scope = scopeByRules(input.question, input.history.length > 0);
   if (scope === "duvida") scope = await classifyScope(input.question, body.model, allowPaid);
-  if (scope === "saudacao") return fixedReply(GREETING_REPLY);
+  if (scope === "saudacao") return fixedReply(GREETING_REPLY, lang);
   if (scope === "fora") {
     console.info(JSON.stringify({ evt: "chat_out_of_scope", chars: input.question.length }));
-    return fixedReply(OUT_OF_SCOPE_REPLY);
+    return fixedReply(OUT_OF_SCOPE_REPLY, lang);
   }
 
   const [fullCatalog, basePrompt] = await Promise.all([getCatalog(), systemPrompt(researchStage(input.history))]);
@@ -89,7 +92,7 @@ export async function POST(req: Request) {
     if (fontes) await getCatalogFor(fontes);
   } catch (error) {
     console.error("study_sources", error);
-    return jsonError(503, `Não foi possível carregar as fontes do estudo agora: ${error instanceof Error ? error.message : "erro"}`);
+    return jsonError(503, t("Não foi possível carregar as fontes do estudo agora: {erro}", { erro: error instanceof Error ? error.message : "erro" }));
   }
   const catalog = scopeCatalog(fullCatalog, fontes);
   const titleOf = (n: string) => fullCatalog.datasets.find((d) => d.name === n)?.title ?? n;
@@ -97,7 +100,7 @@ export async function POST(req: Request) {
   // pelas ferramentas onde a entrada não trouxe ward ou período (lib/chat/recorte.ts).
   const recorte = parseRecorte(body.recorte, catalog.wards.map((w) => w.ward));
   const wardName = (w: string) => catalog.wards.find((x) => x.ward === w)?.name ?? null;
-  const instructions = basePrompt + fontesInstruction(fontes, titleOf) + recorteInstruction(recorte, wardName);
+  const instructions = basePrompt + fontesInstruction(fontes, titleOf) + recorteInstruction(recorte, wardName) + languageInstruction(lang);
   const tools = withRecorte(buildTools(catalog), recorte, catalog);
   const { model } = getModel(body.model, { allowPaid });
   const recorder = new TurnRecorder(input.question);
@@ -181,7 +184,7 @@ export async function POST(req: Request) {
         );
         return secret ? { ctx: signContext(recorder.summary(), secret) } : undefined;
       },
-      onError: (error) => friendlyError(error),
+      onError: (error) => friendlyError(error, lang),
     }),
   });
 }
@@ -205,7 +208,8 @@ async function classifyScope(question: string, preferred: string | undefined, al
 }
 
 /** Resposta fixa, sem modelo: texto e sugestões clicáveis no formato do componente de sugestões. */
-function fixedReply(text: string) {
+function fixedReply(key: string, lang: Lang) {
+  const text = tr(lang, key);
   return createUIMessageStreamResponse({
     stream: createUIMessageStream({
       execute: ({ writer }) => {
@@ -214,7 +218,7 @@ function fixedReply(text: string) {
         writer.write({ type: "text-delta", id: "t", delta: text });
         writer.write({ type: "text-end", id: "t" });
         const toolCallId = "fixed-suggestions";
-        const input = { suggestions: EXAMPLE_QUESTIONS };
+        const input = { suggestions: EXAMPLE_QUESTIONS.map((q) => ({ label: tr(lang, q.label), prompt: tr(lang, q.prompt) })) };
         writer.write({ type: "tool-input-available", toolCallId, toolName: "suggest_next_steps", input });
         writer.write({ type: "tool-output-available", toolCallId, output: input });
         writer.write({ type: "finish" });
@@ -223,11 +227,25 @@ function fixedReply(text: string) {
   });
 }
 
-function friendlyError(error: unknown): string {
+function friendlyError(error: unknown, lang: Lang): string {
   const msg = error instanceof Error ? error.message : String(error);
   if (/429|rate limit|quota|limit exceeded/i.test(msg)) {
-    return "O assistente atingiu o limite de uso por agora. Tente de novo mais tarde.";
+    return tr(lang, "O assistente atingiu o limite de uso por agora. Tente de novo mais tarde.");
   }
   console.error(error);
-  return "Não foi possível responder agora. Tente de novo.";
+  return tr(lang, "Não foi possível responder agora. Tente de novo.");
+}
+
+/**
+ * Idioma da resposta. O prompt do sistema está em português; em inglês e francês o modelo
+ * escreve no idioma da página, com os mesmos limites (sem linguagem causal, os três níveis).
+ */
+function languageInstruction(lang: Lang): string {
+  if (lang === "pt") return "";
+  const levels = lang === "en" ? "Descriptive, Weak association, Consistent association" : "Descriptif, Association faible, Association constante";
+  return (
+    `\n\nIDIOMA DA RESPOSTA: o usuário está na versão do site em ${LANG_FOR_MODEL[lang]}. Escreva todo o texto da resposta ` +
+    `nesse idioma, mesmo que a pergunta venha em outro. As regras continuam as mesmas: nada de linguagem causal, e os ` +
+    `níveis de evidência, nesse idioma, são: ${levels}. Nomes de colunas, de datasets e valores dos dados ficam como estão.`
+  );
 }

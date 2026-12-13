@@ -4,6 +4,7 @@
  * Funções puras: recebem o catálogo e as contagens já lidas, não consultam o banco.
  */
 
+import { m } from "../i18n/index.ts";
 import type { Catalog, DatasetInfo } from "../catalog.ts";
 import { outsideSource } from "../chat/fontes.ts";
 
@@ -14,10 +15,10 @@ export const VERDICTS = ["direto", "reformular", "inviavel", "estudo"] as const;
 export type Verdict = (typeof VERDICTS)[number];
 
 export const VERDICT_LABEL: Record<Verdict, string> = {
-  direto: "Responder direto",
-  reformular: "Reformular",
-  inviavel: "Inviável com estes dados",
-  estudo: "Estudo",
+  direto: m("Responder direto"),
+  reformular: m("Reformular"),
+  inviavel: m("Inviável com estes dados"),
+  estudo: m("Estudo"),
 };
 
 export type Grain = "none" | "day" | "month" | "year";

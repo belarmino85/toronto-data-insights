@@ -2,6 +2,7 @@ import { connection } from "next/server";
 
 import catalogo from "@/public/catalogo.json";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
+import { langFromHeaders, translator } from "@/lib/i18n";
 
 /**
  * Fila de pedidos de inclusão (Roadmap, M4): um dataset do catálogo que ainda não pode entrar num
@@ -48,31 +49,33 @@ function pedidos(): Promise<Record<string, number>> {
 const semBlob = () => !process.env.BLOB_READ_WRITE_TOKEN;
 
 export async function GET(req: Request) {
+  const t = translator(langFromHeaders(req.headers));
   await connection();
-  if (rateLimited(`pedidos-get:${clientIp(req)}`, 60)) return jsonError(429, "Muitas consultas.");
+  if (rateLimited(`pedidos-get:${clientIp(req)}`, 60)) return jsonError(429, t("Muitas consultas."));
   if (semBlob()) return Response.json({ ok: true, pedidos: {}, indisponivel: true });
   try {
     return Response.json({ ok: true, pedidos: await pedidos() }, { headers: { "cache-control": "public, max-age=300" } });
   } catch {
-    return jsonError(503, "Não foi possível ler a fila de pedidos.");
+    return jsonError(503, t("Não foi possível ler a fila de pedidos."));
   }
 }
 
 export async function POST(req: Request) {
+  const t = translator(langFromHeaders(req.headers));
   await connection();
-  if (!sameOrigin(req)) return jsonError(403, "Origem não permitida.");
-  if (rateLimited(`pedidos-post:${clientIp(req)}`, 10)) return jsonError(429, "Muitos pedidos em pouco tempo.");
+  if (!sameOrigin(req)) return jsonError(403, t("Origem não permitida."));
+  if (rateLimited(`pedidos-post:${clientIp(req)}`, 10)) return jsonError(429, t("Muitos pedidos em pouco tempo."));
   const raw = await req.text();
-  if (raw.length > 500) return jsonError(413, "Pedido grande demais.");
+  if (raw.length > 500) return jsonError(413, t("Pedido grande demais."));
   let dataset: unknown;
   try {
     dataset = (JSON.parse(raw) as { dataset?: unknown }).dataset;
   } catch {
-    return jsonError(400, "Pedido inválido.");
+    return jsonError(400, t("Pedido inválido."));
   }
-  if (typeof dataset !== "string" || !ID.test(dataset)) return jsonError(400, "Dataset inválido.");
-  if (!pedivel.has(dataset)) return jsonError(400, "Esse dataset não está no catálogo ou já pode entrar num estudo.");
-  if (semBlob()) return jsonError(503, "A fila de pedidos não está configurada neste ambiente.");
+  if (typeof dataset !== "string" || !ID.test(dataset)) return jsonError(400, t("Dataset inválido."));
+  if (!pedivel.has(dataset)) return jsonError(400, t("Esse dataset não está no catálogo ou já pode entrar num estudo."));
+  if (semBlob()) return jsonError(503, t("A fila de pedidos não está configurada neste ambiente."));
   try {
     const { put } = await import("@vercel/blob");
     const em = new Date().toISOString();
@@ -87,6 +90,6 @@ export async function POST(req: Request) {
     }
     return Response.json({ ok: true });
   } catch {
-    return jsonError(503, "Não foi possível registrar o pedido.");
+    return jsonError(503, t("Não foi possível registrar o pedido."));
   }
 }

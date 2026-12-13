@@ -4,6 +4,8 @@
  * curta, sem ferramentas, ao modelo mais barato disponível.
  */
 
+import { m } from "../i18n/index.ts";
+
 export type ScopeDecision = "dentro" | "fora" | "saudacao" | "duvida";
 
 const strip = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -20,6 +22,11 @@ const DOMAIN = new RegExp(
       "tune(l|is)", "bridges?", "projetos? de capital", "capital projects?", "contratos? (publicos?|da prefeitura|de capital)",
       "licitac\\w*", "infraestrutura", "datasets?", "dicionario de dados", "catalogo", "fontes? de dados",
       "dados (abertos|disponiveis|da cidade)", "colunas?",
+      // inglês e francês (o site também funciona em EN e FR)
+      "neighbou?rhoods?", "streets?", "roads?", "addresses", "adresses?", "intersections?", "rues?", "quartiers?",
+      "arrondissements?", "permis", "chantiers?", "travaux", "excavations?", "(road|utility) cuts?", "utilities",
+      "services publics", "ponts?", "pavage", "revetement", "infrastructure", "open data", "donnees (ouvertes|de la ville)",
+      "columns?", "colonnes?", "jeux de donnees", "city of toronto", "ville de toronto",
     ].join("|") +
     ")\\b",
 );
@@ -40,7 +47,7 @@ const OFF_TOPIC = new RegExp(
     ")",
 );
 
-const GREETING = /^(oi|ola|ole|bom dia|boa tarde|boa noite|hello|hi|hey|e ai|tudo bem|obrigad[oa]|valeu|ok|certo|beleza)[\s!.?,]*$/;
+const GREETING = /^(oi|ola|ole|bom dia|boa tarde|boa noite|hello|hi|hey|e ai|tudo bem|obrigad[oa]|valeu|ok|certo|beleza|good (morning|afternoon|evening)|thanks|thank you|bonjour|bonsoir|salut|merci)[\s!.?,]*$/;
 
 /**
  * Classifica por regras. `hasContext`: há turnos anteriores verificados, então mensagens curtas
@@ -67,17 +74,13 @@ export function parseScopeAnswer(text: string): "dentro" | "fora" {
   return /\bfora\b/i.test(text) && !/\bdentro\b/i.test(text) ? "fora" : "dentro";
 }
 
-export const OUT_OF_SCOPE_REPLY =
-  "Este assistente responde só perguntas sobre os dados abertos de infraestrutura de Toronto: alvarás de construção, " +
-  "cortes de vala, recapeamento de vias, pontes e projetos de capital. Experimente uma das perguntas abaixo.";
+export const OUT_OF_SCOPE_REPLY = m("Este assistente responde só perguntas sobre os dados abertos de infraestrutura de Toronto: alvarás de construção, cortes de vala, recapeamento de vias, pontes e projetos de capital. Experimente uma das perguntas abaixo.");
 
-export const GREETING_REPLY =
-  "Olá. Eu analiso dados abertos de infraestrutura de Toronto: alvarás de construção, cortes de vala de concessionárias, " +
-  "recapeamento de vias, pontes e projetos de capital, cruzando as fontes por endereço, ward e período. " +
-  "Faça uma pergunta ou escolha uma das sugestões abaixo.";
+export const GREETING_REPLY = m("Olá. Eu analiso dados abertos de infraestrutura de Toronto: alvarás de construção, cortes de vala de concessionárias, recapeamento de vias, pontes e projetos de capital, cruzando as fontes por endereço, ward e período. Faça uma pergunta ou escolha uma das sugestões abaixo.");
 
+/** Textos em português (chaves do dicionário): traduza com `tr` ao responder. */
 export const EXAMPLE_QUESTIONS = [
-  { label: "Tempo de espera de alvarás", prompt: "Qual é o tempo médio de espera para emissão de alvarás de construção?" },
-  { label: "Cortes por concessionária", prompt: "Quais concessionárias mais abriram cortes de vala em 2025?" },
-  { label: "Alvará e corte no mesmo endereço", prompt: "Quantos endereços tiveram alvará emitido e também corte de vala em 2025?" },
+  { label: m("Tempo de espera de alvarás"), prompt: m("Qual é o tempo médio de espera para emissão de alvarás de construção?") },
+  { label: m("Cortes por concessionária"), prompt: m("Quais concessionárias mais abriram cortes de vala em 2025?") },
+  { label: m("Alvará e corte no mesmo endereço"), prompt: m("Quantos endereços tiveram alvará emitido e também corte de vala em 2025?") },
 ];

@@ -1,3 +1,4 @@
+import { m, tr, type Vars } from "../i18n/index.ts";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
@@ -59,7 +60,7 @@ export type TurnSummary = {
 
 export type SanitizedInput =
   | { ok: true; question: string; history: TurnSummary[] }
-  | { ok: false; status: number; error: string };
+  | { ok: false; status: number; error: string; vars?: Vars };
 
 type LooseMessage = { role?: unknown; parts?: unknown; metadata?: unknown };
 
@@ -69,17 +70,17 @@ type LooseMessage = { role?: unknown; parts?: unknown; metadata?: unknown };
  * arquivos, imagens e resultados de ferramentas vindos do cliente são ignorados ou recusados.
  */
 export function sanitizeInput(messages: unknown, secret: string | null, now = Date.now()): SanitizedInput {
-  if (!Array.isArray(messages) || messages.length === 0) return { ok: false, status: 400, error: "Nenhuma mensagem." };
+  if (!Array.isArray(messages) || messages.length === 0) return { ok: false, status: 400, error: m("Nenhuma mensagem.") };
   const last = messages[messages.length - 1] as LooseMessage;
-  if (last?.role !== "user" || !Array.isArray(last.parts)) return { ok: false, status: 400, error: "A última mensagem precisa ser do usuário." };
+  if (last?.role !== "user" || !Array.isArray(last.parts)) return { ok: false, status: 400, error: m("A última mensagem precisa ser do usuário.") };
   const parts = last.parts as { type?: unknown; text?: unknown }[];
   if (parts.some((p) => p?.type !== "text")) {
-    return { ok: false, status: 415, error: "Este chat aceita só texto: arquivos e imagens não são enviados." };
+    return { ok: false, status: 415, error: m("Este chat aceita só texto: arquivos e imagens não são enviados.") };
   }
   const question = normalizeText(parts.map((p) => String(p.text ?? "")).join(" "));
-  if (!question) return { ok: false, status: 400, error: "Pergunta vazia." };
+  if (!question) return { ok: false, status: 400, error: m("Pergunta vazia.") };
   if (question.length > MAX_QUESTION_CHARS) {
-    return { ok: false, status: 413, error: `Pergunta longa demais: até ${MAX_QUESTION_CHARS} caracteres.` };
+    return { ok: false, status: 413, error: tr("pt", "Pergunta longa demais: até {n} caracteres.", { n: MAX_QUESTION_CHARS }), vars: { n: MAX_QUESTION_CHARS } };
   }
   const history: TurnSummary[] = [];
   if (secret) {

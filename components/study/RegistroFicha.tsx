@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 
+import { useI18n } from "../i18n";
 import type { ColunaMeta } from "./ColunaInfo";
 
 const PointMapView = dynamic(() => import("../tools/PointMapView"), {
@@ -23,10 +24,11 @@ type Props = {
   onClose: () => void;
 };
 
-const show = (v: unknown) => (v === null || v === undefined || v === "" ? null : typeof v === "boolean" ? (v ? "sim" : "não") : String(v));
+const show = (v: unknown, sim = "sim", nao = "não") => (v === null || v === undefined || v === "" ? null : typeof v === "boolean" ? (v ? sim : nao) : String(v));
 
 /** Ficha de um registro: todas as colunas com o texto inteiro, a explicação de cada uma e o ponto no mapa. */
 export function RegistroFicha({ dataset, rowKey, colunas, wardAtual, onWard, onClose }: Props) {
+  const { t } = useI18n();
   const [res, setRes] = useState<{ key: string; registro?: Record<string, unknown>; erro?: string } | null>(null);
   const [vazias, setVazias] = useState(false);
 
@@ -34,12 +36,12 @@ export function RegistroFicha({ dataset, rowKey, colunas, wardAtual, onWard, onC
     const ctrl = new AbortController();
     fetch("/api/tabela", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ spec: { dataset }, registro: rowKey }), signal: ctrl.signal })
       .then((r) => r.json())
-      .then((j: { ok: boolean; registro?: Record<string, unknown>; error?: string }) => setRes({ key: rowKey, ...(j.ok ? { registro: j.registro } : { erro: j.error ?? "Registro indisponível." }) }))
+      .then((j: { ok: boolean; registro?: Record<string, unknown>; error?: string }) => setRes({ key: rowKey, ...(j.ok ? { registro: j.registro } : { erro: j.error ?? t("Registro indisponível.") }) }))
       .catch((e: unknown) => {
-        if ((e as Error).name !== "AbortError") setRes({ key: rowKey, erro: "Registro indisponível." });
+        if ((e as Error).name !== "AbortError") setRes({ key: rowKey, erro: t("Registro indisponível.") });
       });
     return () => ctrl.abort();
-  }, [dataset, rowKey]);
+  }, [dataset, rowKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -58,32 +60,32 @@ export function RegistroFicha({ dataset, rowKey, colunas, wardAtual, onWard, onC
   const linhas = colunas.filter((c) => vazias || show(r?.[c.name]) !== null);
 
   return (
-    <aside aria-label="Ficha do registro" className="absolute inset-y-0 right-0 z-30 flex w-full max-w-md flex-col border-l border-border bg-background shadow-2xl">
+    <aside aria-label={t("Ficha do registro")} className="absolute inset-y-0 right-0 z-30 flex w-full max-w-md flex-col border-l border-border bg-background shadow-2xl">
       <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2">
-        <p className="text-xs font-medium">Ficha do registro</p>
-        <button type="button" aria-label="Fechar a ficha" className="h-7 w-7 rounded text-muted hover:text-foreground" onClick={onClose}>
+        <p className="text-xs font-medium">{t("Ficha do registro")}</p>
+        <button type="button" aria-label={t("Fechar a ficha")} className="h-7 w-7 rounded text-muted hover:text-foreground" onClick={onClose}>
           ×
         </button>
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3 text-xs">
-        {!r && !erro && <p className="text-muted">Lendo o registro...</p>}
+        {!r && !erro && <p className="text-muted">{t("Lendo o registro...")}</p>}
         {erro && <p className="text-muted">{erro}</p>}
         {r && (
           <>
             {temPonto && (
               <div className="space-y-1">
                 <PointMapView points={[{ id: `${lat.toFixed(5)}, ${lon.toFixed(5)}`, lat, lon, category: "registro" }]} colors={COLORS} />
-                <p className="text-[11px] text-muted">Ponto pelas colunas {latCol!.name} e {lonCol!.name}.</p>
+                <p className="text-[11px] text-muted">{t("Ponto pelas colunas {lat} e {lon}.", { lat: latCol!.name, lon: lonCol!.name })}</p>
               </div>
             )}
             {ward && ward !== wardAtual && (
               <button type="button" className="h-7 rounded-md border border-border px-2 hover:border-muted" onClick={() => onWard(ward)}>
-                Recortar o estudo no ward {ward}
+                {t("Recortar o estudo no ward {ward}", { ward })}
               </button>
             )}
             <label className="flex items-center gap-1.5 text-muted">
               <input type="checkbox" checked={vazias} onChange={(e) => setVazias(e.target.checked)} />
-              Mostrar colunas vazias
+              {t("Mostrar colunas vazias")}
             </label>
             <dl className="divide-y divide-border/60">
               {linhas.map((c) => (
@@ -95,7 +97,7 @@ export function RegistroFicha({ dataset, rowKey, colunas, wardAtual, onWard, onC
                     {c.description && <span className="block text-[11px] leading-snug text-muted/80">{c.description}</span>}
                   </dt>
                   <dd className="min-w-0 whitespace-pre-wrap break-words">
-                    {show(r[c.name]) ?? <span className="text-muted">vazio</span>}
+                    {show(r[c.name], t("sim"), t("não")) ?? <span className="text-muted">{t("vazio")}</span>}
                     {c.values && show(r[c.name]) && c.values[String(r[c.name])] && <span className="block text-[11px] text-muted">{c.values[String(r[c.name])]}</span>}
                   </dd>
                 </div>

@@ -52,7 +52,8 @@ export function fontesInstruction(fontes: string[] | null, titleOf: (name: strin
 const strip = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export type FonteSugerida = { name: string; title: string; reason: string };
+/** `reason` em português (chave do dicionário); `hit` é o termo da pergunta que casou. */
+export type FonteSugerida = { name: string; title: string; reason: string; hit: string };
 type Matchable = Pick<DatasetInfo, "name" | "title" | "keywords">;
 
 /**
@@ -68,7 +69,7 @@ export function suggestFontes(question: string, facts: readonly Matchable[], sel
   for (const d of facts) {
     if (selected.includes(d.name)) continue;
     const hit = hits(d).find((k) => !covered.has(k));
-    if (hit) out.push({ name: d.name, title: d.title, reason: `a pergunta fala em "${hit}"` });
+    if (hit) out.push({ name: d.name, title: d.title, reason: `a pergunta fala em "${hit}"`, hit });
     if (out.length === max) break;
   }
   return out;

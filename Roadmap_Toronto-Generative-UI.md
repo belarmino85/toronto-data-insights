@@ -249,7 +249,24 @@ O português do Brasil continua o idioma padrão até nova decisão. Por serem d
 - Relatório exportado, CSV e caderno.
 - Avaliação: as perguntas de `eval/` também em inglês e francês.
 
-Até a fase de idiomas, código novo deve deixar textos de interface e formatos de número e data num ponto único, em vez de espalhá-los pelos componentes.
+### L1: base de idiomas (concluída em 13/12/2026)
+
+- Rotas: `/` em português, `/en` e `/fr`; `/pt` volta para `/`; outro prefixo dá 404. Seletor de idioma no topo, que mantém recorte e fontes da URL.
+- Dicionário em `lib/i18n/` com o texto em português como chave (`t("...")`, `tr(lang, "...")`, `m("...")` para textos guardados em constantes). Inglês e francês do Canadá, 719 chaves cada.
+- Teste `tests/i18n.test.ts` (em `npm run test:unit`): toda chave do código tem tradução nos dois idiomas, com as mesmas variáveis, e nenhuma chave sobra.
+- Interface inteira traduzida: chat, painel do estudo (mapa, dados, artefatos, caderno), catálogo, cartões das ferramentas, filtro avançado, formatação condicional, ficha do registro.
+- Formatos de número e data por idioma (pt-BR, en-CA, fr-CA), inclusive relatório HTML e Markdown do caderno.
+- Mensagens de erro das rotas `/api/*` no idioma da página (cabeçalho `x-lang` ou o caminho do Referer).
+- Chat: o modelo responde no idioma da página, com os níveis de evidência traduzidos e a mesma proibição de linguagem causal. Respostas fixas (saudação, fora do escopo, sugestões iniciais) traduzidas. O filtro de escopo reconhece termos e cumprimentos em inglês e francês.
+
+### L2: o que falta para "por inteiro"
+
+- Textos gerados no servidor pelas ferramentas e pelo Analista: ressalvas, resumo e critérios da triagem, plano, revisão crítica e rótulos de séries. Hoje saem em português nas três versões; o plano é passar o idioma às ferramentas (`buildTools(catalog, lang)`).
+- Catálogo: títulos e descrições das fontes e notas de colunas em francês e português, com tradução revisada e sinalizada.
+- Busca do catálogo e sugestão de fontes com termos em inglês e francês.
+- Avaliação: perguntas de `eval/` em inglês e francês.
+
+Código novo deve passar todo texto de interface pelo dicionário e todo número ou data pelos formatadores do idioma.
 
 ## Próximos passos após a v1 (v1.1)
 

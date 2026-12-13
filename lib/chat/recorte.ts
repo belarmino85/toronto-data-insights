@@ -1,3 +1,4 @@
+import { tr, type Lang } from "../i18n/index.ts";
 /**
  * Recorte do estudo: região (ward) e período escolhidos no topo da tela e aplicados a todas as
  * consultas. O valor vem do navegador, então é validado aqui contra o catálogo antes de uso.
@@ -70,14 +71,14 @@ export function applyRecorte(tool: string, input: Input, r: Recorte | null, axes
 }
 
 /** Texto do recorte para a tela e para o modelo. */
-export function describeRecorte(r: Recorte | null, wardName?: (ward: string) => string | null): string {
-  if (!r) return "Toda a cidade · todo o período";
+export function describeRecorte(r: Recorte | null, wardName?: (ward: string) => string | null, lang: Lang = "pt"): string {
+  if (!r) return tr(lang, "Toda a cidade · todo o período");
   const name = r.ward ? wardName?.(r.ward) : null;
-  const where = r.ward ? `Ward ${r.ward}${name ? ` (${name})` : ""}` : "Toda a cidade";
-  let when = "todo o período";
-  if (r.from && r.to) when = r.from === r.to ? r.from : `${r.from} a ${r.to}`;
-  else if (r.from) when = `desde ${r.from}`;
-  else if (r.to) when = `até ${r.to}`;
+  const where = r.ward ? `Ward ${r.ward}${name ? ` (${name})` : ""}` : tr(lang, "Toda a cidade");
+  let when = tr(lang, "todo o período");
+  if (r.from && r.to) when = r.from === r.to ? r.from : tr(lang, "{de} a {ate}", { de: r.from, ate: r.to });
+  else if (r.from) when = tr(lang, "desde {de}", { de: r.from });
+  else if (r.to) when = tr(lang, "até {ate}", { ate: r.to });
   return `${where} · ${when}`;
 }
 

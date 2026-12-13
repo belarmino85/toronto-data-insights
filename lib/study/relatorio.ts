@@ -5,6 +5,7 @@
  * congelados no momento em que foram fixados. Funções puras, usadas no navegador e nos testes.
  */
 
+import { LOCALE, tr, type Lang, type Vars } from "../i18n/index.ts";
 import type { Cell, NotebookEntry } from "../notebook.ts";
 
 /** Linhas de cada tabela no relatório; o CSV do item, no app, traz o retrato inteiro. */
@@ -17,15 +18,25 @@ export type ReportOptions = {
   exportedAt: string;
   /** inclui a consulta SQL de cada item (padrão: sim) */
   sql?: boolean;
+  /** idioma do relatório (padrão: português) */
+  lang?: Lang;
 };
+
+type Tr = (k: string, v?: Vars) => string;
+const ptT: Tr = (k, v) => tr("pt", k, v);
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => ESC[c]);
 
-const NUM = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
-export function fmt(v: Cell): string {
+const NUMS = new Map<Lang, Intl.NumberFormat>();
+const numFmt = (lang: Lang) => {
+  let f = NUMS.get(lang);
+  if (!f) NUMS.set(lang, (f = new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: 2 })));
+  return f;
+};
+export function fmt(v: Cell, lang: Lang = "pt"): string {
   if (v === null) return "";
-  if (typeof v === "number") return Number.isFinite(v) ? NUM.format(v) : String(v);
+  if (typeof v === "number") return Number.isFinite(v) ? numFmt(lang).format(v) : String(v);
   return v;
 }
 
@@ -53,7 +64,7 @@ export type ChartPlan = { kind: "barras" | "linha"; points: { label: string; val
  * Gráfico que acompanha a tabela, quando ele ajuda a ler: barras para rankings curtos e linha para
  * uma série no tempo. Nada de gráfico para KPI, células H3, valores negativos ou várias séries.
  */
-export function chartFor(e: NotebookEntry): ChartPlan | null {
+export function chartFor(e: NotebookEntry, t: Tr = ptT): ChartPlan | null {
   if (e.tool === "kpi_summary" || e.tool === "show_on_map" || e.columns.length < 2 || e.rows.length < 3) return null;
   const nums = numericColumns(e);
   if (nums[0]) return null;
@@ -78,7 +89,7 @@ export function chartFor(e: NotebookEntry): ChartPlan | null {
     points.sort((a, b) => a.label.localeCompare(b.label));
     return { kind: "linha", points };
   }
-  if (points.length > BAR_MAX) return { kind: "barras", points: points.slice(0, BAR_MAX), note: `Primeiras ${BAR_MAX} de ${points.length} linhas, na ordem da tabela.` };
+  if (points.length > BAR_MAX) return { kind: "barras", points: points.slice(0, BAR_MAX), note: t("Primeiras {n} de {total} linhas, na ordem da tabela.", { n: BAR_MAX, total: points.length }) };
   return { kind: "barras", points };
 }
 
@@ -92,7 +103,7 @@ function niceMax(v: number): number {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p;
 }
 
-function barsSvg(points: ChartPlan["points"], label: string): string {
+function barsSvg(points: ChartPlan["points"], label: string, f: (v: number) => string = (v) => fmt(v)): string {
   const longest = Math.max(...points.map((p) => Math.min(p.label.length, 34)));
   const labelW = Math.min(210, Math.max(36, longest * 6.2 + 14));
   const valueW = 80;
@@ -108,14 +119,14 @@ function barsSvg(points: ChartPlan["points"], label: string): string {
       return (
         `<text x="${labelW - 8}" y="${y + h / 2}" text-anchor="end" dominant-baseline="central" class="lb">${esc(trunc(p.label, 34))}</text>` +
         `<rect x="${labelW}" y="${y}" width="${w.toFixed(1)}" height="${h}" rx="3" fill="${ACCENT}"/>` +
-        `<text x="${labelW + w + 6}" y="${y + h / 2}" dominant-baseline="central" class="vl">${esc(fmt(p.value))}</text>`
+        `<text x="${labelW + w + 6}" y="${y + h / 2}" dominant-baseline="central" class="vl">${esc(f(p.value))}</text>`
       );
     })
     .join("");
   return `<svg viewBox="0 0 ${W} ${height}" role="img" aria-label="${esc(label)}"><line x1="${labelW}" y1="0" x2="${labelW}" y2="${height}" class="ax"/>${rows}</svg>`;
 }
 
-function lineSvg(points: ChartPlan["points"], label: string): string {
+function lineSvg(points: ChartPlan["points"], label: string, f: (v: number) => string = (v) => fmt(v)): string {
   const left = 64;
   const right = 16;
   const top = 12;
@@ -129,7 +140,7 @@ function lineSvg(points: ChartPlan["points"], label: string): string {
   const ticks = [0, 0.25, 0.5, 0.75, 1]
     .map((t) => {
       const v = max * t;
-      return `<line x1="${left}" y1="${y(v).toFixed(1)}" x2="${W - right}" y2="${y(v).toFixed(1)}" class="${t === 0 ? "ax" : "gr"}"/><text x="${left - 6}" y="${y(v).toFixed(1)}" text-anchor="end" dominant-baseline="central" class="tk">${esc(fmt(v))}</text>`;
+      return `<line x1="${left}" y1="${y(v).toFixed(1)}" x2="${W - right}" y2="${y(v).toFixed(1)}" class="${t === 0 ? "ax" : "gr"}"/><text x="${left - 6}" y="${y(v).toFixed(1)}" text-anchor="end" dominant-baseline="central" class="tk">${esc(f(v))}</text>`;
     })
     .join("");
   const idx = [...new Set([0, Math.floor((points.length - 1) / 2), points.length - 1])];
@@ -141,15 +152,16 @@ function lineSvg(points: ChartPlan["points"], label: string): string {
   return `<svg viewBox="0 0 ${W} ${height}" role="img" aria-label="${esc(label)}">${ticks}${xl}<path d="${d}" fill="none" stroke="${ACCENT}" stroke-width="2" stroke-linejoin="round"/>${dots}</svg>`;
 }
 
-function chartHtml(e: NotebookEntry): string {
-  const plan = chartFor(e);
+function chartHtml(e: NotebookEntry, t: Tr, lang: Lang): string {
+  const plan = chartFor(e, t);
   if (!plan) return "";
-  const label = `${plan.kind === "linha" ? "Gráfico de linha" : "Gráfico de barras"}: ${e.title}`;
-  const svg = plan.kind === "linha" ? lineSvg(plan.points, label) : barsSvg(plan.points, label);
+  const label = `${plan.kind === "linha" ? t("Gráfico de linha") : t("Gráfico de barras")}: ${e.title}`;
+  const f = (v: number) => fmt(v, lang);
+  const svg = plan.kind === "linha" ? lineSvg(plan.points, label, f) : barsSvg(plan.points, label, f);
   return `<figure class="chart">${svg}${plan.note ? `<figcaption>${esc(plan.note)}</figcaption>` : ""}</figure>`;
 }
 
-function tableHtml(e: NotebookEntry): string {
+function tableHtml(e: NotebookEntry, t: Tr, lang: Lang): string {
   if (!e.columns.length) return "";
   const nums = numericColumns(e);
   // colunas sem nenhum valor (taxa sem denominador, série única) só ocupariam espaço no papel
@@ -157,12 +169,12 @@ function tableHtml(e: NotebookEntry): string {
   const head = keep.map((i) => `<th${nums[i] ? ' class="n"' : ""}>${esc(e.columns[i])}</th>`).join("");
   const body = e.rows
     .slice(0, REPORT_ROWS)
-    .map((r) => `<tr>${keep.map((i) => `<td${nums[i] ? ' class="n"' : ""}>${esc(fmt(r[i] ?? null))}</td>`).join("")}</tr>`)
+    .map((r) => `<tr>${keep.map((i) => `<td${nums[i] ? ' class="n"' : ""}>${esc(fmt(r[i] ?? null, lang))}</td>`).join("")}</tr>`)
     .join("");
   const shown = Math.min(e.rows.length, REPORT_ROWS);
   const note =
     e.totalRows > shown
-      ? `<p class="note">Mostrando ${shown} de ${NUM.format(e.totalRows)} linhas. O CSV do item, no caderno do app, traz ${NUM.format(Math.min(e.rows.length, e.totalRows))}.</p>`
+      ? `<p class="note">${esc(t("Mostrando {n} de {total} linhas. O CSV do item, no caderno do app, traz {csv}.", { n: shown, total: e.totalRows, csv: Math.min(e.rows.length, e.totalRows) }))}</p>`
       : "";
   return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>${note}`;
 }
@@ -171,7 +183,9 @@ const uniq = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(Boolea
 
 /** O caderno inteiro num HTML autônomo, pronto para salvar ou imprimir em PDF. */
 export function toReportHtml(entries: NotebookEntry[], opts: ReportOptions): string {
-  const title = (opts.title ?? "").trim().slice(0, 160) || "Estudo com dados abertos de Toronto";
+  const lang = opts.lang ?? "pt";
+  const t: Tr = (k, v) => tr(lang, k, v);
+  const title = (opts.title ?? "").trim().slice(0, 160) || t("Estudo com dados abertos de Toronto");
   const withSql = opts.sql !== false;
   const fontes = uniq(entries.flatMap((e) => e.source.split(" + ")));
   const recortes = uniq(entries.map((e) => e.recorte));
@@ -180,19 +194,19 @@ export function toReportHtml(entries: NotebookEntry[], opts: ReportOptions): str
   const items = entries
     .map((e, i) => {
       const meta = [
-        e.question ? `<dt>Pergunta</dt><dd>${esc(e.question)}</dd>` : "",
-        `<dt>Fonte</dt><dd>${esc(e.source || "não informada")}</dd>`,
-        `<dt>Recorte</dt><dd>${esc(e.recorte || "sem recorte")}</dd>`,
-        `<dt>Fixado em</dt><dd>${esc(e.at)}</dd>`,
+        e.question ? `<dt>${esc(t("Pergunta"))}</dt><dd>${esc(e.question)}</dd>` : "",
+        `<dt>${esc(t("Fonte"))}</dt><dd>${esc(e.source || t("não informada"))}</dd>`,
+        `<dt>${esc(t("Recorte"))}</dt><dd>${esc(e.recorte || t("sem recorte"))}</dd>`,
+        `<dt>${esc(t("Fixado em"))}</dt><dd>${esc(e.at)}</dd>`,
       ].join("");
-      const caveats = e.caveats.length ? `<div class="caveats"><h3>Ressalvas</h3><ul>${e.caveats.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>` : "";
-      const sql = withSql && e.sql ? `<div class="sql"><h3>Consulta</h3><pre>${esc(e.sql)}</pre></div>` : "";
-      return `<section class="item" id="item-${i + 1}"><header><span class="num">${i + 1}</span><h2>${esc(e.title)}</h2></header><dl>${meta}</dl>${chartHtml(e)}${tableHtml(e)}${caveats}${sql}</section>`;
+      const caveats = e.caveats.length ? `<div class="caveats"><h3>${esc(t("Ressalvas"))}</h3><ul>${e.caveats.map((c) => `<li>${esc(c)}</li>`).join("")}</ul></div>` : "";
+      const sql = withSql && e.sql ? `<div class="sql"><h3>${esc(t("Consulta"))}</h3><pre>${esc(e.sql)}</pre></div>` : "";
+      return `<section class="item" id="item-${i + 1}"><header><span class="num">${i + 1}</span><h2>${esc(e.title)}</h2></header><dl>${meta}</dl>${chartHtml(e, t, lang)}${tableHtml(e, t, lang)}${caveats}${sql}</section>`;
     })
     .join("");
 
   return `<!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="${LOCALE[lang]}">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
@@ -204,16 +218,16 @@ export function toReportHtml(entries: NotebookEntry[], opts: ReportOptions): str
 <body>
 <main>
 <section class="cover">
-<p class="kicker">Toronto Data Insights · relatório do estudo</p>
+<p class="kicker">Toronto Data Insights · ${esc(t("relatório do estudo"))}</p>
 <h1>${esc(title)}</h1>
-<p class="lead">Exportado em ${esc(opts.exportedAt)}. ${entries.length} ${entries.length === 1 ? "item" : "itens"} do caderno.</p>
+<p class="lead">${esc(t("Exportado em {data}.", { data: opts.exportedAt }))} ${esc(entries.length === 1 ? t("1 item do caderno.") : t("{n} itens do caderno.", { n: entries.length }))}</p>
 <dl class="summary">
-<dt>Fontes</dt><dd>${fontes.length ? fontes.map(esc).join("<br>") : "nenhuma"}</dd>
-<dt>Recortes</dt><dd>${recortes.length ? recortes.map(esc).join("<br>") : "sem recorte"}</dd>
+<dt>${esc(t("Fontes"))}</dt><dd>${fontes.length ? fontes.map(esc).join("<br>") : esc(t("nenhuma"))}</dd>
+<dt>${esc(t("Recortes"))}</dt><dd>${recortes.length ? recortes.map(esc).join("<br>") : esc(t("sem recorte"))}</dd>
 </dl>
-<p class="disclaimer">Dados abertos da cidade de Toronto. Os resultados são descritivos: mostram contagens, totais e associações nos dados, não causas. Cada item é um retrato do momento em que foi fixado no caderno.</p>
-<p class="screen-only hint">Para gerar o PDF: Imprimir (Ctrl+P) e escolha "Salvar como PDF". O layout já está ajustado para A4.</p>
-${entries.length > 1 ? `<nav><h2>Sumário</h2><ol>${toc}</ol></nav>` : ""}
+<p class="disclaimer">${esc(t("Dados abertos da cidade de Toronto. Os resultados são descritivos: mostram contagens, totais e associações nos dados, não causas. Cada item é um retrato do momento em que foi fixado no caderno."))}</p>
+<p class="screen-only hint">${esc(t("Para gerar o PDF: Imprimir (Ctrl+P) e escolha \"Salvar como PDF\". O layout já está ajustado para A4."))}</p>
+${entries.length > 1 ? `<nav><h2>${esc(t("Sumário"))}</h2><ol>${toc}</ol></nav>` : ""}
 </section>
 ${items}
 </main>

@@ -7,36 +7,37 @@
  * Funções puras, usadas no navegador e nos testes.
  */
 
+import { LOCALE, m, tr, type Lang } from "../i18n/index.ts";
 import type { Kind } from "../queries/tabela.ts";
 
 export const TIPOS = ["escala", "barra", "divergente", "destaque"] as const;
 export type Tipo = (typeof TIPOS)[number];
 export const TIPO_LABEL: Record<Tipo, string> = {
-  escala: "Escala de cor",
-  barra: "Barra na célula",
-  divergente: "Acima e abaixo de um centro",
-  destaque: "Destacar por regra",
+  escala: m("Escala de cor"),
+  barra: m("Barra na célula"),
+  divergente: m("Acima e abaixo de um centro"),
+  destaque: m("Destacar por regra"),
 };
 
 export const DESTAQUE_OPS = ["gt", "gte", "lt", "lte", "between", "eq", "ne", "contains", "empty", "not_empty"] as const;
 export type DestaqueOp = (typeof DESTAQUE_OPS)[number];
 export const DESTAQUE_LABEL: Record<DestaqueOp, string> = {
-  gt: "maior que",
-  gte: "maior ou igual a",
-  lt: "menor que",
-  lte: "menor ou igual a",
-  between: "entre",
-  eq: "igual a",
-  ne: "diferente de",
-  contains: "contém",
-  empty: "está vazio",
-  not_empty: "está preenchido",
+  gt: m("maior que"),
+  gte: m("maior ou igual a"),
+  lt: m("menor que"),
+  lte: m("menor ou igual a"),
+  between: m("entre"),
+  eq: m("igual a"),
+  ne: m("diferente de"),
+  contains: m("contém"),
+  empty: m("está vazio"),
+  not_empty: m("está preenchido"),
 };
 const NUM_OPS: readonly DestaqueOp[] = ["gt", "gte", "lt", "lte", "between"];
 
 export const CORES = ["atencao", "negativo", "positivo", "neutro"] as const;
 export type Cor = (typeof CORES)[number];
-export const COR_LABEL: Record<Cor, string> = { atencao: "Âmbar", negativo: "Vermelho", positivo: "Verde", neutro: "Azul" };
+export const COR_LABEL: Record<Cor, string> = { atencao: m("Âmbar"), negativo: m("Vermelho"), positivo: m("Verde"), neutro: m("Azul") };
 const COR_RGB: Record<Cor, string> = { atencao: "245, 158, 11", negativo: "220, 38, 38", positivo: "22, 163, 74", neutro: "37, 99, 235" };
 
 const SEQ = "37, 99, 235";
@@ -137,7 +138,7 @@ export function atende(r: Regra, value: unknown, kind: Kind): boolean {
  * Estilo de uma célula pelas regras da coluna, na ordem: escala ou divergente pintam o fundo, a
  * barra desenha por baixo do valor e o destaque, se atendido, tem a última palavra no fundo.
  */
-export function estilo(regras: readonly Regra[], column: string, kind: Kind, value: unknown, lim: Limites | undefined): Estilo {
+export function estilo(regras: readonly Regra[], column: string, kind: Kind, value: unknown, lim: Limites | undefined, lang: Lang = "pt"): Estilo {
   const out: Estilo = {};
   const titulos: string[] = [];
   for (const r of regras) {
@@ -145,7 +146,7 @@ export function estilo(regras: readonly Regra[], column: string, kind: Kind, val
     if (r.tipo === "destaque") {
       if (atende(r, value, kind)) {
         out.background = `rgba(${COR_RGB[r.cor ?? "atencao"]}, 0.32)`;
-        titulos.push(`Destaque: ${DESTAQUE_LABEL[r.op!]}${r.op === "empty" || r.op === "not_empty" ? "" : ` ${r.value}${r.op === "between" ? ` e ${r.value2}` : ""}`}`);
+        titulos.push(`${tr(lang, "Destaque:")} ${tr(lang, DESTAQUE_LABEL[r.op!])}${r.op === "empty" || r.op === "not_empty" ? "" : ` ${r.value}${r.op === "between" ? ` ${tr(lang, "e")} ${r.value2}` : ""}`}`);
       }
       continue;
     }
@@ -169,7 +170,7 @@ export function estilo(regras: readonly Regra[], column: string, kind: Kind, val
       const reach = v >= c ? max - c : c - min;
       const t = reach > 0 ? Math.abs(v - c) / reach : 0;
       out.background = `rgba(${v >= c ? SEQ : ABAIXO}, ${t < 0.02 ? "0" : alpha(t)})`;
-      titulos.push(`${v >= c ? "Acima" : "Abaixo"} do centro (${typeof c === "number" ? c.toLocaleString("pt-BR") : c})`);
+      titulos.push(tr(lang, v >= c ? "Acima do centro ({centro})" : "Abaixo do centro ({centro})", { centro: typeof c === "number" ? c.toLocaleString(LOCALE[lang]) : String(c) }));
     }
   }
   if (titulos.length) out.titulo = titulos.join("; ");

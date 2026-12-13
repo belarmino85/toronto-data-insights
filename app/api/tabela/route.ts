@@ -18,6 +18,7 @@ import {
   parseTableSpec,
   tableColumns,
 } from "@/lib/queries/tabela";
+import { langFromHeaders, translator } from "@/lib/i18n";
 
 /**
  * Dados brutos de uma fonte do estudo (aba Dados), sem LLM e só leitura:
@@ -77,28 +78,29 @@ function columnInfo(d: DatasetInfo) {
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 export async function POST(req: Request) {
+  const t = translator(langFromHeaders(req.headers));
   await connection();
-  if (!sameOrigin(req)) return jsonError(403, "Origem não permitida.");
+  if (!sameOrigin(req)) return jsonError(403, t("Origem não permitida."));
   const raw = await req.text();
-  if (raw.length > MAX_BODY_BYTES) return jsonError(413, "Ficha grande demais.");
+  if (raw.length > MAX_BODY_BYTES) return jsonError(413, t("Ficha grande demais."));
   let body: Body;
   try {
     body = JSON.parse(raw) as Body;
   } catch {
-    return jsonError(400, "Corpo inválido.");
+    return jsonError(400, t("Corpo inválido."));
   }
   const ip = clientIp(req);
   const kind = body.csv ? "csv" : typeof body.perfil === "string" ? "perfil" : typeof body.registro === "string" ? "registro" : "pagina";
   if (rateLimited(`tabela-${kind}:${ip}`, kind === "csv" ? 10 : kind === "perfil" ? 60 : 120)) {
-    return jsonError(429, kind === "csv" ? "Muitas exportações em pouco tempo." : "Muitas consultas em pouco tempo.");
+    return jsonError(429, kind === "csv" ? t("Muitas exportações em pouco tempo.") : t("Muitas consultas em pouco tempo."));
   }
   const name = body.spec?.dataset;
-  if (typeof name !== "string" || !/^[a-z0-9_]{1,80}$/.test(name)) return jsonError(400, "Fonte inválida.");
+  if (typeof name !== "string" || !/^[a-z0-9_]{1,80}$/.test(name)) return jsonError(400, t("Fonte inválida."));
 
   try {
     const catalog = await getCatalogFor([name]);
     const d = catalog.datasets.find((x) => x.name === name);
-    if (!d) return jsonError(404, "Fonte desconhecida.");
+    if (!d) return jsonError(404, t("Fonte desconhecida."));
     const spec = parseTableSpec(body.spec, d);
 
     if (kind === "csv") {
@@ -120,7 +122,7 @@ export async function POST(req: Request) {
     if (kind === "registro") {
       const q = buildRecordQuery(d, String(body.registro));
       const r = await runReadOnlyQuery(q.sql, { params: q.params, maxRows: 1 });
-      if (!r.rows.length) return jsonError(404, "Registro não encontrado.");
+      if (!r.rows.length) return jsonError(404, t("Registro não encontrado."));
       return Response.json({ ok: true, registro: r.rows[0] });
     }
 
@@ -157,8 +159,8 @@ export async function POST(req: Request) {
       params: q.page.params,
     });
   } catch (error) {
-    if (error instanceof TableError) return jsonError(400, error.message);
-    if (error instanceof QueryTimeoutError) return jsonError(504, "A consulta passou do tempo máximo. Filtre mais ou ordene por menos colunas.");
+    if (error instanceof TableError) return jsonError(400, error.in(langFromHeaders(req.headers)));
+    if (error instanceof QueryTimeoutError) return jsonError(504, t("A consulta passou do tempo máximo. Filtre mais ou ordene por menos colunas."));
     const message = error instanceof Error ? error.message : String(error);
     return jsonError(/Data inválida/.test(message) ? 400 : 500, message);
   }

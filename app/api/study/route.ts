@@ -6,6 +6,7 @@ import { getCatalogFor, referencedDatasets } from "@/lib/catalog";
 import { QueryTimeoutError } from "@/lib/db/connection";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { planInputSchema } from "@/lib/tools/analysis_plan";
+import { langFromHeaders, translator } from "@/lib/i18n";
 
 /**
  * Prévia em amostra e execução completa de um plano (PRD seções 8.4 e 8.9), sem passar pelo
@@ -19,12 +20,13 @@ const REQUESTS_PER_WINDOW = 20;
 const MAX_BODY_BYTES = 20_000;
 
 export async function POST(req: Request) {
-  if (!sameOrigin(req)) return jsonError(403, "Origem não permitida.");
+  const t = translator(langFromHeaders(req.headers));
+  if (!sameOrigin(req)) return jsonError(403, t("Origem não permitida."));
   if (rateLimited(`study:${clientIp(req)}`, REQUESTS_PER_WINDOW)) {
-    return jsonError(429, "Muitas execuções em pouco tempo. Tente de novo em alguns minutos.");
+    return jsonError(429, t("Muitas execuções em pouco tempo. Tente de novo em alguns minutos."));
   }
   const raw = await req.text();
-  if (raw.length > MAX_BODY_BYTES) return jsonError(413, "Plano grande demais.");
+  if (raw.length > MAX_BODY_BYTES) return jsonError(413, t("Plano grande demais."));
 
   const json: unknown = (() => {
     try {
@@ -34,7 +36,7 @@ export async function POST(req: Request) {
     }
   })();
   const catalog = await getCatalogFor(referencedDatasets(json)).catch(() => null);
-  if (!catalog) return jsonError(503, "Não foi possível carregar as fontes do estudo agora.");
+  if (!catalog) return jsonError(503, t("Não foi possível carregar as fontes do estudo agora."));
   const names = catalog.facts.map((d) => d.name) as [string, ...string[]];
   const body = z
     .object({
@@ -43,7 +45,7 @@ export async function POST(req: Request) {
       approved: z.object({ rowsFull: z.number().nonnegative(), dbSecondsFull: z.number().nonnegative() }).optional(),
     })
     .safeParse(json);
-  if (!body.success) return jsonError(400, "Plano inválido.");
+  if (!body.success) return jsonError(400, t("Plano inválido."));
 
   try {
     const { plan, result } = await runStudy(catalog, body.data.spec, body.data.mode, {
@@ -52,9 +54,9 @@ export async function POST(req: Request) {
     });
     return Response.json({ ok: true, cost: plan.cost, result });
   } catch (error) {
-    if (error instanceof PlanError || error instanceof StudyError) return jsonError(422, error.message);
-    if (error instanceof QueryTimeoutError) return jsonError(504, "A consulta passou do tempo limite: reduza o período ou a área.");
+    if (error instanceof PlanError || error instanceof StudyError) return jsonError(422, t(error.message));
+    if (error instanceof QueryTimeoutError) return jsonError(504, t("A consulta passou do tempo limite: reduza o período ou a área."));
     console.error("study", error);
-    return jsonError(500, "Falha ao executar o estudo.");
+    return jsonError(500, t("Falha ao executar o estudo."));
   }
 }

@@ -186,7 +186,7 @@ describe("sugestões depois das ferramentas prontas", () => {
 describe("ajustes por clique", () => {
   const base = { dataset: "cuts", measures: [{ op: "count" as const }], group_by: ["client_group"], from: "2025", to: "2025", filters: [{ column: "client_group", op: "ne" as const, value: "Bell" }] };
   it("cada opção muda uma coisa só na ficha", () => {
-    const a = adjustments(base, 2026);
+    const a = adjustments(base, undefined, 2026);
     const by = (label: string) => a.find((x) => x.label === label)?.spec;
     assert.deepEqual([by("Ano anterior (2024)")?.from, by("Ano anterior (2024)")?.to], ["2024", "2024"]);
     assert.deepEqual(by("Ano seguinte (2026)")?.group_by, ["client_group"]);
@@ -277,8 +277,8 @@ describe("caderno do estudo", () => {
 describe("formato de taxa", () => {
   it("taxa pequena não vira zero; taxa grande com uma casa", async () => {
     const { formatRate } = await import("../components/format.ts");
-    assert.equal(formatRate(0.01834, "address_points"), "0,018 por endereço");
-    assert.equal(formatRate(12.345, "road_km"), "12,3 por km de via");
-    assert.equal(formatRate(0, "area_km2"), "0 por km²");
+    assert.equal(formatRate("pt", 0.01834, "address_points"), "0,018 por endereço");
+    assert.equal(formatRate("pt", 12.345, "road_km"), "12,3 por km de via");
+    assert.equal(formatRate("pt", 0, "area_km2"), "0 por km²");
   });
 });

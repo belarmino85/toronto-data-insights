@@ -4,6 +4,7 @@ import { getCatalog, getCatalogFor } from "@/lib/catalog";
 import type { ArtifactColumns } from "@/lib/study/artifact";
 import { clientIp, jsonError, rateLimited } from "@/lib/http/guard";
 import type { Ficha } from "@/lib/chat/fontes";
+import { langFromHeaders, translator } from "@/lib/i18n";
 
 /**
  * Fontes que podem entrar no estudo, com os dados da ficha de cada uma, sem LLM.
@@ -30,13 +31,14 @@ async function columnsOf(name: string): Promise<ArtifactColumns | null> {
 }
 
 export async function GET(req: NextRequest) {
+  const t = translator(langFromHeaders(req.headers));
   await connection();
-  if (rateLimited(`fontes:${clientIp(req)}`, 60)) return jsonError(429, "Muitas consultas.");
+  if (rateLimited(`fontes:${clientIp(req)}`, 60)) return jsonError(429, t("Muitas consultas."));
   try {
     const dataset = req.nextUrl.searchParams.get("dataset");
     if (dataset !== null) {
       const cols = await columnsOf(dataset);
-      if (!cols) return jsonError(404, "Fonte desconhecida.");
+      if (!cols) return jsonError(404, t("Fonte desconhecida."));
       return Response.json({ ok: true, colunas: cols }, { headers: { "cache-control": "public, max-age=3600" } });
     }
     const catalog = await getCatalog();

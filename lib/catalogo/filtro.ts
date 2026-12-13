@@ -4,6 +4,8 @@
  * contagem e a dica de qual filtro remover quando nada sobra.
  */
 
+import { m, tr, type T } from "../i18n/index.ts";
+
 export type CatFonte = { n: string; t: string; r: number | null; p: [string | null, string | null]; w: number | null };
 export type CatItem = {
   id: string;
@@ -41,40 +43,40 @@ export type Filtros = {
 export const FILTROS_VAZIOS: Filtros = { q: "", lente: "", mapa: false, pronto: false, atualizado: 0, tema: "", freq: "", orgao: "", minReg: 0, docs: false, aposentados: false };
 
 export const TEMA_PT: Record<string, string> = {
-  "Locations and mapping": "Localização e mapas",
-  "City government": "Governo municipal",
-  Transportation: "Transporte",
-  "Community services": "Serviços comunitários",
-  "Public safety": "Segurança pública",
-  "Development and infrastructure": "Desenvolvimento e infraestrutura",
-  Health: "Saúde",
-  Environment: "Meio ambiente",
-  Business: "Negócios",
-  "Culture and tourism": "Cultura e turismo",
-  Finance: "Finanças",
-  "Parks and recreation": "Parques e lazer",
-  Water: "Água",
-  "Permits and licences": "Licenças e alvarás",
-  Waste: "Resíduos",
+  "Locations and mapping": m("Localização e mapas"),
+  "City government": m("Governo municipal"),
+  Transportation: m("Transporte"),
+  "Community services": m("Serviços comunitários"),
+  "Public safety": m("Segurança pública"),
+  "Development and infrastructure": m("Desenvolvimento e infraestrutura"),
+  Health: m("Saúde"),
+  Environment: m("Meio ambiente"),
+  Business: m("Negócios"),
+  "Culture and tourism": m("Cultura e turismo"),
+  Finance: m("Finanças"),
+  "Parks and recreation": m("Parques e lazer"),
+  Water: m("Água"),
+  "Permits and licences": m("Licenças e alvarás"),
+  Waste: m("Resíduos"),
 };
 export const FREQ_PT: Record<string, string> = {
-  "Real-time": "Tempo real",
-  Daily: "Diária",
-  Weekly: "Semanal",
-  Monthly: "Mensal",
-  Quarterly: "Trimestral",
-  "Semi-annually": "Semestral",
-  Annually: "Anual",
-  "As available": "Quando disponível",
-  "Will not be Refreshed": "Não será atualizado",
+  "Real-time": m("Tempo real"),
+  Daily: m("Diária"),
+  Weekly: m("Semanal"),
+  Monthly: m("Mensal"),
+  Quarterly: m("Trimestral"),
+  "Semi-annually": m("Semestral"),
+  Annually: m("Anual"),
+  "As available": m("Quando disponível"),
+  "Will not be Refreshed": m("Não será atualizado"),
 };
-export const TIPO_PT: Record<string, string> = { Table: "Tabela", Map: "Mapa", Document: "Documento", Website: "Site" };
+export const TIPO_PT: Record<string, string> = { Table: m("Tabela"), Map: m("Mapa"), Document: m("Documento"), Website: m("Site") };
 export const ATUALIZADO_OPCOES = [
-  { dias: 0, label: "qualquer data" },
-  { dias: 7, label: "7 dias" },
-  { dias: 30, label: "30 dias" },
-  { dias: 90, label: "90 dias" },
-  { dias: 365, label: "1 ano" },
+  { dias: 0, label: m("qualquer data") },
+  { dias: 7, label: m("7 dias") },
+  { dias: 30, label: m("30 dias") },
+  { dias: 90, label: m("90 dias") },
+  { dias: 365, label: m("1 ano") },
 ] as const;
 export const MIN_REG_OPCOES = [0, 1_000, 10_000, 100_000, 1_000_000] as const;
 
@@ -235,19 +237,21 @@ export function contagens(itens: CatItem[], f: Filtros, faceta: "tema" | "freq" 
 }
 
 /** Filtros ativos como etiquetas removíveis. */
-export function etiquetas(f: Filtros): { chave: Chave; label: string }[] {
+export function etiquetas(f: Filtros, t: T = (k, v) => tr("pt", k, v)): { chave: Chave; label: string }[] {
   const out: { chave: Chave; label: string }[] = [];
-  if (f.q.trim()) out.push({ chave: "q", label: `busca: ${f.q.trim()}` });
-  if (f.lente) out.push({ chave: "lente", label: `lente: ${LENTES.find((l) => l.id === f.lente)?.label ?? f.lente}` });
-  if (f.mapa) out.push({ chave: "mapa", label: "tem mapa" });
-  if (f.pronto) out.push({ chave: "pronto", label: "pronto para cruzar" });
-  if (f.atualizado) out.push({ chave: "atualizado", label: `atualizado há até ${ATUALIZADO_OPCOES.find((o) => o.dias === f.atualizado)?.label ?? `${f.atualizado} dias`}` });
-  if (f.tema) out.push({ chave: "tema", label: `tema: ${TEMA_PT[f.tema] ?? f.tema}` });
-  if (f.freq) out.push({ chave: "freq", label: `frequência: ${FREQ_PT[f.freq] ?? f.freq}` });
-  if (f.orgao) out.push({ chave: "orgao", label: `órgão: ${f.orgao}` });
-  if (f.minReg) out.push({ chave: "minReg", label: `pelo menos ${f.minReg.toLocaleString("pt-BR")} registros` });
-  if (f.docs) out.push({ chave: "docs", label: "com documentos e sites" });
-  if (f.aposentados) out.push({ chave: "aposentados", label: "com aposentados" });
+  const lente = LENTES.find((l) => l.id === f.lente)?.label;
+  const atual = ATUALIZADO_OPCOES.find((o) => o.dias === f.atualizado)?.label;
+  if (f.q.trim()) out.push({ chave: "q", label: t("busca: {q}", { q: f.q.trim() }) });
+  if (f.lente) out.push({ chave: "lente", label: t("lente: {lente}", { lente: lente ? t(lente) : f.lente }) });
+  if (f.mapa) out.push({ chave: "mapa", label: t("tem mapa") });
+  if (f.pronto) out.push({ chave: "pronto", label: t("pronto para cruzar") });
+  if (f.atualizado) out.push({ chave: "atualizado", label: t("atualizado há até {prazo}", { prazo: atual ? t(atual) : t("{n} dias", { n: f.atualizado }) }) });
+  if (f.tema) out.push({ chave: "tema", label: t("tema: {tema}", { tema: TEMA_PT[f.tema] ? t(TEMA_PT[f.tema]) : f.tema }) });
+  if (f.freq) out.push({ chave: "freq", label: t("frequência: {freq}", { freq: FREQ_PT[f.freq] ? t(FREQ_PT[f.freq]) : f.freq }) });
+  if (f.orgao) out.push({ chave: "orgao", label: t("órgão: {orgao}", { orgao: f.orgao }) });
+  if (f.minReg) out.push({ chave: "minReg", label: t("pelo menos {n} registros", { n: f.minReg }) });
+  if (f.docs) out.push({ chave: "docs", label: t("com documentos e sites") });
+  if (f.aposentados) out.push({ chave: "aposentados", label: t("com aposentados") });
   return out;
 }
 
@@ -259,13 +263,13 @@ export function remove(f: Filtros, chave: Chave): Filtros {
  * Resultado vazio: o que mudar para voltar a ter resultados. Primeiro tenta incluir documentos,
  * sites e aposentados (mantém tudo o que o usuário pediu); senão, o filtro cuja remoção devolve mais.
  */
-export function dicaVazio(itens: CatItem[], f: Filtros, hoje = new Date()): { chave: Chave; label: string; sobram: number } | null {
+export function dicaVazio(itens: CatItem[], f: Filtros, hoje = new Date(), t: T = (k, v) => tr("pt", k, v)): { chave: Chave; label: string; sobram: number } | null {
   if (!f.docs || !f.aposentados) {
     const sobram = filtra(itens, { ...f, docs: true, aposentados: true }, hoje).length;
-    if (sobram > 0) return { chave: "docs", label: "incluir documentos, sites e aposentados", sobram };
+    if (sobram > 0) return { chave: "docs", label: t("incluir documentos, sites e aposentados"), sobram };
   }
   let melhor: { chave: Chave; label: string; sobram: number } | null = null;
-  for (const e of etiquetas(f)) {
+  for (const e of etiquetas(f, t)) {
     if (e.chave === "docs" || e.chave === "aposentados") continue;
     const sobram = filtra(itens, remove(f, e.chave), hoje).length;
     if (sobram > 0 && (!melhor || sobram > melhor.sobram)) melhor = { ...e, sobram };

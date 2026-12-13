@@ -3,6 +3,7 @@ import { connection, type NextRequest } from "next/server";
 import { getCatalog } from "@/lib/catalog";
 import { runAnalyticQuery } from "@/lib/db/connection";
 import { clientIp, jsonError, rateLimited } from "@/lib/http/guard";
+import { langFromHeaders, translator } from "@/lib/i18n";
 
 /**
  * Células H3 de cada ward, sem LLM: o mapa por ward pinta as células do ward com o valor dele
@@ -29,8 +30,9 @@ function load(): Promise<Record<string, string[]>> {
 }
 
 export async function GET(req: NextRequest) {
+  const t = translator(langFromHeaders(req.headers));
   await connection();
-  if (rateLimited(`wards:${clientIp(req)}`, 60)) return jsonError(429, "Muitas consultas.");
+  if (rateLimited(`wards:${clientIp(req)}`, 60)) return jsonError(429, t("Muitas consultas."));
   try {
     if (req.nextUrl.searchParams.has("lista")) {
       const { wards } = await getCatalog();

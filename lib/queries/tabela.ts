@@ -7,6 +7,7 @@
  * Funções puras, usadas no navegador (validação, rótulos) e no servidor (SQL).
  */
 
+import { m, tr, type Lang, type Vars } from "../i18n/index.ts";
 import { periodEnd, periodStart, quoteIdent, type Query } from "./builders.ts";
 
 export const COND_OPS = [
@@ -31,21 +32,21 @@ export type CondOp = (typeof COND_OPS)[number];
 export type Kind = "num" | "date" | "bool" | "text" | "h3";
 
 export const OP_LABEL: Record<CondOp, string> = {
-  eq: "igual a",
-  ne: "diferente de",
-  in: "é um de",
-  not_in: "não é nenhum de",
-  contains: "contém",
-  not_contains: "não contém",
-  starts_with: "começa com",
-  ends_with: "termina com",
-  gt: "maior que",
-  gte: "maior ou igual a",
-  lt: "menor que",
-  lte: "menor ou igual a",
-  between: "entre",
-  empty: "está vazio",
-  not_empty: "está preenchido",
+  eq: m("igual a"),
+  ne: m("diferente de"),
+  in: m("é um de"),
+  not_in: m("não é nenhum de"),
+  contains: m("contém"),
+  not_contains: m("não contém"),
+  starts_with: m("começa com"),
+  ends_with: m("termina com"),
+  gt: m("maior que"),
+  gte: m("maior ou igual a"),
+  lt: m("menor que"),
+  lte: m("menor ou igual a"),
+  between: m("entre"),
+  empty: m("está vazio"),
+  not_empty: m("está preenchido"),
 };
 
 /** Operadores que fazem sentido para cada tipo de coluna, na ordem do seletor. */
@@ -89,10 +90,25 @@ export const MAX_VALUE = 200;
 export const TEXT_CUT = 300;
 export const CSV_ROWS = 10_000;
 
+/**
+ * Erro de validação da tabela. A mensagem (em português) é a chave do dicionário; `vars` entram
+ * na tradução, e as listadas em `translate` também são traduzidas (rótulos de operador).
+ */
 export class TableError extends Error {
-  constructor(message: string) {
-    super(message);
+  readonly key: string;
+  readonly vars?: Vars;
+  readonly translate: string[];
+  constructor(key: string, vars?: Vars, translate: string[] = []) {
+    super(tr("pt", key, vars));
     this.name = "TableError";
+    this.key = key;
+    this.vars = vars;
+    this.translate = translate;
+  }
+  /** Mensagem no idioma pedido. */
+  in(lang: Lang): string {
+    const v = this.vars ? Object.fromEntries(Object.entries(this.vars).map(([k, x]) => [k, this.translate.includes(k) ? tr(lang, String(x)) : x])) : undefined;
+    return tr(lang, this.key, v);
   }
 }
 
@@ -132,7 +148,7 @@ export function parseTableSpec(raw: unknown, ds: TableDs): TableSpec {
   if (r.dataset !== ds.name) throw new TableError("A ficha não é desta fonte.");
   const cols = new Map(tableColumns(ds).map((c) => [c.name, c]));
   const known = (c: unknown, what: string): string => {
-    if (typeof c !== "string" || !cols.has(c)) throw new TableError(`Coluna desconhecida em ${what}: ${String(c).slice(0, 60)}.`);
+    if (typeof c !== "string" || !cols.has(c)) throw new TableError("Coluna desconhecida em {onde}: {coluna}.", { onde: what, coluna: String(c).slice(0, 60) });
     return c;
   };
   const out: TableSpec = { dataset: ds.name };
@@ -145,10 +161,10 @@ export function parseTableSpec(raw: unknown, ds: TableDs): TableSpec {
   let count = 0;
   const group = (g: unknown, depth: number): Group => {
     if (!isGroup(g) || (g.join !== "and" && g.join !== "or") || !Array.isArray(g.items)) throw new TableError("Grupo de filtro inválido.");
-    if (depth > MAX_DEPTH) throw new TableError(`Filtro com mais de ${MAX_DEPTH} níveis de grupo.`);
+    if (depth > MAX_DEPTH) throw new TableError("Filtro com mais de {n} níveis de grupo.", { n: MAX_DEPTH });
     const items = g.items.map((it): Cond | Group => {
       if (isGroup(it)) return group(it, depth + 1);
-      if (++count > MAX_CONDS) throw new TableError(`Filtro com mais de ${MAX_CONDS} condições.`);
+      if (++count > MAX_CONDS) throw new TableError("Filtro com mais de {n} condições.", { n: MAX_CONDS });
       return cond(it);
     });
     return { join: g.join, items };
@@ -158,21 +174,21 @@ export function parseTableSpec(raw: unknown, ds: TableDs): TableSpec {
     const x = c as Record<string, unknown>;
     const column = known(x.column, "filtro");
     const op = x.op as CondOp;
-    if (!(COND_OPS as readonly string[]).includes(op)) throw new TableError(`Operador desconhecido: ${String(x.op).slice(0, 20)}.`);
-    if (!OPS_BY_KIND[cols.get(column)!.kind].includes(op)) throw new TableError(`"${OP_LABEL[op]}" não se aplica à coluna ${column}.`);
+    if (!(COND_OPS as readonly string[]).includes(op)) throw new TableError("Operador desconhecido: {op}.", { op: String(x.op).slice(0, 20) });
+    if (!OPS_BY_KIND[cols.get(column)!.kind].includes(op)) throw new TableError("\"{op}\" não se aplica à coluna {coluna}.", { op: OP_LABEL[op], coluna: column }, ["op"]);
     const res: Cond = { column, op };
     if (NO_VALUE.includes(op)) return res;
     if (LIST_OPS.includes(op)) {
       if (!Array.isArray(x.values) || x.values.length === 0 || x.values.length > MAX_LIST || !x.values.every(isScalar)) {
-        throw new TableError(`"${OP_LABEL[op]}" em ${column} precisa de 1 a ${MAX_LIST} valores.`);
+        throw new TableError("\"{op}\" em {coluna} precisa de 1 a {n} valores.", { op: OP_LABEL[op], coluna: column, n: MAX_LIST }, ["op"]);
       }
       res.values = x.values as (string | number)[];
       return res;
     }
-    if (!isScalar(x.value) || x.value === "") throw new TableError(`"${OP_LABEL[op]}" em ${column} precisa de um valor.`);
+    if (!isScalar(x.value) || x.value === "") throw new TableError("\"{op}\" em {coluna} precisa de um valor.", { op: OP_LABEL[op], coluna: column }, ["op"]);
     res.value = x.value;
     if (op === "between") {
-      if (!isScalar(x.value2) || x.value2 === "") throw new TableError(`"entre" em ${column} precisa de dois valores.`);
+      if (!isScalar(x.value2) || x.value2 === "") throw new TableError("\"entre\" em {coluna} precisa de dois valores.", { coluna: column });
       res.value2 = x.value2;
     }
     return res;
@@ -183,7 +199,7 @@ export function parseTableSpec(raw: unknown, ds: TableDs): TableSpec {
   }
 
   if (r.sort !== undefined) {
-    if (!Array.isArray(r.sort) || r.sort.length > MAX_SORT) throw new TableError(`Ordene por até ${MAX_SORT} colunas.`);
+    if (!Array.isArray(r.sort) || r.sort.length > MAX_SORT) throw new TableError("Ordene por até {n} colunas.", { n: MAX_SORT });
     out.sort = r.sort.map((s) => {
       const k = s as Record<string, unknown>;
       return { column: known(k?.column, "ordenação"), ...(k?.desc === true ? { desc: true } : {}) };
@@ -200,7 +216,7 @@ export function parseTableSpec(raw: unknown, ds: TableDs): TableSpec {
   }
   const offset = Number(r.offset ?? 0);
   const limit = Number(r.limit ?? PAGE_SIZE);
-  if (!Number.isInteger(offset) || offset < 0 || offset > MAX_OFFSET) throw new TableError(`Páginas vão até o registro ${MAX_OFFSET.toLocaleString("pt-BR")}; filtre para chegar mais perto.`);
+  if (!Number.isInteger(offset) || offset < 0 || offset > MAX_OFFSET) throw new TableError("Páginas vão até o registro {n}; filtre para chegar mais perto.", { n: MAX_OFFSET });
   if (!Number.isInteger(limit) || limit < 1 || limit > PAGE_SIZE) throw new TableError("Tamanho de página inválido.");
   out.offset = offset;
   out.limit = limit;
@@ -221,14 +237,14 @@ function condSql(c: Cond, kind: Kind, params: Query["params"]): string {
   const low = (v: string | number) => String(v).toLowerCase();
   const num = (v: string | number) => {
     const n = typeof v === "number" ? v : Number(String(v).replace(",", "."));
-    if (!Number.isFinite(n)) throw new TableError(`${c.column} é numérica: "${String(v).slice(0, 40)}" não é número.`);
+    if (!Number.isFinite(n)) throw new TableError("{coluna} é numérica: \"{valor}\" não é número.", { coluna: c.column, valor: String(v).slice(0, 40) });
     return n;
   };
   const date = (v: string | number, end: boolean) => {
     try {
       return end ? periodEnd(String(v)) : periodStart(String(v));
     } catch {
-      throw new TableError(`${c.column} é data: use AAAA, AAAA-MM ou AAAA-MM-DD.`);
+      throw new TableError("{coluna} é data: use AAAA, AAAA-MM ou AAAA-MM-DD.", { coluna: c.column });
     }
   };
   const d = `CAST(${e} AS DATE)`;
@@ -337,7 +353,7 @@ function baseAndWhere(spec: TableSpec, ds: TableDs, params: Query["params"]): { 
     ward = "b._ward";
     t = "b._t";
   } else {
-    if (recorte) throw new TableError(`${ds.name} não está nos eixos comuns: desligue o recorte do topo para ver os registros.`);
+    if (recorte) throw new TableError("{fonte} não está nos eixos comuns: desligue o recorte do topo para ver os registros.", { fonte: ds.name });
     from = `SELECT a.*, a.rowid AS _ordem FROM ${quoteIdent(ds.name)} a`;
   }
   if (spec.ward) {
@@ -412,7 +428,7 @@ export const HIST_BINS = 12;
  */
 export function buildProfileQueries(spec: TableSpec, ds: TableDs, column: string): { stats: Query; top: Query | null; kind: Kind } {
   const info = tableColumns(ds).find((c) => c.name === column);
-  if (!info) throw new TableError(`Coluna desconhecida: ${column}.`);
+  if (!info) throw new TableError("Coluna desconhecida: {coluna}.", { coluna: column });
   const e = col(column);
   const sp: Query["params"] = [];
   const s = baseAndWhere(spec, ds, sp);
@@ -478,15 +494,16 @@ export function buildRecordQuery(ds: TableDs, key: string): Query {
 }
 
 /** O filtro em texto, para o caderno e o relatório: "utility contém "gas" E (a > 1 OU b está vazio)". */
-export function descreveFiltro(g: Group | undefined): string {
+export function descreveFiltro(g: Group | undefined, lang: Lang = "pt"): string {
   if (!g || g.items.length === 0) return "";
+  const t = (k: string, v?: Vars) => tr(lang, k, v);
   const parts = g.items.map((it) => {
-    if (isGroup(it)) return `(${descreveFiltro(it)})`;
+    if (isGroup(it)) return `(${descreveFiltro(it, lang)})`;
     const q = (v: string | number | undefined) => (typeof v === "number" ? String(v) : `"${String(v ?? "")}"`);
-    if (NO_VALUE.includes(it.op)) return `${it.column} ${OP_LABEL[it.op]}`;
-    if (LIST_OPS.includes(it.op)) return `${it.column} ${OP_LABEL[it.op]} ${(it.values ?? []).map(q).join(", ")}`;
-    if (it.op === "between") return `${it.column} entre ${q(it.value)} e ${q(it.value2)}`;
-    return `${it.column} ${OP_LABEL[it.op]} ${q(it.value)}`;
+    if (NO_VALUE.includes(it.op)) return `${it.column} ${t(OP_LABEL[it.op])}`;
+    if (LIST_OPS.includes(it.op)) return `${it.column} ${t(OP_LABEL[it.op])} ${(it.values ?? []).map(q).join(", ")}`;
+    if (it.op === "between") return `${it.column} ${t("entre {a} e {b}", { a: q(it.value), b: q(it.value2) })}`;
+    return `${it.column} ${t(OP_LABEL[it.op])} ${q(it.value)}`;
   });
-  return parts.join(g.join === "and" ? " E " : " OU ");
+  return parts.join(g.join === "and" ? ` ${t("E")} ` : ` ${t("OU")} `);
 }

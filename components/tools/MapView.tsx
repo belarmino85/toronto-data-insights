@@ -7,6 +7,7 @@ import * as maplibregl from "maplibre-gl";
 import { useEffect, useMemo, useRef } from "react";
 
 import { configureMapWorker } from "./mapWorker";
+import { useI18n } from "../i18n";
 
 /** Rampa sequencial azul (paleta de referência), do mais claro ao mais escuro. */
 export const SEQUENTIAL = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
@@ -35,7 +36,9 @@ type Props = {
   labelOf?: (cell: string) => string | null;
 };
 
-export default function MapView({ cells, breaks, format, onSelect, hint = "clique para ver os registros", highlight, labelOf }: Props) {
+export default function MapView({ cells, breaks, format, onSelect, hint: hintProp, highlight, labelOf }: Props) {
+  const { t } = useI18n();
+  const hint = hintProp ?? t("clique para ver os registros");
   const ref = useRef<HTMLDivElement>(null);
   const onSelectRef = useRef(onSelect);
   const labelRef = useRef(labelOf);

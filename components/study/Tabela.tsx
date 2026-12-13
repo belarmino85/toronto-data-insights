@@ -9,6 +9,7 @@ import { CSV_ROWS, MAX_SORT, PAGE_SIZE, ROW_KEY, TEXT_CUT, countConds, descreveF
 import { filtersFromTable, type Artifact } from "@/lib/study/artifact";
 import { colunasComLimites, estilo, parseRegras, type Limites, type Regra } from "@/lib/study/formatacao";
 
+import { useI18n } from "../i18n";
 import { ColunaInfo, type ColunaMeta } from "./ColunaInfo";
 import { FiltroAvancado, limpaGrupo, novaCondicao } from "./FiltroAvancado";
 import { FormatacaoPainel } from "./FormatacaoPainel";
@@ -49,7 +50,12 @@ type Vista = { columns?: string[]; where?: Group; sort?: SortKey[]; follow: bool
 
 const VIEWS_KEY = "tdi-tabela";
 const EMPTY: Group = { join: "and", items: [] };
-const NUM = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 4 });
+const NUMS = new Map<string, Intl.NumberFormat>();
+const numIn = (locale: string) => {
+  let f = NUMS.get(locale);
+  if (!f) NUMS.set(locale, (f = new Intl.NumberFormat(locale, { maximumFractionDigits: 4 })));
+  return f;
+};
 const RAW_NUM = /(^|_)(id|year|ano|code|codigo|ward|number|num|no)(_|$)|_id$/i;
 
 function readViews(): Record<string, Vista> {
@@ -72,13 +78,13 @@ function writeView(name: string, v: Vista) {
   }
 }
 
-function cell(v: unknown, c: ColunaMeta): string {
+function cell(v: unknown, c: ColunaMeta, locale: string, sim: string, nao: string): string {
   if (v === null || v === undefined) return "";
   if (c.kind === "num" && !RAW_NUM.test(c.name)) {
     const x = typeof v === "number" ? v : Number(v);
-    if (Number.isFinite(x)) return NUM.format(x);
+    if (Number.isFinite(x)) return numIn(locale).format(x);
   }
-  if (c.kind === "bool") return v === true || v === "true" ? "sim" : v === false || v === "false" ? "não" : String(v);
+  if (c.kind === "bool") return v === true || v === "true" ? sim : v === false || v === "false" ? nao : String(v);
   if (c.kind === "date") return String(v).replace(/ 00:00:00$/, "");
   return String(v);
 }
@@ -93,6 +99,8 @@ type Props = { fichas: Ficha[]; selected: string[]; recorte: Recorte; wardName: 
 
 /** Aba Dados: registros de uma fonte do estudo, com filtro avançado, ordenação, colunas e perfil de cada coluna. */
 export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props) {
+  const { t, lang, locale } = useI18n();
+  const nf = (x: number) => x.toLocaleString(locale);
   const pool = useMemo(() => (selected.length ? fichas.filter((f) => selected.includes(f.name)) : fichas.filter((f) => f.origin !== "study")), [fichas, selected]);
   const [dataset, setDataset] = useState<string>("");
   const ds = pool.some((f) => f.name === dataset) ? dataset : (pool[0]?.name ?? "");
@@ -171,12 +179,12 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
         if (j.ok) {
           setData(j as Resposta);
           setErro(null);
-        } else setErro(j.error ?? "Não foi possível ler a fonte.");
+        } else setErro(j.error ?? t("Não foi possível ler a fonte."));
         setDoneKey(specKey);
       })
       .catch((e: unknown) => {
         if ((e as Error).name === "AbortError") return;
-        setErro("Não foi possível ler a fonte.");
+        setErro(t("Não foi possível ler a fonte."));
         setDoneKey(specKey);
       });
     return () => ctrl.abort();
@@ -232,20 +240,20 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
   const contar = (column: string) => {
     const found = filtersFromTable(vista.where);
     if (found === null) {
-      onNotice("Este filtro usa OU, \"maior que\" estrito, \"vazio\" ou exclusões que a contagem não reproduz igual. Simplifique o filtro (condições com E) para contar por coluna.");
+      onNotice(t("Este filtro usa OU, \"maior que\" estrito, \"vazio\" ou exclusões que a contagem não reproduz igual. Simplifique o filtro (condições com E) para contar por coluna."));
       return;
     }
     const filters = found ?? [];
     const titulo = fichas.find((f) => f.name === ds)?.title ?? ds;
     const a: Artifact = {
       id: novoId("art"),
-      title: `Registros por ${column} · ${titulo}${filters.length ? " (filtrado)" : ""}`.slice(0, 160),
+      title: `${t("Registros por {coluna}", { coluna: column })} · ${titulo}${filters.length ? ` ${t("(filtrado)")}` : ""}`.slice(0, 160),
       spec: { dataset: ds, measures: [{ op: "count" }], group_by: [column], ...(filters.length ? { filters } : {}), limit: 50 },
       form: "auto",
       followRecorte: vista.follow,
       createdAt: agora().toISOString(),
     };
-    if (!upsertArtifact(a)) onNotice("O navegador recusou guardar o artefato (espaço cheio).");
+    if (!upsertArtifact(a)) onNotice(t("O navegador recusou guardar o artefato (espaço cheio)."));
     setInfo(null);
     setPanel({ tab: "artefatos", active: a.id });
   };
@@ -254,15 +262,15 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
   const fixar = () => {
     if (!data) return;
     const cols = data.visiveis.map((n) => colunas.find((c) => c.name === n)!).filter(Boolean);
-    const filtro = descreveFiltro(vista.where);
-    const ordem = (vista.sort ?? []).map((s) => `${s.column} ${s.desc ? "decrescente" : "crescente"}`).join(", ");
+    const filtro = descreveFiltro(vista.where, lang);
+    const ordem = (vista.sort ?? []).map((s) => `${s.column} ${s.desc ? t("decrescente") : t("crescente")}`).join(", ");
     const e: NotebookEntry = {
       id: novoId("tab"),
-      at: agora().toLocaleString("pt-BR"),
+      at: agora().toLocaleString(locale),
       question: "",
-      recorte: vista.follow && temRecorte ? recorteTexto : "toda a cidade, todo o período",
+      recorte: vista.follow && temRecorte ? recorteTexto : t("toda a cidade, todo o período"),
       tool: "tabela",
-      title: `${data.fonte.title}: registros${filtro ? " filtrados" : ""}`,
+      title: `${data.fonte.title}: ${filtro ? t("registros filtrados") : t("registros")}`,
       source: data.fonte.title,
       columns: cols.map((c) => c.name),
       rows: data.linhas.map((r) => cols.map((c) => {
@@ -271,14 +279,14 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
       })),
       totalRows: data.total,
       caveats: [
-        `Retrato das linhas ${(data.offset + 1).toLocaleString("pt-BR")} a ${fim.toLocaleString("pt-BR")} de ${data.total.toLocaleString("pt-BR")} que atendem à vista.`,
-        ...(filtro ? [`Filtro: ${filtro}.`] : []),
-        ...(ordem ? [`Ordem: ${ordem}.`] : []),
-        `Textos longos cortados em ${TEXT_CUT} caracteres.`,
+        t("Retrato das linhas {de} a {ate} de {total} que atendem à vista.", { de: data.offset + 1, ate: fim, total: data.total }),
+        ...(filtro ? [t("Filtro: {filtro}.", { filtro })] : []),
+        ...(ordem ? [t("Ordem: {ordem}.", { ordem })] : []),
+        t("Textos longos cortados em {n} caracteres.", { n: TEXT_CUT }),
       ],
       sql: data.sql,
     };
-    onNotice(pinEntry(e) ? "Vista fixada no caderno." : "O navegador recusou guardar no caderno (espaço cheio).");
+    onNotice(pinEntry(e) ? t("Vista fixada no caderno.") : t("O navegador recusou guardar no caderno (espaço cheio)."));
   };
 
   const exportCsv = async () => {
@@ -288,7 +296,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
       const r = await fetch("/api/tabela", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ spec: { ...spec, offset: 0 }, csv: true }) });
       if (!r.ok) {
         const j = (await r.json().catch(() => ({}))) as { error?: string };
-        onNotice(j.error ?? "Não foi possível exportar.");
+        onNotice(j.error ?? t("Não foi possível exportar."));
         return;
       }
       const blob = await r.blob();
@@ -298,17 +306,17 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
       a.download = `${ds}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      if (r.headers.get("x-truncado") === "1") onNotice(`CSV com as primeiras ${CSV_ROWS.toLocaleString("pt-BR")} linhas do filtro. Filtre mais para exportar o restante.`);
+      if (r.headers.get("x-truncado") === "1") onNotice(t("CSV com as primeiras {n} linhas do filtro. Filtre mais para exportar o restante.", { n: CSV_ROWS }));
     } finally {
       setExportando(false);
     }
   };
 
   if (!pool.length) {
-    return <p className="p-4 text-sm text-muted">Escolha fontes na barra do topo para ver os registros.</p>;
+    return <p className="p-4 text-sm text-muted">{t("Escolha fontes na barra do topo para ver os registros.")}</p>;
   }
 
-  const recorteTexto = [recorte.ward ? `ward ${recorte.ward}${wardName(recorte.ward) ? ` ${wardName(recorte.ward)}` : ""}` : "", recorte.from || recorte.to ? `${recorte.from ?? "início"} a ${recorte.to ?? "hoje"}` : ""].filter(Boolean).join(" · ");
+  const recorteTexto = [recorte.ward ? `ward ${recorte.ward}${wardName(recorte.ward) ? ` ${wardName(recorte.ward)}` : ""}` : "", recorte.from || recorte.to ? t("{de} a {ate}", { de: recorte.from ?? t("início"), ate: recorte.to ?? t("hoje") }) : ""].filter(Boolean).join(" · ");
   const fonte = data?.fonte;
   const fim = data ? Math.min(data.offset + data.linhas.length, data.total) : 0;
 
@@ -316,7 +324,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
     <div className="relative flex h-full flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <label className="flex items-center gap-1.5 text-xs text-muted">
-          Fonte
+          {t("Fonte")}
           <select className="h-7 max-w-56 rounded border border-border bg-background px-1.5 text-xs text-foreground" value={ds} onChange={(e) => setDataset(e.target.value)}>
             {pool.map((f) => (
               <option key={f.name} value={f.name}>
@@ -325,31 +333,31 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
             ))}
           </select>
         </label>
-        <button type="button" className={btn} aria-expanded={painel === "fonte"} onClick={() => setPainel(painel === "fonte" ? "" : "fonte")} title="Sobre a fonte">
+        <button type="button" className={btn} aria-expanded={painel === "fonte"} onClick={() => setPainel(painel === "fonte" ? "" : "fonte")} title={t("Sobre a fonte")}>
           i
         </button>
         <button type="button" className={`${btn} ${nConds ? "border-accent text-foreground" : ""}`} aria-expanded={painel === "filtro"} onClick={() => setPainel(painel === "filtro" ? "" : "filtro")} disabled={!colunas.length}>
-          Filtro avançado{nConds ? ` (${nConds})` : ""}
+          {t("Filtro avançado")}{nConds ? ` (${nConds})` : ""}
         </button>
         <button type="button" className={btn} aria-expanded={painel === "colunas"} onClick={() => setPainel(painel === "colunas" ? "" : "colunas")} disabled={!colunas.length}>
-          Colunas {data ? `${data.visiveis.length}/${colunas.length}` : ""}
+          {t("Colunas")} {data ? `${data.visiveis.length}/${colunas.length}` : ""}
         </button>
-        <button type="button" className={btn} onClick={exportCsv} disabled={!data || exportando || data.total === 0} title={`Até ${CSV_ROWS.toLocaleString("pt-BR")} linhas, com o filtro e a ordenação atuais`}>
-          {exportando ? "Exportando..." : "CSV"}
+        <button type="button" className={btn} onClick={exportCsv} disabled={!data || exportando || data.total === 0} title={t("Até {n} linhas, com o filtro e a ordenação atuais", { n: CSV_ROWS })}>
+          {exportando ? t("Exportando...") : "CSV"}
         </button>
         <button type="button" className={`${btn} ${regras.length ? "border-accent text-foreground" : ""}`} aria-expanded={painel === "formato"} onClick={() => setPainel(painel === "formato" ? "" : "formato")} disabled={!colunas.length}>
-          Formatação{regras.length ? ` (${regras.length})` : ""}
+          {t("Formatação")}{regras.length ? ` (${regras.length})` : ""}
         </button>
-        <button type="button" className={btn} onClick={fixar} disabled={!data || data.total === 0} title="Guarda a página atual, com o filtro e a ordem, no caderno e no relatório">
-          Fixar no caderno
+        <button type="button" className={btn} onClick={fixar} disabled={!data || data.total === 0} title={t("Guarda a página atual, com o filtro e a ordem, no caderno e no relatório")}>
+          {t("Fixar no caderno")}
         </button>
         <button type="button" className={btn} aria-expanded={painel === "sql"} onClick={() => setPainel(painel === "sql" ? "" : "sql")} disabled={!data}>
-          Ver consulta
+          {t("Ver consulta")}
         </button>
         {temRecorte && (
-          <label className="flex items-center gap-1.5 text-xs text-muted" title={fonte && !fonte.axes ? "Esta fonte não está nos eixos comuns" : undefined}>
+          <label className="flex items-center gap-1.5 text-xs text-muted" title={fonte && !fonte.axes ? t("Esta fonte não está nos eixos comuns") : undefined}>
             <input type="checkbox" checked={vista.follow} onChange={(e) => update({ follow: e.target.checked })} />
-            Recorte do topo ({recorteTexto})
+            {t("Recorte do topo ({recorte})", { recorte: recorteTexto })}
           </label>
         )}
       </div>
@@ -359,17 +367,17 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
           <p className="font-medium text-foreground">{fonte.title}</p>
           {fonte.description && <p>{fonte.description}</p>}
           <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-0.5 text-muted">
-            <dt>Registros</dt>
-            <dd className="text-foreground">{fonte.rowCount.toLocaleString("pt-BR")}</dd>
-            <dt>Período</dt>
-            <dd className="text-foreground">{fonte.tMin ? `${fonte.tMin.slice(0, 10)} a ${(fonte.tMax ?? "").slice(0, 10)}` : "sem data de evento"}</dd>
-            <dt>Localização</dt>
-            <dd className="text-foreground">{fonte.located ? `sim${fonte.spatialCoverage !== null ? `, ${NUM.format(fonte.spatialCoverage * 100)}% dos registros` : ""}` : "não"}</dd>
-            <dt>Origem</dt>
-            <dd className="text-foreground">{fonte.origin === "study" ? "automática (camada Study do lakehouse)" : "curada (manifesto revisado)"}</dd>
+            <dt>{t("Registros")}</dt>
+            <dd className="text-foreground">{nf(fonte.rowCount)}</dd>
+            <dt>{t("Período")}</dt>
+            <dd className="text-foreground">{fonte.tMin ? t("{de} a {ate}", { de: fonte.tMin.slice(0, 10), ate: (fonte.tMax ?? "").slice(0, 10) }) : t("sem data de evento")}</dd>
+            <dt>{t("Localização")}</dt>
+            <dd className="text-foreground">{fonte.located ? `${t("sim")}${fonte.spatialCoverage !== null ? `, ${t("{pct}% dos registros", { pct: numIn(locale).format(fonte.spatialCoverage * 100) })}` : ""}` : t("não")}</dd>
+            <dt>{t("Origem")}</dt>
+            <dd className="text-foreground">{fonte.origin === "study" ? t("automática (camada Study do lakehouse)") : t("curada (manifesto revisado)")}</dd>
             {fonte.refresh && (
               <>
-                <dt>Atualização</dt>
+                <dt>{t("Atualização")}</dt>
                 <dd className="text-foreground">{fonte.refresh}</dd>
               </>
             )}
@@ -382,7 +390,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
             </ul>
           )}
           <p className="text-muted">
-            Colunas pessoais nunca são carregadas.{fonte.hidden.length ? ` Fora da grade por serem geometria ou tipo composto: ${fonte.hidden.join(", ")}.` : ""} Textos longos aparecem cortados em {TEXT_CUT} caracteres; o CSV traz o texto inteiro.
+            {t("Colunas pessoais nunca são carregadas.")}{fonte.hidden.length ? ` ${t("Fora da grade por serem geometria ou tipo composto: {colunas}.", { colunas: fonte.hidden.join(", ") })}` : ""} {t("Textos longos aparecem cortados em {n} caracteres; o CSV traz o texto inteiro.", { n: TEXT_CUT })}
           </p>
         </div>
       )}
@@ -409,9 +417,9 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
         <div className="border-b border-border bg-panel/40 px-3 py-3 text-xs">
           <div className="mb-2 flex gap-2">
             <button type="button" className={btn} onClick={() => update({ columns: undefined })}>
-              Todas
+              {t("Todas")}
             </button>
-            <span className="self-center text-muted">Marque para mostrar; as setas mudam a ordem.</span>
+            <span className="self-center text-muted">{t("Marque para mostrar; as setas mudam a ordem.")}</span>
           </div>
           <ul className="grid max-h-56 grid-cols-1 gap-x-4 gap-y-0.5 overflow-y-auto sm:grid-cols-2">
             {[...data.visiveis, ...colunas.map((c) => c.name).filter((n) => !data.visiveis.includes(n))].map((name) => {
@@ -436,10 +444,10 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
                   </label>
                   {on && (
                     <>
-                      <button type="button" aria-label={`Subir ${name}`} disabled={i === 0} className="h-5 w-5 rounded text-muted hover:text-foreground disabled:opacity-30" onClick={() => move(-1)}>
+                      <button type="button" aria-label={t("Subir {coluna}", { coluna: name })} disabled={i === 0} className="h-5 w-5 rounded text-muted hover:text-foreground disabled:opacity-30" onClick={() => move(-1)}>
                         ↑
                       </button>
-                      <button type="button" aria-label={`Descer ${name}`} disabled={i === data.visiveis.length - 1} className="h-5 w-5 rounded text-muted hover:text-foreground disabled:opacity-30" onClick={() => move(1)}>
+                      <button type="button" aria-label={t("Descer {coluna}", { coluna: name })} disabled={i === data.visiveis.length - 1} className="h-5 w-5 rounded text-muted hover:text-foreground disabled:opacity-30" onClick={() => move(1)}>
                         ↓
                       </button>
                     </>
@@ -455,9 +463,9 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
 
       {painel === "sql" && data && (
         <div className="space-y-1 border-b border-border bg-panel/40 px-3 py-3 text-xs">
-          <p className="text-muted">Consulta gerada a partir da vista (somente leitura). Valores entram como parâmetros, na ordem dos marcadores ?.</p>
+          <p className="text-muted">{t("Consulta gerada a partir da vista (somente leitura). Valores entram como parâmetros, na ordem dos marcadores ?.")}</p>
           <pre className="max-h-48 overflow-auto whitespace-pre-wrap rounded bg-background p-2 font-mono text-[11px]">{data.sql}</pre>
-          {data.params.length > 0 && <p className="font-mono text-[11px] text-muted">Parâmetros: {data.params.map((p) => JSON.stringify(p)).join(", ")}</p>}
+          {data.params.length > 0 && <p className="font-mono text-[11px] text-muted">{t("Parâmetros:")} {data.params.map((p) => JSON.stringify(p)).join(", ")}</p>}
         </div>
       )}
 
@@ -468,7 +476,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
       )}
 
       <div className="relative min-h-0 flex-1 overflow-auto" aria-busy={carregando}>
-        {!data && carregando && <p className="p-4 text-xs text-muted">Abrindo a fonte... Na primeira vez, uma fonte automática é baixada do lakehouse.</p>}
+        {!data && carregando && <p className="p-4 text-xs text-muted">{t("Abrindo a fonte... Na primeira vez, uma fonte automática é baixada do lakehouse.")}</p>}
         {data && (
           <table className={`min-w-full border-separate border-spacing-0 text-xs ${carregando ? "opacity-60" : ""}`}>
             <thead className="sticky top-0 z-10 bg-background">
@@ -482,7 +490,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
                   return (
                     <th key={c.name} scope="col" aria-sort={s ? (s.desc ? "descending" : "ascending") : "none"} className={`relative whitespace-nowrap border-b border-border px-2 py-1.5 font-medium ${c.kind === "num" ? "text-right" : "text-left"}`}>
                       <span className="inline-flex items-center gap-1">
-                        <button type="button" className="font-mono hover:text-accent" title="Clique para ordenar; Shift+clique soma uma ordenação" onClick={(e) => sortBy(c.name, e.shiftKey)}>
+                        <button type="button" className="font-mono hover:text-accent" title={t("Clique para ordenar; Shift+clique soma uma ordenação")} onClick={(e) => sortBy(c.name, e.shiftKey)}>
                           {c.name}
                           {s && (
                             <span className="ml-0.5 text-accent">
@@ -493,7 +501,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
                         </button>
                         <button
                           type="button"
-                          aria-label={`Sobre a coluna ${c.name}`}
+                          aria-label={t("Sobre a coluna {coluna}", { coluna: c.name })}
                           aria-expanded={info === c.name}
                           className={`inline-flex h-4 w-4 items-center justify-center rounded-full border text-[10px] leading-none ${c.description ? "border-accent/70 text-accent" : "border-border text-muted"} hover:bg-panel`}
                           onClick={() => setInfo(info === c.name ? null : c.name)}
@@ -517,13 +525,13 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
                 return (
                   <tr key={data.offset + i} className={`cursor-pointer hover:bg-panel/60 ${aberto === key ? "bg-panel" : ""}`} onClick={() => key && setAberto(key)}>
                     <td className="sticky left-0 border-b border-border/60 bg-background px-0 py-0 text-right tabular-nums text-muted">
-                      <button type="button" className="h-full w-full px-2 py-1 text-right hover:text-accent" aria-label={`Abrir a ficha do registro ${data.offset + i + 1}`} onClick={(e) => { e.stopPropagation(); if (key) setAberto(key); }}>
+                      <button type="button" className="h-full w-full px-2 py-1 text-right hover:text-accent" aria-label={t("Abrir a ficha do registro {n}", { n: data.offset + i + 1 })} onClick={(e) => { e.stopPropagation(); if (key) setAberto(key); }}>
                         {data.offset + i + 1}
                       </button>
                     </td>
                     {visiveis.map((c) => {
-                      const v = cell(r[c.name], c);
-                      const st = regras.length ? estilo(regras, c.name, c.kind, r[c.name], lim[c.name]) : {};
+                      const v = cell(r[c.name], c, locale, t("sim"), t("não"));
+                      const st = regras.length ? estilo(regras, c.name, c.kind, r[c.name], lim[c.name], lang) : {};
                       const tip = [c.kind === "text" && v.length > 40 ? v : "", st.titulo ?? ""].filter(Boolean).join(" · ");
                       return (
                         <td
@@ -543,21 +551,21 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
             </tbody>
           </table>
         )}
-        {data && data.total === 0 && <p className="p-4 text-xs text-muted">Nenhum registro atende ao filtro{vista.follow && temRecorte ? " e ao recorte do topo" : ""}.</p>}
+        {data && data.total === 0 && <p className="p-4 text-xs text-muted">{vista.follow && temRecorte ? t("Nenhum registro atende ao filtro e ao recorte do topo.") : t("Nenhum registro atende ao filtro.")}</p>}
       </div>
 
       {data && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-3 py-2 text-xs text-muted">
           <span className="tabular-nums">
-            {data.total ? `${(data.offset + 1).toLocaleString("pt-BR")} a ${fim.toLocaleString("pt-BR")} de ${data.total.toLocaleString("pt-BR")}` : "0"}
-            {nConds || (vista.follow && temRecorte) ? ` filtrados, de ${data.fonte.rowCount.toLocaleString("pt-BR")}` : ""} · {data.ms} ms
+            {data.total ? t("{de} a {ate} de {total}", { de: data.offset + 1, ate: fim, total: data.total }) : "0"}
+            {nConds || (vista.follow && temRecorte) ? ` ${t("filtrados, de {n}", { n: data.fonte.rowCount })}` : ""} · {data.ms} ms
           </span>
           <span className="flex items-center gap-1">
             <button type="button" className={btn} disabled={offset === 0 || carregando} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
-              Anterior
+              {t("Anterior")}
             </button>
             <button type="button" className={btn} disabled={fim >= data.total || carregando} onClick={() => setOffset(offset + PAGE_SIZE)}>
-              Próxima
+              {t("Próxima")}
             </button>
           </span>
         </div>

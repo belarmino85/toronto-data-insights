@@ -8,17 +8,18 @@
 import type { Form, ResultColumn } from "../presentation.ts";
 import type { MeasureSpec, QuerySpec } from "../queries/spec.ts";
 import { applyRecorte, type Recorte } from "../chat/recorte.ts";
+import { m as msg, tr, type Lang } from "../i18n/index.ts";
 
 export const MAX_ARTIFACTS = 12;
 export const FORMS = ["auto", "tabela", "barras", "linha", "mapa", "numero"] as const;
 export type ArtifactForm = (typeof FORMS)[number];
 export const FORM_LABEL: Record<ArtifactForm, string> = {
-  auto: "Automática",
-  tabela: "Tabela",
-  barras: "Barras",
-  linha: "Linha",
-  mapa: "Mapa",
-  numero: "Número",
+  auto: msg("Automática"),
+  tabela: msg("Tabela"),
+  barras: msg("Barras"),
+  linha: msg("Linha"),
+  mapa: msg("Mapa"),
+  numero: msg("Número"),
 };
 
 export type Artifact = {
@@ -41,18 +42,18 @@ export type ArtifactColumns = {
 };
 
 export const GROUPS = [
-  { key: "", label: "Sem agrupamento" },
-  { key: "ward", label: "Ward" },
-  { key: "mes", label: "Mês" },
-  { key: "ano", label: "Ano" },
-  { key: "celula_h3", label: "Célula H3" },
+  { key: "", label: msg("Sem agrupamento") },
+  { key: "ward", label: msg("Ward") },
+  { key: "mes", label: msg("Mês") },
+  { key: "ano", label: msg("Ano") },
+  { key: "celula_h3", label: msg("Célula H3") },
 ] as const;
 
-export const NORMALIZE_LABEL = { area_km2: "por km²", road_km: "por km de via", address_points: "por ponto de endereço" } as const;
+export const NORMALIZE_LABEL = { area_km2: msg("por km²"), road_km: msg("por km de via"), address_points: msg("por ponto de endereço") } as const;
 export type Normalize = keyof typeof NORMALIZE_LABEL;
 
 export type MeasureChoice = "count" | "share" | `${"sum" | "avg" | "median" | "max"}:${string}`;
-export const MEASURE_OP_LABEL = { sum: "Soma de", avg: "Média de", median: "Mediana de", max: "Máximo de" } as const;
+export const MEASURE_OP_LABEL = { sum: msg("Soma de"), avg: msg("Média de"), median: msg("Mediana de"), max: msg("Máximo de") } as const;
 
 export function measureChoice(m: MeasureSpec | undefined): MeasureChoice {
   if (!m || m.op === "count" || !m.column) return m?.op === "share" ? "share" : "count";
@@ -124,14 +125,15 @@ export function effectiveForm(chosen: ArtifactForm, serverForm: Form, columns: r
 }
 
 /** Título automático, enquanto o usuário não der outro. */
-export function autoTitle(sourceTitle: string, spec: QuerySpec, cols?: Pick<ArtifactColumns, "numeric" | "categories">): string {
+export function autoTitle(sourceTitle: string, spec: QuerySpec, cols?: Pick<ArtifactColumns, "numeric" | "categories">, lang: Lang = "pt"): string {
   const m = spec.measures[0];
   const label = (name: string) => cols?.numeric.find((c) => c.name === name)?.label ?? name;
   const what =
-    m?.op === "share" ? "% dos registros" : m?.column && m.op in MEASURE_OP_LABEL ? `${MEASURE_OP_LABEL[m.op as keyof typeof MEASURE_OP_LABEL]} ${label(m.column)}` : "Registros";
+    m?.op === "share" ? tr(lang, "% dos registros") : m?.column && m.op in MEASURE_OP_LABEL ? `${tr(lang, MEASURE_OP_LABEL[m.op as keyof typeof MEASURE_OP_LABEL])} ${label(m.column)}` : tr(lang, "Registros");
   const g = spec.group_by?.[0];
-  const by = g ? ` por ${GROUPS.find((x) => x.key === g)?.label.toLowerCase() ?? cols?.categories.find((c) => c.name === g)?.label ?? g}` : "";
-  const norm = spec.normalize ? ` ${NORMALIZE_LABEL[spec.normalize]}` : "";
+  const gl = GROUPS.find((x) => x.key === g)?.label;
+  const by = g ? ` ${tr(lang, "por {grupo}", { grupo: gl ? tr(lang, gl).toLowerCase() : (cols?.categories.find((c) => c.name === g)?.label ?? g) })}` : "";
+  const norm = spec.normalize ? ` ${tr(lang, NORMALIZE_LABEL[spec.normalize])}` : "";
   return `${what}${by}${norm} · ${sourceTitle}`.slice(0, 160);
 }
 

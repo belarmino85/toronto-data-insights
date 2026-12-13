@@ -6,9 +6,11 @@ import { CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, X
 import type { TrendOverTimeOutput } from "@/lib/tools/trend_over_time";
 
 import { formatPeriod, formatValue, SERIES_VARS } from "../format";
+import { useI18n } from "../i18n";
 import { Caveats, ToolCard } from "./Caveats";
 
 export function TrendOverTime({ output }: { output: TrendOverTimeOutput }) {
+  const { t, lang } = useI18n();
   const [asTable, setAsTable] = useState(false);
   // Ordem das séries fixa pelo total (a cor segue a série, não muda com filtros).
   const series = useMemo(() => {
@@ -25,26 +27,26 @@ export function TrendOverTime({ output }: { output: TrendOverTimeOutput }) {
     }
     return [...byPeriod.values()];
   }, [output.points]);
-  const fmt = (p: string) => formatPeriod(p, output.grain);
+  const fmt = (p: string) => formatPeriod(lang, p, output.grain);
 
   return (
     <ToolCard
-      title={`${output.datasetTitle}: ${output.metric} por ${output.grain === "year" ? "ano" : "mês"}`}
-      subtitle={`${output.ward ? `ward ${output.ward}` : "cidade"}${output.splitBy ? ` · por ${output.splitBy}` : ""}`}
+      title={`${output.datasetTitle}: ${output.metric} ${output.grain === "year" ? t("por ano") : t("por mês")}`}
+      subtitle={`${output.ward ? `ward ${output.ward}` : t("cidade")}${output.splitBy ? ` · ${t("por {grupo}", { grupo: output.splitBy })}` : ""}`}
     >
       <div className="mb-1 flex justify-end">
         <button type="button" className="text-xs text-muted hover:text-foreground" onClick={() => setAsTable((v) => !v)}>
-          {asTable ? "Ver gráfico" : "Ver tabela"}
+          {asTable ? t("Ver gráfico") : t("Ver tabela")}
         </button>
       </div>
       {rows.length === 0 ? (
-        <p className="text-xs text-muted">Sem dados no período.</p>
+        <p className="text-xs text-muted">{t("Sem dados no período.")}</p>
       ) : asTable ? (
         <div className="max-h-64 overflow-auto text-xs">
           <table className="w-full">
             <thead>
               <tr>
-                <th className="text-left font-medium">Período</th>
+                <th className="text-left font-medium">{t("Período")}</th>
                 {series.map((s) => (
                   <th key={s} className="text-right font-medium">{s}</th>
                 ))}
@@ -55,7 +57,7 @@ export function TrendOverTime({ output }: { output: TrendOverTimeOutput }) {
                 <tr key={String(r.period)} className="border-t border-border">
                   <td>{fmt(String(r.period))}</td>
                   {series.map((s) => (
-                    <td key={s} className="text-right tabular-nums">{formatValue(r[s] as number, output.metric)}</td>
+                    <td key={s} className="text-right tabular-nums">{formatValue(lang, r[s] as number, output.metric)}</td>
                   ))}
                 </tr>
               ))}
@@ -68,10 +70,10 @@ export function TrendOverTime({ output }: { output: TrendOverTimeOutput }) {
             <LineChart data={rows} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
               <CartesianGrid stroke="var(--grid)" vertical={false} />
               <XAxis dataKey="period" tickFormatter={fmt} stroke="var(--muted)" tick={{ fontSize: 11 }} minTickGap={24} />
-              <YAxis stroke="var(--muted)" tick={{ fontSize: 11 }} tickFormatter={(v) => formatValue(v, output.metric)} width={56} />
+              <YAxis stroke="var(--muted)" tick={{ fontSize: 11 }} tickFormatter={(v) => formatValue(lang, v, output.metric)} width={56} />
               <Tooltip
                 labelFormatter={(p) => fmt(String(p))}
-                formatter={(v) => formatValue(Number(v), output.metric)}
+                formatter={(v) => formatValue(lang, Number(v), output.metric)}
                 contentStyle={{ background: "var(--background)", border: "1px solid var(--border)", fontSize: 12 }}
               />
               {series.length > 1 && <Legend wrapperStyle={{ fontSize: 11 }} />}

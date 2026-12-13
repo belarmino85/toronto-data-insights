@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import { m } from "@/lib/i18n";
 import type { AgentUITools } from "@/lib/tools";
 
 import { AnalysisPlan } from "./analysis_plan";
@@ -35,15 +36,15 @@ export const TOOL_COMPONENTS: Renderers = {
 };
 
 export const TOOL_LABELS: Record<keyof AgentUITools, string> = {
-  describe_catalog: "Lendo o catálogo",
-  rank_by: "Montando o ranking",
-  trend_over_time: "Montando a série temporal",
-  show_on_map: "Montando o mapa",
-  show_points: "Marcando os pontos no mapa",
-  kpi_summary: "Calculando o indicador",
-  query_data: "Calculando",
-  run_query: "Executando consulta",
-  suggest_next_steps: "Sugerindo próximos passos",
-  triage_verdict: "Avaliando a pergunta",
-  analysis_plan: "Montando o plano de análise",
+  describe_catalog: m("Lendo o catálogo"),
+  rank_by: m("Montando o ranking"),
+  trend_over_time: m("Montando a série temporal"),
+  show_on_map: m("Montando o mapa"),
+  show_points: m("Marcando os pontos no mapa"),
+  kpi_summary: m("Calculando o indicador"),
+  query_data: m("Calculando"),
+  run_query: m("Executando consulta"),
+  suggest_next_steps: m("Sugerindo próximos passos"),
+  triage_verdict: m("Avaliando a pergunta"),
+  analysis_plan: m("Montando o plano de análise"),
 };

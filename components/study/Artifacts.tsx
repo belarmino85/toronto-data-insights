@@ -27,7 +27,10 @@ import {
 } from "@/lib/study/artifact";
 import type { QueryDataOutput } from "@/lib/tools/query_data";
 
+import { nowStamp } from "@/lib/i18n/format";
+
 import { rangeLabel } from "../format";
+import { useI18n } from "../i18n";
 import { Caveats } from "../tools/Caveats";
 import { ResultView } from "../tools/ResultView";
 import { pinEntry, saveArtifacts, setPanel, upsertArtifact, useArtifacts, usePanel } from "./stores";
@@ -53,6 +56,7 @@ type Props = { fichas: Ficha[]; selected: string[]; recorte: Recorte; wardName: 
 /** Aba Artefatos: visões do estudo que o usuário monta e ajusta, executadas sem o modelo. */
 export function Artifacts({ fichas, selected, recorte, wardName, onNotice }: Props) {
   const artifacts = useArtifacts();
+  const { t, lang } = useI18n();
   const { active } = usePanel();
   const [undo, setUndo] = useState<Artifact[] | null>(null);
   const pool = selected.length ? fichas.filter((f) => selected.includes(f.name)) : fichas.filter((f) => f.origin !== "study");
@@ -62,13 +66,13 @@ export function Artifacts({ fichas, selected, recorte, wardName, onNotice }: Pro
   const create = async () => {
     if (!chosen) return;
     if (artifacts.length >= MAX_ARTIFACTS) {
-      onNotice(`O estudo guarda até ${MAX_ARTIFACTS} artefatos: remova um para criar outro.`);
+      onNotice(t("O estudo guarda até {n} artefatos: remova um para criar outro.", { n: MAX_ARTIFACTS }));
       return;
     }
     const cols = await loadColumns(chosen.name).catch(() => null);
     const spec = defaultSpec(chosen.name, { located: chosen.strategy !== "none", timed: chosen.tMin !== null });
-    const a: Artifact = { id: newId(), title: autoTitle(chosen.title, spec, cols ?? undefined), spec, form: "auto", followRecorte: true, createdAt: new Date().toLocaleString("pt-BR") };
-    if (!upsertArtifact(a)) onNotice("O navegador não tem espaço para guardar mais artefatos.");
+    const a: Artifact = { id: newId(), title: autoTitle(chosen.title, spec, cols ?? undefined, lang), spec, form: "auto", followRecorte: true, createdAt: nowStamp(lang) };
+    if (!upsertArtifact(a)) onNotice(t("O navegador não tem espaço para guardar mais artefatos."));
     setPanel({ active: a.id });
   };
   const remove = (id: string) => {
@@ -81,7 +85,7 @@ export function Artifacts({ fichas, selected, recorte, wardName, onNotice }: Pro
     <div className="space-y-3 p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex min-w-0 flex-1 items-center gap-2 text-xs text-muted">
-          Nova visão de
+          {t("Nova visão de")}
           <select value={chosen?.name ?? ""} onChange={(e) => setSource(e.target.value)} className={`${select} min-w-0 flex-1`} disabled={!pool.length}>
             {pool.map((f) => (
               <option key={f.name} value={f.name}>
@@ -91,12 +95,12 @@ export function Artifacts({ fichas, selected, recorte, wardName, onNotice }: Pro
           </select>
         </label>
         <button type="button" onClick={create} disabled={!chosen} className="h-7 rounded-md bg-accent px-2.5 text-xs text-white disabled:opacity-50">
-          Criar artefato
+          {t("Criar artefato")}
         </button>
       </div>
       {undo && (
         <p role="status" className="flex items-center justify-between rounded-md bg-panel px-3 py-2 text-xs">
-          Artefato removido.
+          {t("Artefato removido.")}
           <button
             type="button"
             className="font-medium text-accent"
@@ -105,13 +109,13 @@ export function Artifacts({ fichas, selected, recorte, wardName, onNotice }: Pro
               setUndo(null);
             }}
           >
-            Desfazer
+            {t("Desfazer")}
           </button>
         </p>
       )}
       {artifacts.length === 0 && (
         <p className="leading-relaxed text-muted">
-          Um artefato é uma visão que você ajusta à mão: fonte, medida, agrupamento, normalização e forma. Cada mudança refaz a consulta no servidor, sem passar pelo modelo, e segue o recorte do topo. Crie um aqui ou use &quot;Abrir como artefato&quot; num resultado do chat.
+          {t("Um artefato é uma visão que você ajusta à mão: fonte, medida, agrupamento, normalização e forma. Cada mudança refaz a consulta no servidor, sem passar pelo modelo, e segue o recorte do topo. Crie um aqui ou use \"Abrir como artefato\" num resultado do chat.")}
         </p>
       )}
       <ol className="space-y-2">
@@ -122,7 +126,7 @@ export function Artifacts({ fichas, selected, recorte, wardName, onNotice }: Pro
             ) : (
               <button type="button" className="w-full px-3 py-2 text-left" onClick={() => setPanel({ active: a.id })}>
                 <span className="block font-medium leading-snug">{a.title}</span>
-                <span className="block text-xs text-muted">{a.followRecorte ? `segue o recorte · ${describeRecorte(recorte.ward || recorte.from || recorte.to ? recorte : null, wardName)}` : "período e região próprios"}</span>
+                <span className="block text-xs text-muted">{a.followRecorte ? `${t("segue o recorte")} · ${describeRecorte(recorte.ward || recorte.from || recorte.to ? recorte : null, wardName, lang)}` : t("período e região próprios")}</span>
               </button>
             )}
           </li>
@@ -133,6 +137,7 @@ export function Artifacts({ fichas, selected, recorte, wardName, onNotice }: Pro
 }
 
 function ArtifactEditor({ a, fichas, recorte, wardName, onRemove, onNotice }: { a: Artifact; fichas: Ficha[]; recorte: Recorte; wardName: (w: string) => string | null; onRemove: () => void; onNotice: (t: string) => void }) {
+  const { t, lang } = useI18n();
   const ficha = fichas.find((f) => f.name === a.spec.dataset);
   const [cols, setCols] = useState<ArtifactColumns | null>(null);
   const [result, setResult] = useState<{ key: string; output: QueryDataOutput | null; error: string | null } | null>(null);
@@ -152,7 +157,7 @@ function ArtifactEditor({ a, fichas, recorte, wardName, onRemove, onNotice }: { 
 
   useEffect(() => {
     const ctrl = new AbortController();
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       fetch("/api/query", {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -161,14 +166,14 @@ function ArtifactEditor({ a, fichas, recorte, wardName, onRemove, onNotice }: { 
       })
         .then((r) => r.json())
         .then((j: { ok: boolean; output?: QueryDataOutput; error?: string }) =>
-          setResult({ key, output: j.ok ? (j.output ?? null) : null, error: j.ok ? null : (j.error ?? "Não foi possível executar.") }),
+          setResult({ key, output: j.ok ? (j.output ?? null) : null, error: j.ok ? null : (j.error ?? t("Não foi possível executar.")) }),
         )
         .catch((e: Error) => {
-          if (e.name !== "AbortError") setResult({ key, output: null, error: "Não foi possível executar." });
+          if (e.name !== "AbortError") setResult({ key, output: null, error: t("Não foi possível executar.") });
         });
     }, 250);
     return () => {
-      clearTimeout(t);
+      clearTimeout(timer);
       ctrl.abort();
     };
   }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -192,16 +197,16 @@ function ArtifactEditor({ a, fichas, recorte, wardName, onRemove, onNotice }: { 
         <input
           value={a.title}
           onChange={(e) => save({ title: e.target.value.slice(0, 160) })}
-          aria-label="Título do artefato"
+          aria-label={t("Título do artefato")}
           className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1 font-medium hover:border-border focus:border-accent focus:outline-none"
         />
         <button type="button" className="shrink-0 text-xs text-muted hover:text-foreground" onClick={() => setPanel({ active: null })}>
-          Recolher
+          {t("Recolher")}
         </button>
       </div>
       <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-xs text-muted">
         <label className="col-span-2 flex items-center gap-2">
-          Fonte
+          {t("Fonte")}
           <select
             className={`${select} min-w-0 flex-1`}
             value={a.spec.dataset}
@@ -209,7 +214,7 @@ function ArtifactEditor({ a, fichas, recorte, wardName, onRemove, onNotice }: { 
               const f = fichas.find((x) => x.name === e.target.value);
               if (!f) return;
               const s = defaultSpec(f.name, { located: f.strategy !== "none", timed: f.tMin !== null });
-              save({ spec: s, title: autoTitle(f.title, s) });
+              save({ spec: s, title: autoTitle(f.title, s, undefined, lang) });
             }}
           >
             {fichas.map((f) => (
@@ -220,25 +225,25 @@ function ArtifactEditor({ a, fichas, recorte, wardName, onRemove, onNotice }: { 
           </select>
         </label>
         <label className="flex items-center gap-2">
-          Medida
+          {t("Medida")}
           <select className={`${select} min-w-0 flex-1`} value={measureChoice(a.spec.measures[0])} onChange={(e) => setSpec(editSpec(a.spec, { measure: e.target.value as MeasureChoice }, cols ?? undefined))}>
-            <option value="count">Registros</option>
-            <option value="share" disabled={!group}>% do total</option>
+            <option value="count">{t("Registros")}</option>
+            <option value="share" disabled={!group}>{t("% do total")}</option>
             {(cols?.numeric ?? []).flatMap((c) =>
               (Object.keys(MEASURE_OP_LABEL) as (keyof typeof MEASURE_OP_LABEL)[]).map((op) => (
                 <option key={`${op}:${c.name}`} value={`${op}:${c.name}`}>
-                  {MEASURE_OP_LABEL[op]} {c.name}
+                  {t(MEASURE_OP_LABEL[op])} {c.name}
                 </option>
               )),
             )}
           </select>
         </label>
         <label className="flex items-center gap-2">
-          Agrupar
+          {t("Agrupar")}
           <select className={`${select} min-w-0 flex-1`} value={group} onChange={(e) => setSpec(editSpec(a.spec, { group: e.target.value }, cols ?? undefined))}>
             {GROUPS.map((g) => (
               <option key={g.key} value={g.key} disabled={((g.key === "ward" || g.key === "celula_h3") && axes?.located === false) || ((g.key === "mes" || g.key === "ano") && axes?.timed === false)}>
-                {g.label}
+                {t(g.label)}
               </option>
             ))}
             {(cols?.categories ?? []).map((c) => (
@@ -249,29 +254,29 @@ function ArtifactEditor({ a, fichas, recorte, wardName, onRemove, onNotice }: { 
           </select>
         </label>
         <label className="flex items-center gap-2">
-          Normalizar
+          {t("Normalizar")}
           <select className={`${select} min-w-0 flex-1`} disabled={!area} value={a.spec.normalize ?? ""} onChange={(e) => setSpec(editSpec(a.spec, { normalize: e.target.value as Normalize | "" }, cols ?? undefined))}>
-            <option value="">não</option>
+            <option value="">{t("não")}</option>
             {(Object.keys(NORMALIZE_LABEL) as Normalize[]).map((n) => (
               <option key={n} value={n}>
-                {NORMALIZE_LABEL[n]}
+                {t(NORMALIZE_LABEL[n])}
               </option>
             ))}
           </select>
         </label>
         <label className="flex items-center gap-2">
-          Forma
+          {t("Forma")}
           <select className={`${select} min-w-0 flex-1`} value={forms.includes(a.form) ? a.form : "auto"} onChange={(e) => save({ form: e.target.value as ArtifactForm })}>
             {forms.map((f) => (
               <option key={f} value={f}>
-                {FORM_LABEL[f]}
+                {t(FORM_LABEL[f])}
               </option>
             ))}
           </select>
         </label>
         <label className="col-span-2 flex items-center gap-2">
           <input type="checkbox" checked={a.followRecorte} onChange={(e) => save({ followRecorte: e.target.checked })} />
-          Seguir o recorte do topo ({describeRecorte(recorte.ward || recorte.from || recorte.to ? recorte : null, wardName)})
+          {t("Seguir o recorte do topo ({recorte})", { recorte: describeRecorte(recorte.ward || recorte.from || recorte.to ? recorte : null, wardName, lang) })}
         </label>
       </div>
 
@@ -280,11 +285,11 @@ function ArtifactEditor({ a, fichas, recorte, wardName, onRemove, onNotice }: { 
         {output ? (
           <>
             <p className="mb-1 text-xs text-muted">
-              {output.datasetTitle} · {rangeLabel(output.from, output.to)}
-              {busy ? " · atualizando..." : ""}
+              {output.datasetTitle} · {rangeLabel(lang, output.from, output.to)}
+              {busy ? ` · ${t("atualizando...")}` : ""}
             </p>
             <ResultView key={output.sql + a.form} columns={output.columns} rows={output.rows} form={effectiveForm(a.form, output.form, output.columns)} />
-            {output.truncated && <p className="mt-1 text-xs text-muted">Mostrando as primeiras {output.rows.length} linhas.</p>}
+            {output.truncated && <p className="mt-1 text-xs text-muted">{t("Mostrando as primeiras {n} linhas.", { n: output.rows.length })}</p>}
             <Caveats items={output.caveats} />
           </>
         ) : (
@@ -301,30 +306,30 @@ function ArtifactEditor({ a, fichas, recorte, wardName, onRemove, onNotice }: { 
             if (!output) return;
             const entry = entryFromTool("query_data", { ...output, purpose: a.title }, {
               id: `${a.id}:${Date.now()}`,
-              question: `Artefato: ${a.title}`,
-              at: new Date().toLocaleString("pt-BR"),
-              recorte: describeRecorte({ from: output.from, to: output.to, ward: (output.spec.filters ?? []).find((f) => f.column === "ward" && f.op === "eq")?.value as string | undefined }, wardName),
+              question: t("Artefato: {titulo}", { titulo: a.title }),
+              at: nowStamp(lang),
+              recorte: describeRecorte({ from: output.from, to: output.to, ward: (output.spec.filters ?? []).find((f) => f.column === "ward" && f.op === "eq")?.value as string | undefined }, wardName, lang),
             });
-            if (entry) onNotice(pinEntry(entry) ? "Retrato do artefato fixado no caderno." : "O navegador não tem espaço para guardar mais itens.");
+            if (entry) onNotice(pinEntry(entry) ? t("Retrato do artefato fixado no caderno.") : t("O navegador não tem espaço para guardar mais itens."));
           }}
         >
-          Fixar no caderno
+          {t("Fixar no caderno")}
         </button>
         <button
           type="button"
           className="h-7 rounded-md px-2 text-muted hover:text-foreground"
           onClick={() => {
-            const copy = { ...a, id: newId(), title: `${a.title} (cópia)`.slice(0, 160), createdAt: new Date().toLocaleString("pt-BR") };
+            const copy = { ...a, id: newId(), title: `${a.title} (${t("cópia")})`.slice(0, 160), createdAt: nowStamp(lang) };
             if (upsertArtifact(copy)) setPanel({ active: copy.id });
           }}
         >
-          Duplicar
+          {t("Duplicar")}
         </button>
         <button type="button" className="h-7 rounded-md px-2 text-muted hover:text-foreground" onClick={() => setShowSql((v) => !v)}>
-          {showSql ? "Ocultar SQL" : "Ver SQL"}
+          {showSql ? t("Ocultar SQL") : t("Ver SQL")}
         </button>
         <button type="button" className="ml-auto h-7 rounded-md px-2 text-muted hover:text-foreground" onClick={onRemove}>
-          Remover
+          {t("Remover")}
         </button>
       </div>
       {showSql && output && <pre className="overflow-auto rounded bg-panel p-2 text-[11px]">{output.sql}</pre>}

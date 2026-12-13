@@ -6,6 +6,7 @@ import { parseRecorte } from "@/lib/chat/recorte";
 import { runAnalyticQuery } from "@/lib/db/connection";
 import { clientIp, jsonError, rateLimited } from "@/lib/http/guard";
 import { rankBySql } from "@/lib/queries/builders";
+import { langFromHeaders, translator } from "@/lib/i18n";
 
 /**
  * Camadas do mapa do estudo (mesa de estudo, M3), sem LLM: para cada fonte localizada do estudo,
@@ -15,8 +16,9 @@ import { rankBySql } from "@/lib/queries/builders";
 const NORMALIZE = ["area_km2", "road_km", "address_points"] as const;
 
 export async function GET(req: NextRequest) {
+  const t = translator(langFromHeaders(req.headers));
   await connection();
-  if (rateLimited(`camadas:${clientIp(req)}`, 60)) return jsonError(429, "Muitas consultas.");
+  if (rateLimited(`camadas:${clientIp(req)}`, 60)) return jsonError(429, t("Muitas consultas."));
   const p = req.nextUrl.searchParams;
   try {
     const base = await getCatalogFor([]);
