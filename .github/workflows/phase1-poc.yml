@@ -17,12 +17,24 @@ on:
       - "next.config.ts"
       - "package.json"
       - ".github/workflows/phase1-poc.yml"
+  # Os testes com banco (npm run test:db) rodam também antes do merge
+  pull_request:
+    paths:
+      - "catalog/**"
+      - "db/**"
+      - "ingestion/**"
+      - "lib/**"
+      - "app/api/**"
+      - "tests/**"
+      - "next.config.ts"
+      - "package.json"
+      - ".github/workflows/phase1-poc.yml"
 
 permissions:
   contents: read
 
 concurrency:
-  group: phase1-poc
+  group: phase1-poc-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

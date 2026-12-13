@@ -34,8 +34,11 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      # Tipos globais do App Router (LayoutProps, PageProps) que o Next gera em .next/types
       - name: Tipos
-        run: npx tsc --noEmit -p .
+        run: |
+          npx next typegen
+          npx tsc --noEmit -p .
 
       - name: Testes unitarios
         run: npm run test:unit
