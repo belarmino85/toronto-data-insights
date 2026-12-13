@@ -314,22 +314,79 @@ export type CorrelateStats = {
   pValue: number | null;
   n: number;
   permutations: number;
+  /** número de blocos espaciais da permutação; null quando as unidades são tratadas como independentes */
+  blocks: number | null;
 };
 
-/** Spearman com intervalo por reamostragem (bootstrap) e valor-p por permutação. */
-export function correlate(x: number[], y: number[], opts: { permutations: number; bootstrap: number; seed: number }): CorrelateStats {
+/**
+ * Célula-pai de uma célula H3 (texto decimal, como sai de CAST(h3_9 AS VARCHAR), ou hexadecimal),
+ * em hexadecimal; null se não for uma célula ou se `res` for mais fina que a da célula. Só
+ * operações de bits sobre o índice (resolução nos bits 52-55, um dígito de 3 bits por resolução,
+ * 7 nos dígitos abaixo da resolução), sem biblioteca H3.
+ */
+export function h3Parent(cell: string, res: number): string | null {
+  let h: bigint;
+  try {
+    h = /^[0-9a-f]{15,16}$/i.test(cell) && /[a-f]/i.test(cell) ? BigInt(`0x${cell}`) : BigInt(cell);
+  } catch {
+    return null;
+  }
+  // BigInt(n) em vez de literais 1n: o tsconfig mira ES2017.
+  const [b1, b7, b15, s52, s59] = [BigInt(1), BigInt(7), BigInt(15), BigInt(52), BigInt(59)];
+  if (((h >> s59) & b15) !== b1) return null;
+  const own = Number((h >> s52) & b15);
+  if (res < 0 || res > own) return null;
+  h = (h & ~(b15 << s52)) | (BigInt(res) << s52);
+  for (let d = res + 1; d <= 15; d++) h |= b7 << BigInt((15 - d) * 3);
+  return h.toString(16);
+}
+
+/** Índices agrupados por bloco, na ordem de entrada. */
+function groupBy(blocks: readonly string[]): number[][] {
+  const m = new Map<string, number[]>();
+  blocks.forEach((b, i) => {
+    const g = m.get(b);
+    if (g) g.push(i);
+    else m.set(b, [i]);
+  });
+  return [...m.values()];
+}
+
+/**
+ * Spearman com intervalo por reamostragem (bootstrap) e valor-p por permutação.
+ *
+ * Com `blocks` (um rótulo por unidade, por exemplo a célula-pai H3 res. 7), unidades vizinhas
+ * deixam de ser tratadas como independentes: a permutação troca os valores de y só dentro de cada
+ * bloco (o que se compara é a relação entre vizinhas, não o gradiente da cidade) e o intervalo
+ * reamostra blocos inteiros. Sem blocos, o valor-p sai otimista quando há autocorrelação espacial.
+ */
+export function correlate(
+  x: number[],
+  y: number[],
+  opts: { permutations: number; bootstrap: number; seed: number; blocks?: readonly string[] },
+): CorrelateStats {
   const n = x.length;
   const rho = spearman(x, y);
-  if (!Number.isFinite(rho)) return { rho: null, interval: [null, null], pValue: null, n, permutations: 0 };
+  const groups = opts.blocks && opts.blocks.length === n ? groupBy(opts.blocks) : null;
+  if (!Number.isFinite(rho)) return { rho: null, interval: [null, null], pValue: null, n, permutations: 0, blocks: groups?.length ?? null };
   const random = rng(opts.seed);
   const boots: number[] = [];
   for (let b = 0; b < opts.bootstrap; b++) {
     const xs: number[] = [];
     const ys: number[] = [];
-    for (let i = 0; i < n; i++) {
-      const j = Math.floor(random() * n);
-      xs.push(x[j]);
-      ys.push(y[j]);
+    if (groups) {
+      for (let k = 0; k < groups.length; k++) {
+        for (const j of groups[Math.floor(random() * groups.length)]) {
+          xs.push(x[j]);
+          ys.push(y[j]);
+        }
+      }
+    } else {
+      for (let i = 0; i < n; i++) {
+        const j = Math.floor(random() * n);
+        xs.push(x[j]);
+        ys.push(y[j]);
+      }
     }
     const r = spearman(xs, ys);
     if (Number.isFinite(r)) boots.push(r);
@@ -338,7 +395,18 @@ export function correlate(x: number[], y: number[], opts: { permutations: number
   const ry = ranks(y);
   let ge = 0;
   for (let p = 0; p < opts.permutations; p++) {
-    if (Math.abs(pearson(rx, shuffle(ry, random))) >= Math.abs(rho)) ge++;
+    let perm: number[];
+    if (groups) {
+      perm = ry.slice();
+      for (const g of groups) {
+        if (g.length < 2) continue;
+        const values = shuffle(g.map((i) => ry[i]), random);
+        g.forEach((i, k) => (perm[i] = values[k]));
+      }
+    } else {
+      perm = shuffle(ry, random);
+    }
+    if (Math.abs(pearson(rx, perm)) >= Math.abs(rho)) ge++;
   }
   return {
     rho: round(rho),
@@ -346,6 +414,7 @@ export function correlate(x: number[], y: number[], opts: { permutations: number
     pValue: opts.permutations ? round((ge + 1) / (opts.permutations + 1), 4) : null,
     n,
     permutations: opts.permutations,
+    blocks: groups?.length ?? null,
   };
 }
 

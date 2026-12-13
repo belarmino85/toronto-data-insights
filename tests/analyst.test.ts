@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 
 import { buildPlan, commonPeriod, PlanError, type PlanInput } from "../lib/analyst/plan.ts";
 import { trimHistory } from "../lib/chat/history.ts";
-import { anomalies, benjaminiHochberg, coOccurrence, correlate, leadLag, rng, twoSidedP, type UnitPeriodCount } from "../lib/analyst/stats.ts";
+import { anomalies, benjaminiHochberg, coOccurrence, correlate, h3Parent, leadLag, rng, twoSidedP, type UnitPeriodCount } from "../lib/analyst/stats.ts";
 import { choosePresentation } from "../lib/analyst/presentation.ts";
 import { MAX_QUERIES_PER_TURN, MAX_STEPS, routeNextStep } from "../lib/analyst/routing.ts";
 import { answeredAndSuggested } from "../lib/chat/stop.ts";
@@ -424,6 +424,41 @@ describe("métodos com efeito sintético conhecido", () => {
     assert.equal(s.items[0].unit, "u7");
     assert.equal(s.items[0].period, 30);
     assert.ok(s.items[0].qValue < 0.05);
+  });
+
+  it("célula-pai H3 por bits: hexadecimal ou decimal, só para resolução mais grossa", () => {
+    assert.equal(h3Parent("8928308280fffff", 7), "872830828ffffff");
+    assert.equal(h3Parent(BigInt("0x8928308280fffff").toString(), 7), "872830828ffffff");
+    assert.equal(h3Parent("8928308280fffff", 9), "8928308280fffff");
+    assert.equal(h3Parent("8928308280fffff", 10), null);
+    assert.equal(h3Parent("ward-10", 7), null);
+    assert.equal(h3Parent("123", 7), null, "não é célula");
+  });
+
+  it("correlação por blocos: confusão entre bairros não passa; relação entre vizinhas passa", () => {
+    const r = rng(9);
+    const blocks: string[] = [];
+    const x: number[] = [];
+    const yConf: number[] = [];
+    const yReal: number[] = [];
+    for (let b = 0; b < 40; b++) {
+      const level = r() * 10; // o mesmo nível do bairro em x e em y, sem relação dentro dele
+      for (let k = 0; k < 10; k++) {
+        blocks.push(`b${b}`);
+        const xi = level + r() * 3;
+        x.push(xi);
+        yConf.push(level + r() * 3);
+        yReal.push(xi + r() * 3);
+      }
+    }
+    const opts = { permutations: 199, bootstrap: 0, seed: 1 };
+    assert.ok((correlate(x, yConf, opts).pValue as number) < 0.01, "sem blocos, o gradiente vira associação");
+    const blocked = correlate(x, yConf, { ...opts, blocks });
+    assert.equal(blocked.blocks, 40);
+    assert.ok((blocked.pValue as number) > 0.05, `p ${blocked.pValue}`);
+    assert.ok((correlate(x, yReal, { ...opts, blocks }).pValue as number) < 0.01);
+    const boot = correlate(x, yReal, { permutations: 0, bootstrap: 99, seed: 1, blocks });
+    assert.ok((boot.interval[0] as number) > 0);
   });
 
   it("valor-p bilateral e ajuste de Benjamini-Hochberg", () => {

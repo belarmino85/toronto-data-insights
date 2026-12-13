@@ -31,7 +31,7 @@ export type ReviewInput = {
   normalize: string;
   co?: { observed: number; lift: number | null; chanceRange: [number | null, number | null] | null; pValue: number | null; unitsWithBoth: number };
   lag?: { units: number; periods: number; bestLag: number | null; bestR: number | null; bestPValue?: number | null; lags: unknown[] };
-  corr?: { rho: number | null; interval: [number | null, number | null] | null; pValue: number | null; n: number };
+  corr?: { rho: number | null; interval: [number | null, number | null] | null; pValue: number | null; n: number; blocks?: number | null };
   anom?: { tested: number; flagged: number };
 };
 
@@ -41,7 +41,7 @@ export const REVIEW = {
   strictAlpha: 0.01,
   co: { minPairs: 30, minUnits: 10, consistentPairs: 100 },
   lag: { minUnits: 5, extraPeriods: 6, consistentUnits: 10 },
-  corr: { minUnits: 20, consistentUnits: 50 },
+  corr: { minUnits: 20, consistentUnits: 50, minBlocks: 20 },
 } as const;
 
 export function reviewStudy(r: ReviewInput, t: T): Review {
@@ -151,10 +151,22 @@ export function reviewStudy(r: ReviewInput, t: T): Review {
     );
     if (!normOk) return descriptive(t("Comparação entre áreas sem normalização: o tamanho da unidade explicaria a relação."));
     if (needsNorm) {
-      // A permutação troca unidades como se fossem independentes; vizinhas se parecem (autocorrelação
-      // espacial), então o valor-p sai otimista. Até a permutação por blocos, fica em "fraca".
-      add("espacial", t("Dependência espacial"), "limitado", t("A permutação trata unidades vizinhas como independentes; o valor-p tende a sair otimista."));
-      capWeak = t("Unidades vizinhas não são independentes: sem permutação por blocos, a associação fica como fraca.");
+      // Vizinhas se parecem (autocorrelação espacial): permutar unidades como independentes deixa o
+      // valor-p otimista. Com blocos de vizinhas suficientes, a permutação respeita a vizinhança.
+      const blocks = c.blocks ?? 0;
+      if (blocks >= REVIEW.corr.minBlocks) {
+        add("espacial", t("Dependência espacial"), "ok", t("Permutação e intervalo por {n} blocos de células vizinhas.", { n: blocks }));
+      } else {
+        add(
+          "espacial",
+          t("Dependência espacial"),
+          "limitado",
+          blocks
+            ? t("Só {n} blocos de vizinhas (mínimo {min}): a permutação por blocos tem pouca base.", { n: blocks, min: REVIEW.corr.minBlocks })
+            : t("A permutação trata unidades vizinhas como independentes; o valor-p tende a sair otimista."),
+        );
+        capWeak = t("Unidades vizinhas não são independentes: sem permutação por blocos, a associação fica como fraca.");
+      }
     }
   }
 

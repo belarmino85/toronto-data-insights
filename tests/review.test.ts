@@ -61,10 +61,14 @@ describe("revisão crítica", () => {
     assert.equal(reviewStudy(lag({ units: 1 }), t).level, "Descritivo", "uma série só fica abaixo do mínimo de unidades");
   });
 
-  it("correlação entre áreas exige normalização e fica fraca pela dependência espacial", () => {
+  it("correlação entre áreas exige normalização e blocos de vizinhas para passar de fraca", () => {
     const spatial = reviewStudy(corr(), t);
     assert.equal(spatial.level, "Associação fraca");
     assert.equal(spatial.checks.find((c) => c.id === "espacial")?.status, "limitado");
+    const blocked = reviewStudy(corr({ blocks: 120 }), t);
+    assert.equal(blocked.level, "Associação consistente");
+    assert.equal(blocked.checks.find((c) => c.id === "espacial")?.status, "ok");
+    assert.equal(reviewStudy(corr({ blocks: 8 }), t).level, "Associação fraca", "poucos blocos");
     assert.equal(reviewStudy(corr({}, { normalize: "none" }), t).level, "Descritivo");
     assert.equal(reviewStudy(corr({ rho: -0.4, interval: [-0.5, -0.3] }, { spatialUnit: "city", normalize: "none" }), t).direction, "negativa");
     assert.equal(reviewStudy(corr({ interval: [-0.05, 0.4], pValue: 0.08 }), t).level, "Descritivo");

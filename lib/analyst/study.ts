@@ -6,7 +6,7 @@ import { runAnalyticQuery } from "../db/connection.ts";
 import { resolveDbSource } from "../db/source.ts";
 import { BUDGET, buildPlan, type Method, type PlanInput, type PlanResult, type SpatialUnit } from "./plan.ts";
 import { reviewStudy, type Level, type Review } from "./review.ts";
-import { anomalies, coOccurrence, correlate, leadLag, toMatrix, type UnitPeriodCount } from "./stats.ts";
+import { anomalies, coOccurrence, correlate, h3Parent, leadLag, toMatrix, type UnitPeriodCount } from "./stats.ts";
 import { lastDay, normalizerSql, periodDate, periodIndex, periodLabel, signalsSql } from "./study_sql.ts";
 
 /**
@@ -61,7 +61,7 @@ export type StudyResult = Base &
       }
     | {
         method: "correlate";
-        corr: { x: string; y: string; normalizeLabel: string; rho: number | null; interval: [number | null, number | null] | null; pValue: number | null; n: number; points: { unit: string; x: number; y: number }[] };
+        corr: { x: string; y: string; normalizeLabel: string; rho: number | null; interval: [number | null, number | null] | null; pValue: number | null; n: number; blocks?: number | null; points: { unit: string; x: number; y: number }[] };
       }
     | {
         method: "anomalies";
@@ -280,7 +280,16 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
       const units = [...new Set([...ta.keys(), ...tb.keys()])].filter((u) => !norm || (norm.get(u) ?? 0) > 0).sort();
       const x = units.map((u) => (ta.get(u) ?? 0) / (norm?.get(u) ?? 1));
       const y = units.map((u) => (tb.get(u) ?? 0) / (norm?.get(u) ?? 1));
-      const s = correlate(x, y, { permutations: preview ? 0 : 999, bootstrap: preview ? 0 : 499, seed: 42 });
+      // Células vizinhas não são independentes: permutação e reamostragem por blocos de células
+      // vizinhas (a célula-pai H3 res. 7, cerca de 49 células res. 9). Wards não têm vizinhança
+      // publicada no lakehouse, então seguem sem blocos (e a revisão limita o nível).
+      const blocks = unit === "h3_9" ? units.map((u) => h3Parent(u, 7) ?? u) : undefined;
+      const s = correlate(x, y, { permutations: preview ? 0 : 999, bootstrap: preview ? 0 : 499, seed: 42, blocks });
+      if (blocks && !preview) {
+        base.caveats.push(
+          t("Valor-p por permutação dentro de {n} blocos de células vizinhas (H3 res. 7) e intervalo por reamostragem de blocos: mede a relação entre vizinhas, não o gradiente da cidade.", { n: s.blocks ?? 0 }),
+        );
+      }
       if (units.length < 10) base.warnings.push(t("Só {n} unidades: correlação muito instável.", { n: units.length }));
       base.caveats.push(
         norm
@@ -298,6 +307,7 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
           interval: preview ? null : s.interval,
           pValue: preview ? null : s.pValue,
           n: s.n,
+          blocks: preview ? null : s.blocks,
           points: units.slice(0, 1500).map((u, i) => ({ unit: u, x: round(x[i]), y: round(y[i]) })),
         },
       };
