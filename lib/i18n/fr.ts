@@ -1033,5 +1033,15 @@ const fr: Record<string, string> = {
   "operador desconhecido.": "opérateur inconnu.",
   "Ordenação por coluna desconhecida: {coluna}.": "Tri par colonne inconnue : {coluna}.",
   "Nada do pedido pôde virar filtro com as colunas desta fonte.": "Rien dans la demande n'a pu devenir un filtre avec les colonnes de cette source.",
+  "Conferência automática: o texto usa linguagem de causa ({termos}). Os dados mostram no máximo associação, nunca causa.": "Vérification automatique : le texte emploie un langage de cause ({termos}). Les données montrent au plus une association, jamais une cause.",
+  "Dados de {data}": "Données du {data}",
+  "Em células maiores (H3 res. {res}): razão {lift}, faixa do acaso até {hi}, valor-p {p}.": "Dans des cellules plus grandes (H3 rés. {res}) : rapport {lift}, plage du hasard jusqu'à {hi}, valeur p {p}.",
+  "Escala espacial": "Échelle spatiale",
+  "O efeito não se mantém em células maiores: depende da escala escolhida.": "L'effet ne se maintient pas dans des cellules plus grandes : il dépend de l'échelle choisie.",
+  "Sensibilidade de escala só para células H3.": "Sensibilité à l'échelle seulement pour les cellules H3.",
+  "Spearman (postos) entre as taxas por {unidade}; entram todas as unidades com normalizador positivo, inclusive as sem registro nas duas fontes.": "Spearman (rangs) entre les taux par {unidade} ; toutes les unités avec un normalisateur positif sont incluses, même celles sans enregistrement dans les deux sources.",
+  "Testes da sessão": "Tests de la session",
+  "{n} estudos completos nesta sessão; valor-p ajustado {q}.": "{n} études complètes dans cette session ; valeur p ajustée {q}.",
+  "Depois da correção pelos {n} estudos da sessão, o resultado não se distingue do acaso.": "Après correction pour les {n} études de la session, le résultat ne se distingue pas du hasard.",
 };
 export default fr;

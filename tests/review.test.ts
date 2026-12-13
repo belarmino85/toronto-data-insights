@@ -50,6 +50,12 @@ describe("revisão crítica", () => {
     assert.equal(reviewStudy(co({ observed: 20 }), t).level, "Descritivo");
     assert.equal(reviewStudy(co({ lift: 1.1, pValue: 0.2 }), t).level, "Descritivo");
     assert.equal(reviewStudy(co({ lift: 1.12, pValue: 0.04 }), t).level, "Descritivo", "dentro da faixa do acaso");
+    const scaled = reviewStudy(co({ coarser: { res: 8, lift: 1.4, chanceRange: [0.9, 1.1], pValue: 0.005 } }), t);
+    assert.equal(scaled.level, "Associação consistente");
+    assert.equal(scaled.checks.find((c) => c.id === "escala")?.status, "ok");
+    const fragile = reviewStudy(co({ coarser: { res: 8, lift: 1.02, chanceRange: [0.9, 1.1], pValue: 0.4 } }), t);
+    assert.equal(fragile.level, "Associação fraca", "o efeito some em res. 8");
+    assert.equal(fragile.checks.find((c) => c.id === "escala")?.status, "limitado");
     assert.equal(reviewStudy(co({ pValue: null }), t).level, "Descritivo");
   });
 

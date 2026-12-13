@@ -7,6 +7,7 @@
  */
 
 import type { T } from "../i18n/index.ts";
+import { benjaminiHochberg } from "./stats.ts";
 
 export type Level = "Descritivo" | "Associação fraca" | "Associação consistente";
 
@@ -29,11 +30,29 @@ export type ReviewInput = {
   method: "co_occurrence" | "lead_lag" | "correlate" | "anomalies" | "descriptive";
   spatialUnit: "h3_9" | "ward" | "city" | "centreline";
   normalize: string;
-  co?: { observed: number; lift: number | null; chanceRange: [number | null, number | null] | null; pValue: number | null; unitsWithBoth: number };
+  co?: {
+    observed: number;
+    lift: number | null;
+    chanceRange: [number | null, number | null] | null;
+    pValue: number | null;
+    unitsWithBoth: number;
+    coarser?: { res: number; lift: number | null; chanceRange: [number | null, number | null]; pValue: number | null } | null;
+  };
   lag?: { units: number; periods: number; bestLag: number | null; bestR: number | null; bestPValue?: number | null; lags: unknown[] };
   corr?: { rho: number | null; interval: [number | null, number | null] | null; pValue: number | null; n: number; blocks?: number | null };
   anom?: { tested: number; flagged: number };
+  /** valores-p dos outros estudos completos da sessão (session.ts) */
+  sessionPValues?: number[];
 };
+
+/** Valor-p do teste principal do estudo, quando houver (o que entra na conta da sessão). */
+export function primaryPValue(r: ReviewInput): number | null {
+  if (r.mode !== "full") return null;
+  if (r.method === "co_occurrence") return r.co?.pValue ?? null;
+  if (r.method === "lead_lag") return r.lag?.bestPValue ?? null;
+  if (r.method === "correlate") return r.corr?.pValue ?? null;
+  return null;
+}
 
 /** Limiares da revisão (PRD 8.5): mínimo para associar e para chamar de consistente. */
 export const REVIEW = {
@@ -101,6 +120,20 @@ export function reviewStudy(r: ReviewInput, t: T): Review {
     add("multiplas", t("Correção para comparações múltiplas"), "nao_se_aplica", t("Um único teste."));
     add("sazonalidade", t("Sazonalidade"), "ok", t("O esperado sorteia períodos da distribuição geral da segunda fonte: o padrão comum de cada período entra no acaso."));
     add("normalizacao", t("Normalização"), "nao_se_aplica", t("Cada unidade é comparada com ela mesma."));
+    const k = c.coarser;
+    if (k) {
+      const kHi = k.chanceRange?.[1] ?? null;
+      const holds = k.lift !== null && k.lift > 1 && kHi !== null && k.lift > kHi && k.pValue !== null && k.pValue < REVIEW.alpha;
+      add(
+        "escala",
+        t("Escala espacial"),
+        holds ? "ok" : "limitado",
+        t("Em células maiores (H3 res. {res}): razão {lift}, faixa do acaso até {hi}, valor-p {p}.", { res: k.res, lift: k.lift ?? "-", hi: kHi ?? "-", p: k.pValue ?? "-" }),
+      );
+      if (!holds) capWeak = t("O efeito não se mantém em células maiores: depende da escala escolhida.");
+    } else {
+      add("escala", t("Escala espacial"), "nao_se_aplica", t("Sensibilidade de escala só para células H3."));
+    }
   } else if (r.method === "lead_lag" && r.lag) {
     const l = r.lag;
     const minPeriods = l.lags.length - 1 + REVIEW.lag.extraPeriods;
@@ -168,6 +201,20 @@ export function reviewStudy(r: ReviewInput, t: T): Review {
         capWeak = t("Unidades vizinhas não são independentes: sem permutação por blocos, a associação fica como fraca.");
       }
     }
+  }
+
+  // Testes da sessão: o valor-p é ajustado pelos outros estudos completos já feitos (BH).
+  const previous = r.sessionPValues ?? [];
+  if (p !== null && previous.length) {
+    const q = benjaminiHochberg([p, ...previous])[0];
+    add(
+      "sessao",
+      t("Testes da sessão"),
+      q < REVIEW.alpha ? "ok" : "limitado",
+      t("{n} estudos completos nesta sessão; valor-p ajustado {q}.", { n: previous.length + 1, q: Math.round(q * 10000) / 10000 }),
+    );
+    if (p < REVIEW.alpha && q >= REVIEW.alpha) reasons.push(t("Depois da correção pelos {n} estudos da sessão, o resultado não se distingue do acaso.", { n: previous.length + 1 }));
+    p = q;
   }
 
   if (!sampleOk) return descriptive(t("Amostra abaixo do mínimo para falar em associação."));

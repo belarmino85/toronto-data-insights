@@ -5,7 +5,7 @@ import { I18nError, translator, type Lang, type T, type Vars } from "../i18n/ind
 import { runAnalyticQuery } from "../db/connection.ts";
 import { resolveDbSource } from "../db/source.ts";
 import { BUDGET, buildPlan, type Method, type PlanInput, type PlanResult, type SpatialUnit } from "./plan.ts";
-import { reviewStudy, type Level, type Review } from "./review.ts";
+import { primaryPValue, reviewStudy, type Level, type Review, type ReviewInput } from "./review.ts";
 import { anomalies, coOccurrence, correlate, h3Parent, leadLag, toMatrix, type UnitPeriodCount } from "./stats.ts";
 import { lastDay, normalizerSql, periodDate, periodIndex, periodLabel, signalsSql } from "./study_sql.ts";
 
@@ -53,6 +53,8 @@ export type StudyResult = Base &
           a: string;
           b: string;
           byPeriod: { period: string; observed: number; expected: number }[];
+          /** a mesma coocorrência em células maiores (H3 res. 8), para ver se o efeito depende da escala */
+          coarser?: { res: number; observed: number; lift: number | null; chanceRange: [number | null, number | null]; pValue: number | null } | null;
         };
       }
     | {
@@ -96,8 +98,8 @@ export async function runStudy(
   catalog: Catalog,
   spec: PlanInput,
   mode: StudyMode,
-  options: { approved?: { rowsFull: number; dbSecondsFull: number }; signal?: AbortSignal; lang?: Lang } = {},
-): Promise<{ plan: PlanResult; result: StudyResult }> {
+  options: { approved?: { rowsFull: number; dbSecondsFull: number }; signal?: AbortSignal; lang?: Lang; sessionPValues?: number[] } = {},
+): Promise<{ plan: PlanResult; result: StudyResult; pValue: number | null }> {
   const lang = options.lang ?? "pt";
   const plan = buildPlan(catalog, spec, lang);
   if (mode === "full") {
@@ -110,30 +112,31 @@ export async function runStudy(
   }
   const version = await dataVersion();
   const key = JSON.stringify([plan.spec, mode, version, lang]);
-  const hit = cache.get(key);
-  if (hit) return { plan, result: { ...hit, cached: true } };
-
-  const started = performance.now();
   const t = translator(lang);
-  const result = await execute(catalog, plan, mode, version, t, options.signal);
+  // O cache guarda a execução; a revisão é refeita a cada pedido porque depende dos testes da sessão.
+  let executed = cache.get(key);
+  let cached = true;
+  if (!executed) {
+    cached = false;
+    const started = performance.now();
+    executed = { ...(await execute(catalog, plan, mode, version, t, options.signal)), elapsedMs: Math.round(performance.now() - started) };
+    if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
+    cache.set(key, executed);
+  }
   // Revisão crítica (PRD 8.5): regras sobre o plano revalidado e os números, nunca sobre o texto.
-  const review = reviewStudy(
-    {
-      mode,
-      method: result.method,
-      spatialUnit: plan.spec.spatial_unit,
-      normalize: plan.spec.normalize,
-      co: result.method === "co_occurrence" ? result.co : undefined,
-      lag: result.method === "lead_lag" ? result.lag : undefined,
-      corr: result.method === "correlate" ? result.corr : undefined,
-      anom: result.method === "anomalies" ? result.anom : undefined,
-    },
-    t,
-  );
-  const final: StudyResult = { ...result, level: review.level, review, elapsedMs: Math.round(performance.now() - started) };
-  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
-  cache.set(key, final);
-  return { plan, result: final };
+  const input: ReviewInput = {
+    mode,
+    method: executed.method,
+    spatialUnit: plan.spec.spatial_unit,
+    normalize: plan.spec.normalize,
+    co: executed.method === "co_occurrence" ? executed.co : undefined,
+    lag: executed.method === "lead_lag" ? executed.lag : undefined,
+    corr: executed.method === "correlate" ? executed.corr : undefined,
+    anom: executed.method === "anomalies" ? executed.anom : undefined,
+    sessionPValues: options.sessionPValues,
+  };
+  const review = reviewStudy(input, t);
+  return { plan, result: { ...executed, level: review.level, review, cached }, pValue: primaryPValue(input) };
 }
 
 async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, version: string, t: T, signal?: AbortSignal): Promise<StudyResult> {
@@ -192,7 +195,16 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
       const [a, b] = sources;
       const bAll = new Map<number, number>();
       for (const r of b) bAll.set(r.period, (bAll.get(r.period) ?? 0) + r.n);
-      const s = coOccurrence(a, b, [...bAll].map(([period, n]) => ({ period, n })), { window: W, permutations: preview ? 0 : 199, seed: 42 });
+      const bDomain = [...bAll].map(([period, n]) => ({ period, n }));
+      const s = coOccurrence(a, b, bDomain, { window: W, permutations: preview ? 0 : 199, seed: 42 });
+      // Sensibilidade de escala (PRD 8.5): o mesmo teste com as células agrupadas na célula-pai
+      // H3 res. 8 (cerca de 7 células res. 9). Um efeito que só existe numa escala é frágil.
+      let coarser: { res: number; observed: number; lift: number | null; chanceRange: [number | null, number | null]; pValue: number | null } | null = null;
+      if (!preview && unit === "h3_9") {
+        const up = (rows: UnitPeriodCount[]) => rows.map((r) => ({ ...r, unit: h3Parent(r.unit, 8) ?? r.unit }));
+        const s8 = coOccurrence(up(a), up(b), bDomain, { window: W, permutations: 199, seed: 42 });
+        coarser = { res: 8, observed: s8.observed, lift: s8.lift, chanceRange: s8.chanceRange, pValue: s8.pValue };
+      }
       const periodWord = time === "year" ? (W === 1 ? t("ano") : t("anos")) : W === 1 ? t("mês") : t("meses");
       const windowLabel = t("mesma {unidade}, de 0 a {n} {periodo} depois", { unidade: unitWord, n: W, periodo: periodWord });
       if (s.observed < (preview ? 10 : 30)) {
@@ -220,6 +232,7 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
           a: title(spec.sources[0].dataset),
           b: title(spec.sources[1].dataset),
           byPeriod: s.byPeriod.map((r) => ({ ...r, period: label(r.period) })),
+          coarser,
         },
       };
     }
@@ -277,7 +290,13 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
       };
       const ta = totals(a);
       const tb = totals(b);
-      const units = [...new Set([...ta.keys(), ...tb.keys()])].filter((u) => !norm || (norm.get(u) ?? 0) > 0).sort();
+      // Sem amostra e com normalizador, entram todas as unidades do normalizador, inclusive as sem
+      // registro nas duas fontes: só as unidades com algum registro condicionariam a correlação ao
+      // próprio resultado (as zeradas também dizem algo). Na prévia em amostra, o normalizador não
+      // passa pelo mesmo sorteio, então fica o conjunto com registro.
+      const withZeros = Boolean(norm) && !sample;
+      const universe = withZeros ? [...(norm as Map<string, number>).keys()] : [...new Set([...ta.keys(), ...tb.keys()])];
+      const units = universe.filter((u) => !norm || (norm.get(u) ?? 0) > 0).sort();
       const x = units.map((u) => (ta.get(u) ?? 0) / (norm?.get(u) ?? 1));
       const y = units.map((u) => (tb.get(u) ?? 0) / (norm?.get(u) ?? 1));
       // Células vizinhas não são independentes: permutação e reamostragem por blocos de células
@@ -292,7 +311,9 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
       }
       if (units.length < 10) base.warnings.push(t("Só {n} unidades: correlação muito instável.", { n: units.length }));
       base.caveats.push(
-        norm
+        withZeros
+          ? t("Spearman (postos) entre as taxas por {unidade}; entram todas as unidades com normalizador positivo, inclusive as sem registro nas duas fontes.", { unidade: unitWord })
+          : norm
           ? t("Spearman (postos) entre as taxas por {unidade}; entram unidades com registro de pelo menos uma das fontes e normalizador positivo.", { unidade: unitWord })
           : t("Spearman (postos) entre as taxas por {unidade}; entram unidades com registro de pelo menos uma das fontes.", { unidade: unitWord }),
       );

@@ -201,9 +201,16 @@ export async function POST(req: Request) {
             ...usage,
             numbersChecked: groundingReport?.checked ?? 0,
             numbersUnmatched: groundingReport?.unmatched.length ?? 0,
+            causalTerms: groundingReport?.causal.length ?? 0,
           }),
         );
-        const unmatched = groundingReport?.unmatched.length ? { grounding: { unmatched: groundingReport.unmatched.slice(0, 5) } } : {};
+        if (groundingReport?.unmatched.length || groundingReport?.causal.length) {
+          console.warn(JSON.stringify({ evt: "grounding_violation", unmatched: groundingReport.unmatched.length, causal: groundingReport.causal }));
+        }
+        const unmatched =
+          groundingReport?.unmatched.length || groundingReport?.causal.length
+            ? { grounding: { unmatched: groundingReport.unmatched.slice(0, 5), causal: groundingReport.causal.slice(0, 5) } }
+            : {};
         return secret ? { ctx: signContext(recorder.summary(), secret), ...unmatched } : Object.keys(unmatched).length ? unmatched : undefined;
       },
       onError: (error) => friendlyError(error, lang),

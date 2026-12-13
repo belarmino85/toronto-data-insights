@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 
 import { entryFromTool, toMarkdown } from "../lib/notebook.ts";
 import { withDataVersion } from "../lib/tools/data_version.ts";
-import { SourceTracker, versionLabel, type DbSourceInfo, type Pointer } from "../lib/db/version.ts";
+import { SourceTracker, versionDate, versionLabel, type DbSourceInfo, type Pointer } from "../lib/db/version.ts";
 
 const info = (pathname: string): DbSourceInfo => ({
   mode: "blob",
@@ -48,6 +48,9 @@ describe("versão do banco", () => {
   it("rótulo da versão é o nome do arquivo sem extensão", () => {
     assert.equal(versionLabel("db/toronto-20261201T0300-ab12cd34ef56.duckdb"), "toronto-20261201T0300-ab12cd34ef56");
     assert.equal(versionLabel("D:\\dados\\toronto.duckdb"), "toronto");
+    assert.equal(versionDate("toronto-20261201T0300-ab12cd34ef56"), "2026-12-01");
+    assert.equal(versionDate("toronto"), null);
+    assert.equal(versionDate(undefined), null);
   });
 
   it("só relê o ponteiro depois do intervalo e troca quando ele muda", async () => {

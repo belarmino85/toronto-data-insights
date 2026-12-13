@@ -1033,5 +1033,15 @@ const en: Record<string, string> = {
   "operador desconhecido.": "unknown operator.",
   "Ordenação por coluna desconhecida: {coluna}.": "Sort by unknown column: {coluna}.",
   "Nada do pedido pôde virar filtro com as colunas desta fonte.": "Nothing in the request could become a filter with this source's columns.",
+  "Conferência automática: o texto usa linguagem de causa ({termos}). Os dados mostram no máximo associação, nunca causa.": "Automatic check: the text uses causal language ({termos}). The data show at most association, never cause.",
+  "Dados de {data}": "Data as of {data}",
+  "Em células maiores (H3 res. {res}): razão {lift}, faixa do acaso até {hi}, valor-p {p}.": "In larger cells (H3 res. {res}): ratio {lift}, chance range up to {hi}, p-value {p}.",
+  "Escala espacial": "Spatial scale",
+  "O efeito não se mantém em células maiores: depende da escala escolhida.": "The effect does not hold in larger cells: it depends on the chosen scale.",
+  "Sensibilidade de escala só para células H3.": "Scale sensitivity only for H3 cells.",
+  "Spearman (postos) entre as taxas por {unidade}; entram todas as unidades com normalizador positivo, inclusive as sem registro nas duas fontes.": "Spearman (ranks) between rates per {unidade}; all units with a positive normalizer are included, even those with no record in either source.",
+  "Testes da sessão": "Tests in this session",
+  "{n} estudos completos nesta sessão; valor-p ajustado {q}.": "{n} full studies in this session; adjusted p-value {q}.",
+  "Depois da correção pelos {n} estudos da sessão, o resultado não se distingue do acaso.": "After correcting for the {n} studies in this session, the result cannot be told apart from chance.",
 };
 export default en;

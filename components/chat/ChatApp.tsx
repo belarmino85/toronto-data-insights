@@ -11,7 +11,8 @@ import { suggestFontes, type Ficha, type FichaConcept, type FonteSugerida } from
 const byOrigin = (fs: Ficha[]) => [...fs.filter((f) => f.origin !== "study"), ...fs.filter((f) => f.origin === "study")];
 import { describeRecorte } from "@/lib/chat/recorte";
 import { m as msg } from "@/lib/i18n";
-import { nowStamp } from "@/lib/i18n/format";
+import { dateFormat, nowStamp } from "@/lib/i18n/format";
+import { versionDate } from "@/lib/db/version";
 import { entryFromTool, NOTEBOOK_TOOLS, recorteOfOutput } from "@/lib/notebook";
 import { artifactFromResult } from "@/lib/study/artifact";
 import type { AgentUITools } from "@/lib/tools";
@@ -48,19 +49,29 @@ type Pin = { id: string; question: string; pinned: boolean; onPin: (tool: string
 /** Aviso da conferência automática: números do texto que não aparecem nos resultados do turno. */
 function UnmatchedNumbers({ metadata }: { metadata: unknown }) {
   const { t } = useI18n();
-  const list = (metadata as { grounding?: { unmatched?: unknown } } | undefined)?.grounding?.unmatched;
-  if (!Array.isArray(list) || list.length === 0) return null;
-  const values = list.filter((v): v is string => typeof v === "string").slice(0, 5);
-  if (!values.length) return null;
+  const g = (metadata as { grounding?: { unmatched?: unknown; causal?: unknown } } | undefined)?.grounding;
+  const strings = (list: unknown) => (Array.isArray(list) ? list.filter((v): v is string => typeof v === "string").slice(0, 5) : []);
+  const values = strings(g?.unmatched);
+  const causal = strings(g?.causal);
+  if (!values.length && !causal.length) return null;
   return (
-    <p className="mt-1 text-xs text-muted">
-      {t("Conferência automática: {lista} não aparece nos resultados consultados nesta resposta (pode ser um cálculo derivado). Confira antes de usar.", { lista: values.join("; ") })}
-    </p>
+    <>
+      {values.length > 0 && (
+        <p className="mt-1 text-xs text-muted">
+          {t("Conferência automática: {lista} não aparece nos resultados consultados nesta resposta (pode ser um cálculo derivado). Confira antes de usar.", { lista: values.join("; ") })}
+        </p>
+      )}
+      {causal.length > 0 && (
+        <p className="mt-1 text-xs text-muted">
+          {t("Conferência automática: o texto usa linguagem de causa ({termos}). Os dados mostram no máximo associação, nunca causa.", { termos: causal.join(", ") })}
+        </p>
+      )}
+    </>
   );
 }
 
 function ToolPart({ part, ctx, pin }: { part: ChatMessage["parts"][number]; ctx: Ctx; pin: Pin }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   if (!part.type.startsWith("tool-")) return null;
   const name = part.type.slice(5) as ToolName;
   const p = part as { state: string; output?: unknown; errorText?: string };
@@ -68,11 +79,17 @@ function ToolPart({ part, ctx, pin }: { part: ChatMessage["parts"][number]; ctx:
   if (p.state === "output-available") {
     const render = TOOL_COMPONENTS[name] as (o: unknown, ctx: Ctx) => React.ReactNode;
     const pinnable = (NOTEBOOK_TOOLS as readonly string[]).includes(name);
+    const published = versionDate((p.output as { dataVersion?: string } | null)?.dataVersion);
     return (
       <>
         {render(p.output, ctx)}
         {pinnable && (
-          <div className="-mt-1 mb-2 flex justify-end gap-1">
+          <div className="-mt-1 mb-2 flex items-center justify-end gap-1">
+            {published && (
+              <span className="mr-auto text-xs text-muted" title={(p.output as { dataVersion?: string }).dataVersion}>
+                {t("Dados de {data}", { data: dateFormat(lang, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" }).format(new Date(`${published}T00:00:00Z`)) })}
+              </span>
+            )}
             {name === "query_data" && (
               <button
                 type="button"

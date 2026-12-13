@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { PlanError } from "@/lib/analyst/plan";
+import { addTest, previousPValues, signSession, studyKey, verifySession } from "@/lib/analyst/session";
 import { runStudy, StudyError } from "@/lib/analyst/study";
 import { getCatalogFor, referencedDatasets } from "@/lib/catalog";
 import { QueryTimeoutError } from "@/lib/db/connection";
@@ -44,17 +45,24 @@ export async function POST(req: Request) {
       spec: planInputSchema(names),
       mode: z.enum(["preview", "full"]),
       approved: z.object({ rowsFull: z.number().nonnegative(), dbSecondsFull: z.number().nonnegative() }).optional(),
+      session: z.string().max(4000).optional(),
     })
     .safeParse(json);
   if (!body.success) return jsonError(400, t("Plano inválido."));
 
+  // Testes da sessão (lib/analyst/session.ts): sem segredo configurado, cada estudo conta sozinho.
+  const secret = process.env.CONTEXT_SECRET?.trim() || null;
+  const session = secret ? verifySession(body.data.session, secret) : null;
+  const key = studyKey(body.data.spec);
   try {
-    const { plan, result } = await runStudy(catalog, body.data.spec, body.data.mode, {
+    const { plan, result, pValue } = await runStudy(catalog, body.data.spec, body.data.mode, {
       approved: body.data.approved,
       signal: req.signal,
       lang,
+      sessionPValues: previousPValues(session, key),
     });
-    return Response.json({ ok: true, cost: plan.cost, result });
+    const next = secret && pValue !== null ? signSession(addTest(session, key, pValue), secret) : (body.data.session ?? null);
+    return Response.json({ ok: true, cost: plan.cost, result, session: next });
   } catch (error) {
     if (error instanceof PlanError || error instanceof StudyError) return jsonError(422, errorIn(error, lang));
     if (error instanceof QueryTimeoutError) return jsonError(504, t("A consulta passou do tempo limite: reduza o período ou a área."));

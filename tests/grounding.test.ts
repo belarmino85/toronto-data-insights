@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { checkGrounding, collectFacts, extractNumbers, GroundingRecorder } from "../lib/chat/grounding.ts";
+import { causalTerms, checkGrounding, collectFacts, extractNumbers, GroundingRecorder } from "../lib/chat/grounding.ts";
 
 const rank = {
   rows: [
@@ -67,10 +67,29 @@ describe("conferência", () => {
     g.observe({ type: "tool-result", toolName: "rank_by", output: rank });
     g.observe({ type: "start-step" });
     g.observe({ type: "text-delta", text: "O Ward 10 teve 1.234 cortes e 3.333 reclamações." });
-    assert.deepEqual(g.report("pergunta", "pt"), { checked: 2, unmatched: ["3.333"] });
+    assert.deepEqual(g.report("pergunta", "pt"), { checked: 2, unmatched: ["3.333"], causal: [] });
     const textOnly = new GroundingRecorder();
     textOnly.observe({ type: "tool-result", toolName: "triage_verdict", output: {} });
     textOnly.observe({ type: "text-delta", text: "Reformule com 4.567 detalhes." });
-    assert.equal(textOnly.report("p", "pt"), null);
+    assert.deepEqual(textOnly.report("p", "pt"), { checked: 0, unmatched: [], causal: [] }, "sem dados, só a linguagem");
+    assert.equal(new GroundingRecorder().report("p", "pt"), null);
+  });
+});
+
+describe("linguagem de causa no texto final", () => {
+  it("acha verbos de causa em frases afirmativas nos três idiomas", () => {
+    assert.deepEqual(causalTerms("O recapeamento causa mais cortes de vala no ward 10.", "pt"), ["causa"]);
+    assert.deepEqual(causalTerms("As obras levam a mais reclamações.", "pt"), ["levam a mais"]);
+    assert.deepEqual(causalTerms("Resurfacing leads to more cuts.", "en"), ["leads to"]);
+    assert.deepEqual(causalTerms("Le resurfaçage entraîne plus de coupes.", "fr"), ["entraîne"]);
+  });
+
+  it("ignora negação, explicações de exclusão e código", () => {
+    assert.deepEqual(causalTerms("Isso não indica que uma coisa causa a outra.", "pt"), []);
+    assert.deepEqual(causalTerms("This does not show that resurfacing causes cuts.", "en"), []);
+    assert.deepEqual(causalTerms("Cela ne montre pas que les travaux causent des coupes.", "fr"), []);
+    assert.deepEqual(causalTerms("12 records were excluded due to missing addresses.", "en"), []);
+    assert.deepEqual(causalTerms("Coluna `causa_raiz` usada no filtro.", "pt"), []);
+    assert.deepEqual(causalTerms("Associação fraca entre as duas fontes.", "pt"), []);
   });
 });

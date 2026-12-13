@@ -88,6 +88,16 @@ function Body({ r, asTable }: { r: Result; asTable: boolean }) {
           <p className="mb-1 text-xs text-muted">
             {t("{b} na {janela} de {a}", { b: c.b, janela: c.windowLabel, a: c.a.toLowerCase() })} · {t("{n} de {total} unidades com as duas fontes", { n: c.unitsWithBoth, total: c.unitsWithA })}
           </p>
+          {c.coarser && (
+            <p className="mb-1 text-xs text-muted">
+              {t("Em células maiores (H3 res. {res}): razão {lift}, faixa do acaso até {hi}, valor-p {p}.", {
+                res: c.coarser.res,
+                lift: num(c.coarser.lift, 3),
+                hi: num(c.coarser.chanceRange[1], 3),
+                p: num(c.coarser.pValue, 3),
+              })}
+            </p>
+          )}
           {asTable ? (
             <Table head={[t("Período da referência"), t("Observado"), t("Esperado")]} rows={c.byPeriod.map((p) => [p.period, p.observed, p.expected])} />
           ) : (

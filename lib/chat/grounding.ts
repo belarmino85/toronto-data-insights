@@ -193,7 +193,32 @@ function grounded(token: NumberToken, direct: Float64Array, derived: Float64Arra
   return false;
 }
 
-export type GroundingReport = { checked: number; unmatched: string[] };
+export type GroundingReport = { checked: number; unmatched: string[]; causal: string[] };
+
+// Linguagem de causa no texto final (regra 3 do AGENTS.md). Só verbos e locuções que afirmam que
+// uma coisa produz outra; "devido a"/"due to" ficam de fora porque o texto os usa para explicar
+// registros excluídos. Frases com negação ("não indica causa") não contam.
+const CAUSAL_OUT: Record<Lang, RegExp> = {
+  pt: /\b(causa(?:m|ram|ria|riam|ou)?|provoca(?:m|ram|ria|riam|ou)?|ocasiona(?:m|ram|ou)?|(?:leva|levam|levou|levaram) (?:a|ao|à) (?:mais|menos|aumento|queda|redução)|resulta(?:m|ram|ou)? em (?:mais|menos|aumento|queda|redução)|(?:é|são) responsáve(?:l|is) por|por causa d[eoa]s?|graças a[os]?)\b/giu,
+  en: /\b(cause[sd]?|causing|leads? to|led to|results? in|resulted in|because of|drives|drove|(?:is|are) responsible for|thanks to)\b/giu,
+  fr: /(?<![\p{L}])(cause(?:nt)?|causée?s?|provoque(?:nt)?|provoquée?s?|entraîne(?:nt)?|entraînée?s?|à cause d(?:e|u|es)|grâce à|(?:est|sont) responsables? de)(?![\p{L}])/giu,
+};
+const NEGATION: Record<Lang, RegExp> = {
+  pt: /\b(não|nem|sem|nunca|jamais)\b/iu,
+  en: /\b(not|no|never|without|cannot|can't|doesn't|don't|isn't|aren't)\b/iu,
+  fr: /(?<![\p{L}])(ne|n'|pas|jamais|sans|aucune?)(?![\p{L}])/iu,
+};
+
+/** Termos de causa em frases afirmativas do texto (sem trechos de código). */
+export function causalTerms(text: string, lang: Lang = "pt"): string[] {
+  const plain = text.replace(/```[\s\S]*?```/g, " ").replace(/`[^`]*`/g, " ");
+  const found = new Set<string>();
+  for (const sentence of plain.split(/(?<=[.!?;:])\s+|\n+/)) {
+    if (NEGATION[lang].test(sentence)) continue;
+    for (const m of sentence.matchAll(CAUSAL_OUT[lang])) found.add(m[1].toLowerCase());
+  }
+  return [...found];
+}
 
 /**
  * Confere os números do texto contra as saídas das ferramentas. `allowed` traz números que podem
@@ -201,12 +226,12 @@ export type GroundingReport = { checked: number; unmatched: string[] };
  */
 export function checkGrounding(text: string, outputs: unknown[], lang: Lang = "pt", allowed: string = ""): GroundingReport {
   const tokens = extractNumbers(text, lang);
-  if (!tokens.length) return { checked: 0, unmatched: [] };
+  if (!tokens.length) return { checked: 0, unmatched: [], causal: [] };
   const facts = [...collectFacts(outputs), ...extractNumbers(allowed, lang).flatMap((t) => t.values.map((v) => v * t.scale))];
   const direct = sortedAbs(facts);
   const derived = sortedAbs(derive(facts));
   const unmatched = tokens.filter((t) => !grounded(t, direct, derived)).map((t) => t.raw);
-  return { checked: tokens.length, unmatched: [...new Set(unmatched)] };
+  return { checked: tokens.length, unmatched: [...new Set(unmatched)], causal: [] };
 }
 
 type StreamPart = { type: string; text?: string; toolName?: string; output?: unknown };
@@ -226,9 +251,14 @@ export class GroundingRecorder {
     }
   }
 
-  /** null quando o turno não consultou dados (resposta só de texto, triagem, plano). */
+  /**
+   * null quando não houve texto. Números só são conferidos quando o turno consultou dados; a
+   * linguagem de causa, em qualquer resposta.
+   */
   report(question: string, lang: Lang): GroundingReport | null {
-    if (!this.dataTools || !this.text.trim()) return null;
-    return checkGrounding(this.text, this.outputs, lang, question);
+    if (!this.text.trim()) return null;
+    const causal = causalTerms(this.text, lang);
+    if (!this.dataTools) return { checked: 0, unmatched: [], causal };
+    return { ...checkGrounding(this.text, this.outputs, lang, question), causal };
   }
 }

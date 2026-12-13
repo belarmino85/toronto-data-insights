@@ -14,10 +14,32 @@ import { StudyResult } from "./StudyResult";
 
 type Stage = "plano" | "previa" | "completo" | "cancelado";
 
-async function runStudy(body: unknown, t: T): Promise<{ result: Result }> {
-  const res = await fetch("/api/study", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+// Lista assinada dos testes completos da sessão (lib/analyst/session.ts), guardada na aba.
+const SESSION_KEY = "study-session";
+
+function readSession(): string | undefined {
+  try {
+    return sessionStorage.getItem(SESSION_KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function runStudy(body: Record<string, unknown>, t: T): Promise<{ result: Result }> {
+  const res = await fetch("/api/study", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...body, session: readSession() }),
+  });
   const json = await res.json().catch(() => ({ error: t("Resposta inválida do servidor.") }));
   if (!res.ok || !json.ok) throw new Error(json.error ?? t("Falha (HTTP {status}).", { status: String(res.status) }));
+  if (typeof json.session === "string") {
+    try {
+      sessionStorage.setItem(SESSION_KEY, json.session);
+    } catch {
+      // sem armazenamento: cada estudo conta sozinho
+    }
+  }
   return json;
 }
 
