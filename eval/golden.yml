@@ -1,0 +1,94 @@
+# Perguntas com resposta numérica conhecida (Roadmap P1-09). Cada SQL roda sobre o banco gerado
+# pela ingestão e devolve a coluna "valor" (uma ou mais linhas). `npm run golden:answers` grava os
+# gabaritos em eval/golden.answers.json com a versão do banco; `node scripts/eval-golden.mjs`
+# pergunta ao deploy e confere se cada valor aparece nos resultados das ferramentas.
+# tolerancia: 0 para contagens (exato), 0.005 para taxas e médias (0,5%).
+# Para valer, o deploy precisa servir a mesma versão do banco dos gabaritos.
+
+- id: k01
+  tipo: kpi
+  pergunta: Quantos cortes de vala foram licenciados em 2025?
+  tolerancia: 0
+  sql: >-
+    SELECT sum(value) AS valor FROM signals
+    WHERE dataset = 'utility_cut_permits' AND metric = 'cuts' AND unit_type = 'city' AND dimension = '_total'
+      AND period BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+- id: k02
+  tipo: kpi
+  pergunta: Quantos alvarás de construção foram emitidos em 2024?
+  tolerancia: 0
+  sql: >-
+    SELECT sum(value) AS valor FROM signals
+    WHERE dataset = 'building_permits_active' AND metric = 'permits' AND unit_type = 'city' AND dimension = '_total'
+      AND period BETWEEN DATE '2024-01-01' AND DATE '2024-12-31'
+- id: k03
+  tipo: kpi
+  pergunta: Quantos projetos de recapeamento estão registrados para 2025?
+  tolerancia: 0
+  sql: >-
+    SELECT sum(value) AS valor FROM signals
+    WHERE dataset = 'road_resurfacing' AND metric = 'projects' AND unit_type = 'city' AND dimension = '_total'
+      AND period BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+- id: k04
+  tipo: kpi
+  pergunta: Quantos cortes de vala foram licenciados no ward 10 em 2025?
+  tolerancia: 0
+  sql: >-
+    SELECT sum(value) AS valor FROM signals
+    WHERE dataset = 'utility_cut_permits' AND metric = 'cuts' AND unit_type = 'ward' AND dimension = '_total'
+      AND ward = '10' AND period BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+- id: r01
+  tipo: ranking
+  pergunta: Quais os 3 wards com mais cortes de vala em 2025?
+  tolerancia: 0
+  sql: >-
+    SELECT sum(value) AS valor FROM signals
+    WHERE dataset = 'utility_cut_permits' AND metric = 'cuts' AND unit_type = 'ward' AND dimension = '_total'
+      AND period BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+    GROUP BY ward ORDER BY valor DESC, ward LIMIT 3
+- id: r02
+  tipo: ranking
+  pergunta: Quais os 3 wards com mais alvarás de construção emitidos em 2025?
+  tolerancia: 0
+  sql: >-
+    SELECT sum(value) AS valor FROM signals
+    WHERE dataset = 'building_permits_active' AND metric = 'permits' AND unit_type = 'ward' AND dimension = '_total'
+      AND period BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+    GROUP BY ward ORDER BY valor DESC, ward LIMIT 3
+- id: r03
+  tipo: ranking
+  pergunta: Quais os 3 grupos de cliente com mais cortes de vala em 2025, na cidade toda?
+  tolerancia: 0
+  sql: >-
+    SELECT sum(value) AS valor FROM signals
+    WHERE dataset = 'utility_cut_permits' AND metric = 'cuts' AND unit_type = 'city' AND dimension = 'client_group'
+      AND period BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+    GROUP BY dim_value ORDER BY valor DESC, dim_value LIMIT 3
+- id: r04
+  tipo: ranking
+  pergunta: Quais os 3 wards com mais cortes de vala por km de via em 2025?
+  tolerancia: 0.005
+  sql: >-
+    SELECT sum(s.value) / nullif(max(n.road_km), 0) AS valor FROM signals s
+    LEFT JOIN normalizers n ON n.unit_type = 'ward' AND n.ward = s.ward
+    WHERE s.dataset = 'utility_cut_permits' AND s.metric = 'cuts' AND s.unit_type = 'ward' AND s.dimension = '_total'
+      AND s.period BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+    GROUP BY s.ward ORDER BY valor DESC NULLS LAST, s.ward LIMIT 3
+- id: s01
+  tipo: serie
+  pergunta: Quantos cortes de vala foram licenciados por mês no primeiro trimestre de 2025?
+  tolerancia: 0
+  sql: >-
+    SELECT sum(value) AS valor FROM signals
+    WHERE dataset = 'utility_cut_permits' AND metric = 'cuts' AND unit_type = 'city' AND dimension = '_total'
+      AND period BETWEEN DATE '2025-01-01' AND DATE '2025-03-31'
+    GROUP BY period ORDER BY period
+- id: s02
+  tipo: serie
+  pergunta: Como evoluíram os alvarás de construção emitidos por mês no primeiro trimestre de 2024?
+  tolerancia: 0
+  sql: >-
+    SELECT sum(value) AS valor FROM signals
+    WHERE dataset = 'building_permits_active' AND metric = 'permits' AND unit_type = 'city' AND dimension = '_total'
+      AND period BETWEEN DATE '2024-01-01' AND DATE '2024-03-31'
+    GROUP BY period ORDER BY period

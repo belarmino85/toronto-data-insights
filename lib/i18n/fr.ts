@@ -1087,5 +1087,15 @@ const fr: Record<string, string> = {
   "Tratamentos, saúde do cruzamento e seletor de modelo à vista.": "Traitements, santé du croisement et sélecteur de modèle visibles.",
   "Também a consulta SQL e o checklist completo da revisão crítica.": "Aussi la requête SQL et la liste complète de la revue critique.",
   "Perfil de leitura": "Profil de lecture",
+  "Número errado": "Nombre erroné",
+  "Não respondeu à pergunta": "N'a pas répondu à la question",
+  "Fonte errada": "Mauvaise source",
+  "Difícil de entender": "Difficile à comprendre",
+  "Outro motivo": "Autre raison",
+  "Obrigado pelo retorno.": "Merci pour votre retour.",
+  "Esta resposta foi útil?": "Cette réponse a-t-elle été utile ?",
+  "Útil": "Utile",
+  "Não útil": "Pas utile",
+  "O que faltou?": "Qu'est-ce qui manquait ?",
 };
 export default fr;

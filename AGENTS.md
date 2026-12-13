@@ -58,6 +58,9 @@ npm run test:unit          # regras do Analista (triagem, plano, apresentação,
 npm run eval [-- URL] [-- --lang en|fr]  # vereditos da triagem nas 34 perguntas de eval/questions(.en|.fr).yml (usa a cota da OpenRouter)
 node scripts/eval-chat.mjs [URL]  # avaliação das perguntas diretas contra um deploy (usa a cota da OpenRouter)
 node scripts/eval-study.mjs [URL] [--only q11]  # estudos: triagem -> plano -> prévia -> execução contra um deploy (usa a cota da OpenRouter)
+npm run golden:answers     # gabaritos numéricos de eval/golden.yml no banco local (DuckDB em Python, somente leitura)
+npm run eval:golden [-- URL --runs 3]  # exatidão e pass^k contra um deploy com o mesmo banco (usa a cota da OpenRouter)
+npm run events:summary -- logs.txt     # resumo dos eventos chat_turn e feedback de logs exportados; sai com 2 acima de 80% de DAILY_BUDGET_USD
 uv sync                    # dependências da ingestão (pyproject.toml na raiz)
 npm run ingest:test        # testes da ingestão (uv run python -m pytest -q)
 npm run ingest:validate    # valida manifestos, inclusive colunas na fonte

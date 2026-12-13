@@ -146,6 +146,12 @@ export class TurnRecorder {
   queries = 0;
   /** última consulta do turno (ferramenta e entrada), base das sugestões */
   lastQuery?: { tool: string; input: Record<string, unknown> };
+  /** ferramentas chamadas no turno, na ordem e sem repetição (evento chat_turn) */
+  readonly tools: string[] = [];
+
+  get verdictCode(): string | null {
+    return this.verdict ?? null;
+  }
 
   private readonly question: string;
 
@@ -164,6 +170,7 @@ export class TurnRecorder {
       return;
     }
     if (part.type !== "tool-result" || !part.toolName) return;
+    if (!this.tools.includes(part.toolName)) this.tools.push(part.toolName);
     const input = (part.input ?? {}) as Record<string, unknown>;
     const output = (part.output ?? {}) as Record<string, unknown>;
     switch (part.toolName) {

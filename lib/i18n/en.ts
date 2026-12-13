@@ -1087,5 +1087,15 @@ const en: Record<string, string> = {
   "Tratamentos, saúde do cruzamento e seletor de modelo à vista.": "Treatments, join health and model selector in view.",
   "Também a consulta SQL e o checklist completo da revisão crítica.": "Also the SQL query and the full critical review checklist.",
   "Perfil de leitura": "Reading profile",
+  "Número errado": "Wrong number",
+  "Não respondeu à pergunta": "Did not answer the question",
+  "Fonte errada": "Wrong source",
+  "Difícil de entender": "Hard to understand",
+  "Outro motivo": "Other reason",
+  "Obrigado pelo retorno.": "Thanks for the feedback.",
+  "Esta resposta foi útil?": "Was this answer useful?",
+  "Útil": "Useful",
+  "Não útil": "Not useful",
+  "O que faltou?": "What was missing?",
 };
 export default en;

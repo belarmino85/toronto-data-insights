@@ -32,6 +32,7 @@ import { withRecorte } from "@/lib/tools/recorte";
 import { withDataVersion } from "@/lib/tools/data_version";
 import { GroundingRecorder, type GroundingReport } from "@/lib/chat/grounding";
 import { resolveDbSource } from "@/lib/db/source";
+import { logEvent, turnId } from "@/lib/events";
 import { LANG_FOR_MODEL, langFromHeaders, tr, translator, type Lang } from "@/lib/i18n";
 
 export const maxDuration = 60;
@@ -54,6 +55,7 @@ function contextSecret(): string | null {
 }
 
 export async function POST(req: Request) {
+  const startedAt = Date.now();
   const lang = langFromHeaders(req.headers);
   const t = translator(lang);
   if (!sameOrigin(req)) return jsonError(403, t("Origem não permitida."));
@@ -113,10 +115,13 @@ export async function POST(req: Request) {
   // Redação final (passo só de texto) no perfil rápido; sem lista própria, é o mesmo modelo.
   const writer = getModel(body.model, { allowPaid, role: "rapido" }).model;
   const recorder = new TurnRecorder(input.question);
+  const turn = turnId();
   // Números do texto final conferidos contra as saídas das ferramentas (lib/chat/grounding.ts).
   const grounding = new GroundingRecorder();
   let groundingReport: GroundingReport | null = null;
   const usage = { steps: 0, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, costUsd: 0 };
+  /** modelos que de fato responderam nos passos do turno (mais de um = houve reserva ou perfil rápido) */
+  const models: string[] = [];
 
   const result = streamText({
     model,
@@ -178,6 +183,7 @@ export async function POST(req: Request) {
         grounding.observe(part as Parameters<GroundingRecorder["observe"]>[0]);
         if (part.type === "finish-step") {
           usage.steps++;
+          if (part.response?.modelId && !models.includes(part.response.modelId)) models.push(part.response.modelId);
           usage.inputTokens += part.usage.inputTokens ?? 0;
           usage.outputTokens += part.usage.outputTokens ?? 0;
           usage.cachedInputTokens += part.usage.inputTokenDetails?.cacheReadTokens ?? 0;
@@ -194,18 +200,22 @@ export async function POST(req: Request) {
       stream: observed,
       messageMetadata: ({ part }) => {
         if (part.type !== "finish") return undefined;
-        console.info(
-          JSON.stringify({
-            evt: "chat_turn",
-            stage: researchStage(input.history),
-            queries: recorder.queries,
-            paid: allowPaid,
-            ...usage,
-            numbersChecked: groundingReport?.checked ?? 0,
-            numbersUnmatched: groundingReport?.unmatched.length ?? 0,
-            causalTerms: groundingReport?.causal.length ?? 0,
-          }),
-        );
+        logEvent({
+          evt: "chat_turn",
+          turn,
+          lang,
+          latencyMs: Date.now() - startedAt,
+          models,
+          stage: researchStage(input.history),
+          verdict: recorder.verdictCode,
+          tools: recorder.tools,
+          queries: recorder.queries,
+          paid: allowPaid,
+          ...usage,
+          numbersChecked: groundingReport?.checked ?? 0,
+          numbersUnmatched: groundingReport?.unmatched.length ?? 0,
+          causalTerms: groundingReport?.causal.length ?? 0,
+        });
         if (groundingReport?.unmatched.length || groundingReport?.causal.length) {
           console.warn(JSON.stringify({ evt: "grounding_violation", unmatched: groundingReport.unmatched.length, causal: groundingReport.causal }));
         }
@@ -213,7 +223,7 @@ export async function POST(req: Request) {
           groundingReport?.unmatched.length || groundingReport?.causal.length
             ? { grounding: { unmatched: groundingReport.unmatched.slice(0, 5), causal: groundingReport.causal.slice(0, 5) } }
             : {};
-        return secret ? { ctx: signContext(recorder.summary(), secret), ...unmatched } : Object.keys(unmatched).length ? unmatched : undefined;
+        return secret ? { turn, ctx: signContext(recorder.summary(), secret), ...unmatched } : { turn, ...unmatched };
       },
       onError: (error) => friendlyError(error, lang),
     }),

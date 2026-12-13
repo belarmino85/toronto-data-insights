@@ -5,6 +5,7 @@ import { DefaultChatTransport, type UIDataTypes, type UIMessage } from "ai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { trimHistory } from "@/lib/chat/history";
+import type { FeedbackReason } from "@/lib/events";
 import { CONVERSATION_KEY, fromSaved, researchStep, STEPS, toSave, type Step } from "@/lib/chat/persist";
 import { suggestFontes, type Ficha, type FichaConcept, type FonteSugerida } from "@/lib/chat/fontes";
 
@@ -99,6 +100,55 @@ function UnmatchedNumbers({ metadata }: { metadata: unknown }) {
         </p>
       )}
     </>
+  );
+}
+
+const FEEDBACK_REASONS: { code: FeedbackReason; label: string }[] = [
+  { code: "numero_errado", label: msg("Número errado") },
+  { code: "nao_respondeu", label: msg("Não respondeu à pergunta") },
+  { code: "fonte_errada", label: msg("Fonte errada") },
+  { code: "confuso", label: msg("Difícil de entender") },
+  { code: "outro", label: msg("Outro motivo") },
+];
+
+/** Útil / não útil por resposta (P1-10): vira um evento no log, ligado ao turno, sem texto. */
+function Feedback({ metadata }: { metadata: unknown }) {
+  const { t, lang } = useI18n();
+  const turn = (metadata as { turn?: unknown } | undefined)?.turn;
+  const [state, setState] = useState<"idle" | "why" | "sent">("idle");
+  if (typeof turn !== "string") return null;
+  const send = (useful: boolean, reason: FeedbackReason | null = null) => {
+    setState("sent");
+    fetch("/api/feedback", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-lang": lang },
+      body: JSON.stringify({ turn, useful, reason }),
+    }).catch(() => {});
+  };
+  if (state === "sent") return <p className="mt-1 text-[11px] text-muted">{t("Obrigado pelo retorno.")}</p>;
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+      {state === "idle" ? (
+        <>
+          <span>{t("Esta resposta foi útil?")}</span>
+          <button type="button" className="rounded border border-border px-1.5 hover:text-foreground" onClick={() => send(true)}>
+            {t("Útil")}
+          </button>
+          <button type="button" className="rounded border border-border px-1.5 hover:text-foreground" onClick={() => setState("why")}>
+            {t("Não útil")}
+          </button>
+        </>
+      ) : (
+        <>
+          <span>{t("O que faltou?")}</span>
+          {FEEDBACK_REASONS.map((r) => (
+            <button key={r.code} type="button" className="rounded border border-border px-1.5 hover:text-foreground" onClick={() => send(false, r.code)}>
+              {t(r.label)}
+            </button>
+          ))}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -383,6 +433,7 @@ export function ChatApp({ models }: { models: string[] }) {
                 ),
               )}
               {m.role === "assistant" && <UnmatchedNumbers metadata={m.metadata} />}
+              {m.role === "assistant" && !(busy && mi === messages.length - 1) && <Feedback metadata={m.metadata} />}
             </div>
           </div>
         ))}
