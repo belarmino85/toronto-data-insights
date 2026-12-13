@@ -3,6 +3,7 @@
 import { useState } from "react";
 
 import { fileName, toCsv, toMarkdown, type NotebookEntry } from "@/lib/notebook";
+import { toReportHtml } from "@/lib/study/relatorio";
 
 import { restoreNotebook, unpinEntry, useNotebook } from "./stores";
 
@@ -15,11 +16,32 @@ function download(name: string, text: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-/** Caderno do estudo (aba do painel): retratos fixados, com exportação em Markdown (tudo) e CSV (por item). */
+/** Imprime o relatório num quadro invisível: o diálogo do navegador oferece "Salvar como PDF". */
+function printHtml(html: string) {
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.tabIndex = -1;
+  frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+  const cleanup = () => setTimeout(() => frame.remove(), 500);
+  frame.onload = () => {
+    const w = frame.contentWindow;
+    if (!w) return cleanup();
+    w.addEventListener("afterprint", cleanup, { once: true });
+    w.focus();
+    w.print();
+  };
+  frame.srcdoc = html;
+  document.body.appendChild(frame);
+}
+
+/** Caderno do estudo (aba do painel): retratos fixados, com relatório em HTML/PDF e Markdown (tudo) e CSV (por item). */
 export function NotebookContent() {
   const entries = useNotebook();
   const [undo, setUndo] = useState<NotebookEntry[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const [title, setTitle] = useState("");
+  const [withSql, setWithSql] = useState(true);
+  const report = () => toReportHtml(entries, { title, sql: withSql, exportedAt: new Date().toLocaleString("pt-BR") });
 
   const remove = (id: string) => {
     setUndo(entries);
@@ -29,14 +51,41 @@ export function NotebookContent() {
   return (
     <>
       {entries.length > 0 && (
-        <div className="flex justify-end px-4 pt-3">
-          <button
-            type="button"
-            className="h-8 rounded-md border border-border px-2 text-xs hover:border-muted"
-            onClick={() => download("caderno-do-estudo.md", toMarkdown(entries, new Date().toLocaleString("pt-BR")), "text/markdown;charset=utf-8")}
-          >
-            Exportar Markdown
-          </button>
+        <div className="space-y-2 border-b border-border px-4 py-3">
+          <label className="block text-xs text-muted">
+            Título do relatório
+            <input
+              type="text"
+              value={title}
+              maxLength={160}
+              placeholder="Estudo com dados abertos de Toronto"
+              onChange={(ev) => setTitle(ev.target.value)}
+              className="mt-1 h-8 w-full rounded-md border border-border bg-background px-2 text-sm text-foreground"
+            />
+          </label>
+          <label className="flex items-center gap-2 text-xs text-muted">
+            <input type="checkbox" checked={withSql} onChange={(ev) => setWithSql(ev.target.checked)} />
+            Incluir a consulta SQL de cada item
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="h-8 rounded-md bg-accent px-3 text-xs font-medium text-white hover:opacity-90" onClick={() => printHtml(report())}>
+              Imprimir ou salvar PDF
+            </button>
+            <button
+              type="button"
+              className="h-8 rounded-md border border-border px-2 text-xs hover:border-muted"
+              onClick={() => download(fileName(title || "relatorio-do-estudo", "html"), report(), "text/html;charset=utf-8")}
+            >
+              Baixar HTML
+            </button>
+            <button
+              type="button"
+              className="h-8 rounded-md border border-border px-2 text-xs hover:border-muted"
+              onClick={() => download("caderno-do-estudo.md", toMarkdown(entries, new Date().toLocaleString("pt-BR")), "text/markdown;charset=utf-8")}
+            >
+              Markdown
+            </button>
+          </div>
         </div>
       )}
       <div className="flex-1 space-y-2 overflow-y-auto p-4 text-sm">
@@ -57,7 +106,7 @@ export function NotebookContent() {
         )}
         {entries.length === 0 && (
           <p className="leading-relaxed text-muted">
-            Use &quot;Fixar no caderno&quot; abaixo de um resultado ou de um artefato. Cada item guarda a pergunta, a fonte, o recorte, a tabela, as ressalvas e a consulta. O caderno fica neste navegador e exporta em Markdown e CSV.
+            Use &quot;Fixar no caderno&quot; abaixo de um resultado ou de um artefato. Cada item guarda a pergunta, a fonte, o recorte, a tabela, as ressalvas e a consulta. O caderno fica neste navegador e exporta um relatório em HTML, pronto para imprimir em PDF, além de Markdown e CSV.
           </p>
         )}
         <ol className="space-y-2">

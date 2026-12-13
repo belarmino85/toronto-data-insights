@@ -1,7 +1,7 @@
 # Proposta: mesa de estudo
 
 **Data:** 12 de dezembro de 2026
-**Estado:** aprovada; M1 a M4 e a parte de dados da M5 (fontes da camada Study sob demanda) concluídas em 2026-12-12; falta o link assinado da M5
+**Estado:** concluída; M1 a M4 e a parte de dados da M5 em 2026-12-12; em 2026-12-13 o link assinado da M5 foi substituído, por decisão do usuário, pela exportação do caderno em relatório HTML pronto para PDF
 **Protótipo navegável:** artefato "Toronto Data Insights - protótipo do estudo" (557 datasets reais do catálogo, filtros, slots, artefatos, caderno)
 
 ## Problema
@@ -86,7 +86,7 @@ como único sinal); números em pt-BR com unidade.
 | **M2** | Slots de até 5 fontes, eixos fixos fora da conta; ferramentas e prompt restritos à seleção; ficha da fonte; cartão de fontes sugeridas | M1 |
 | **M3** | Painel em abas: mapa do estudo com camadas e clique para recortar; artefatos manipuláveis via `/api/query` | M2 |
 | **M4** | Catálogo completo com metadados diários, filtros, lentes e fila de pedidos de inclusão | M2 |
-| **M5** | Estudo compartilhável por link assinado; banco em um arquivo por dataset, aberto só para as fontes do estudo | M3, M4 |
+| **M5** | Estudo exportável em relatório HTML pronto para PDF (antes: link assinado, descartado); banco em um arquivo por dataset, aberto só para as fontes do estudo | M3, M4 |
 
 ### Critérios de saída da M1
 
