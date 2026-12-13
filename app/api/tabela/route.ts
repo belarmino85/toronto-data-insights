@@ -78,7 +78,8 @@ function columnInfo(d: DatasetInfo) {
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 export async function POST(req: Request) {
-  const t = translator(langFromHeaders(req.headers));
+  const lang = langFromHeaders(req.headers);
+  const t = translator(lang);
   await connection();
   if (!sameOrigin(req)) return jsonError(403, t("Origem não permitida."));
   const raw = await req.text();
@@ -98,7 +99,7 @@ export async function POST(req: Request) {
   if (typeof name !== "string" || !/^[a-z0-9_]{1,80}$/.test(name)) return jsonError(400, t("Fonte inválida."));
 
   try {
-    const catalog = await getCatalogFor([name]);
+    const catalog = await getCatalogFor([name], lang);
     const d = catalog.datasets.find((x) => x.name === name);
     if (!d) return jsonError(404, t("Fonte desconhecida."));
     const spec = parseTableSpec(body.spec, d);
@@ -159,7 +160,7 @@ export async function POST(req: Request) {
       params: q.page.params,
     });
   } catch (error) {
-    if (error instanceof TableError) return jsonError(400, error.in(langFromHeaders(req.headers)));
+    if (error instanceof TableError) return jsonError(400, error.in(lang));
     if (error instanceof QueryTimeoutError) return jsonError(504, t("A consulta passou do tempo máximo. Filtre mais ou ordene por menos colunas."));
     const message = error instanceof Error ? error.message : String(error);
     return jsonError(/Data inválida/.test(message) ? 400 : 500, message);

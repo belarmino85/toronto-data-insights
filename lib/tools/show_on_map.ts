@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { Lang } from "../i18n/index.ts";
+
 import { tool } from "ai";
 import { z } from "zod";
 
@@ -21,7 +23,7 @@ export type ShowOnMapOutput = {
   caveats: string[];
 };
 
-export function makeShowOnMap(catalog: Catalog) {
+export function makeShowOnMap(catalog: Catalog, lang: Lang = "pt") {
   return tool({
     description:
       "Mapa de calor em células H3 (cerca de 0,1 km² cada) de uma métrica num período, na cidade ou num ward. " +
@@ -53,7 +55,7 @@ export function makeShowOnMap(catalog: Catalog) {
           ward: r.ward === null ? null : String(r.ward),
         })),
         truncated: rows.length >= MAP_MAX_CELLS,
-        caveats: caveats(info),
+        caveats: caveats(info, lang),
       };
     },
     // O modelo recebe um resumo; as milhares de células vão só para o componente.

@@ -10,6 +10,7 @@
  */
 
 import type { Concept, DatasetInfo } from "../catalog.ts";
+import { I18nError, m as msg, translator, type Lang, type T, type Vars } from "../i18n/index.ts";
 import { periodEnd, periodStart, quoteIdent, type Query } from "./builders.ts";
 
 export const MEASURE_OPS = ["count", "count_distinct", "sum", "avg", "median", "p90", "min", "max", "share"] as const;
@@ -18,9 +19,9 @@ export const VIRTUAL_KEYS = ["ward", "mes", "ano", "celula_h3"] as const;
 export const CROSS_AXES = ["endereco", "ward", "celula_h3"] as const;
 export const NORMALIZERS = ["area_km2", "road_km", "address_points"] as const;
 const NORMALIZER_LABEL: Record<(typeof NORMALIZERS)[number], string> = {
-  area_km2: "por km²",
-  road_km: "por km de via",
-  address_points: "por ponto de endereço",
+  area_km2: msg("por km²"),
+  road_km: msg("por km de via"),
+  address_points: msg("por ponto de endereço"),
 };
 
 export type MeasureSpec = {
@@ -63,9 +64,9 @@ export type BuiltQuery = Query & {
   timeKey: boolean;
 };
 
-export class SpecError extends Error {
-  constructor(message: string) {
-    super(message);
+export class SpecError extends I18nError {
+  constructor(key: string, vars?: Vars, translate: string[] = []) {
+    super(key, vars, translate);
     this.name = "SpecError";
   }
 }
@@ -79,9 +80,9 @@ const MIN_YEAR = 1800;
 const MAX_ROWS = 200;
 
 const VIRTUAL: Record<(typeof VIRTUAL_KEYS)[number], { expr: string; label: string; role: ColumnRole }> = {
-  ward: { expr: "b._ward", label: "Ward", role: "ward" },
-  mes: { expr: "strftime(date_trunc('month', b._t), '%Y-%m')", label: "Mês", role: "tempo" },
-  ano: { expr: "CAST(year(b._t) AS VARCHAR)", label: "Ano", role: "tempo" },
+  ward: { expr: "b._ward", label: msg("Ward"), role: "ward" },
+  mes: { expr: "strftime(date_trunc('month', b._t), '%Y-%m')", label: msg("Mês"), role: "tempo" },
+  ano: { expr: "CAST(year(b._t) AS VARCHAR)", label: msg("Ano"), role: "tempo" },
   celula_h3: { expr: "lower(hex(b._h3))", label: "Célula H3", role: "celula" },
 };
 
@@ -91,7 +92,7 @@ function checkColumn(ds: Ds, column: string, what: string): void {
   if (isVirtual(column)) return;
   if (!(column in ds.columns) && !(column in ds.columnTypes)) {
     const valid = Object.keys(ds.columns).join(", ");
-    throw new SpecError(`A coluna ${column} (${what}) não existe em ${ds.name}. Colunas: ${valid}; eixos: ${VIRTUAL_KEYS.join(", ")}.`);
+    throw new SpecError("A coluna {coluna} ({uso}) não existe em {fonte}. Colunas: {validas}; eixos: {eixos}.", { coluna: column, uso: what, fonte: ds.name, validas: valid, eixos: VIRTUAL_KEYS.join(", ") }, ["uso"]);
   }
 }
 
@@ -103,66 +104,70 @@ function numericColumns(ds: Ds): string[] {
   return Object.keys(ds.columns).filter((c) => NUMERIC.test(typeOf(ds, c)));
 }
 
-function numericExpr(ds: Ds, column: string, treatments: string[]): { expr: string; guard?: string } {
-  checkColumn(ds, column, "medida");
-  if (isVirtual(column)) throw new SpecError(`${column} é um eixo de agrupamento, não uma medida.`);
+function numericExpr(ds: Ds, column: string, treatments: string[], tt: T): { expr: string; guard?: string } {
+  checkColumn(ds, column, msg("medida"));
+  if (isVirtual(column)) throw new SpecError("{coluna} é um eixo de agrupamento, não uma medida.", { coluna: column });
   const t = typeOf(ds, column);
   const yearText = t && !NUMERIC.test(t) && YEAR_NAME.test(column);
   if (t && !NUMERIC.test(t) && !yearText) {
-    throw new SpecError(
-      `A coluna ${column} é ${t}, não numérica. Colunas numéricas de ${ds.name}: ${numericColumns(ds).join(", ") || "nenhuma"}.`,
-    );
+    throw new SpecError("A coluna {coluna} é {tipo}, não numérica. Colunas numéricas de {fonte}: {colunas}.", {
+      coluna: column,
+      tipo: t,
+      fonte: ds.name,
+      colunas: numericColumns(ds).join(", ") || "-",
+    });
   }
   // Ano gravado como texto: converte e ignora o que não é número.
-  if (yearText) treatments.push(`${column} está em texto: valores que não são um ano foram ignorados.`);
+  if (yearText) treatments.push(tt("{coluna} está em texto: valores que não são um ano foram ignorados.", { coluna: column }));
   const expr = yearText ? `TRY_CAST(${col("b", column)} AS DOUBLE)` : `CAST(${col("b", column)} AS DOUBLE)`;
   if (YEAR_NAME.test(column)) {
-    treatments.push(`Anos de ${column} fora de ${MIN_YEAR} a ${new Date().getUTCFullYear() + 1} foram excluídos (erros de digitação).`);
+    treatments.push(tt("Anos de {coluna} fora de {de} a {ate} foram excluídos (erros de digitação).", { coluna: column, de: String(MIN_YEAR), ate: String(new Date().getUTCFullYear() + 1) }));
     return { expr, guard: `${expr} BETWEEN ${MIN_YEAR} AND ${new Date().getUTCFullYear() + 1}` };
   }
   return { expr };
 }
 
 function dateExpr(ds: Ds, column: string): string {
-  checkColumn(ds, column, "data");
+  checkColumn(ds, column, msg("data"));
   const t = typeOf(ds, column);
   return DATE.test(t) ? `CAST(${col("b", column)} AS DATE)` : `TRY_CAST(${col("b", column)} AS DATE)`;
 }
 
-function measureSql(ds: Ds, m: MeasureSpec, countExpr: string, treatments: string[]) {
+function measureSql(ds: Ds, m: MeasureSpec, countExpr: string, treatments: string[], tt: T) {
   const unitLabel = (u?: string) => (u === "meses" ? "meses" : u === "anos" ? "anos" : "dias");
+  const unitText = (u?: string) => (u === "meses" ? tt("meses") : u === "anos" ? tt("anos") : tt("dias"));
   let value: string;
   let guard: string | undefined;
   let name: string;
   let unit: string | undefined;
   if (m.op === "count") {
-    return { sql: countExpr, name: "registros", label: "Registros", unit: undefined };
+    return { sql: countExpr, name: "registros", label: tt("Registros"), unit: undefined };
   }
   if (m.op === "share") {
-    return { sql: `round(100.0 * ${countExpr} / sum(${countExpr}) OVER (), 2)`, name: "percentual", label: "% dos registros", unit: "%" };
+    return { sql: `round(100.0 * ${countExpr} / sum(${countExpr}) OVER (), 2)`, name: "percentual", label: tt("% dos registros"), unit: "%" };
   }
   if (m.duration) {
     const { from, to } = m.duration;
     const unitSql = m.duration.unit === "meses" ? "month" : m.duration.unit === "anos" ? "year" : "day";
     value = `date_diff('${unitSql}', ${dateExpr(ds, from)}, ${dateExpr(ds, to)})`;
     guard = `${value} >= 0`;
-    treatments.push(`Prazo de ${from} a ${to}: excluídos registros sem uma das datas ou com prazo negativo.`);
+    treatments.push(tt("Prazo de {de} a {ate}: excluídos registros sem uma das datas ou com prazo negativo.", { de: from, ate: to }));
     name = `prazo_${unitLabel(m.duration.unit)}`;
-    unit = unitLabel(m.duration.unit);
+    unit = unitText(m.duration.unit);
   } else if (m.age_from_year) {
-    const n = numericExpr(ds, m.age_from_year, treatments);
+    const n = numericExpr(ds, m.age_from_year, treatments, tt);
     value = `(year(current_date) - ${n.expr})`;
     guard = n.guard;
     name = "idade_anos";
-    unit = "anos";
+    unit = tt("anos");
   } else {
-    if (!m.column) throw new SpecError(`A medida ${m.op} precisa de column, duration ou age_from_year.`);
+    if (!m.column) throw new SpecError("A medida {op} precisa de column, duration ou age_from_year.", { op: m.op });
     if (m.op === "count_distinct") {
-      checkColumn(ds, m.column, "medida");
+      checkColumn(ds, m.column, msg("medida"));
       const expr = isVirtual(m.column) ? VIRTUAL[m.column].expr : col("b", m.column);
-      return { sql: `count(DISTINCT ${expr})`, name: `distintos_${alias(m.column)}`, label: `${m.column} distintos`, unit: undefined };
+      return { sql: `count(DISTINCT ${expr})`, name: `distintos_${alias(m.column)}`, label: tt("{coluna} distintos", { coluna: m.column }), unit: undefined };
     }
-    const n = numericExpr(ds, m.column, treatments);
+    const n = numericExpr(ds, m.column, treatments, tt);
     value = n.expr;
     guard = n.guard;
     name = alias(m.column);
@@ -178,18 +183,18 @@ function measureSql(ds: Ds, m: MeasureSpec, countExpr: string, treatments: strin
     max: `max(${value})${filter}`,
   };
   const sql = agg[m.op];
-  if (!sql) throw new SpecError(`Medida desconhecida: ${m.op}.`);
-  const opLabel: Record<string, string> = { sum: "soma", avg: "média", median: "mediana", p90: "percentil 90", min: "mínimo", max: "máximo" };
-  return { sql, name: `${m.op}_${name}`, label: `${opLabel[m.op]} de ${name.replace(/_/g, " ")}`, unit, nExpr: guard ? `count(*) FILTER (WHERE ${guard})` : undefined };
+  if (!sql) throw new SpecError("Medida desconhecida: {op}.", { op: m.op });
+  const opLabel: Record<string, string> = { sum: msg("soma"), avg: msg("média"), median: msg("mediana"), p90: msg("percentil 90"), min: msg("mínimo"), max: msg("máximo") };
+  return { sql, name: `${m.op}_${name}`, label: tt("{op} de {coluna}", { op: tt(opLabel[m.op]), coluna: name.replace(/_/g, " ") }), unit, nExpr: guard ? `count(*) FILTER (WHERE ${guard})` : undefined };
 }
 
 function filterSql(ds: Ds, a: string, f: FilterSpec, params: Query["params"]): string {
-  checkColumn(ds, f.column, "filtro");
+  checkColumn(ds, f.column, msg("filtro"));
   const expr = isVirtual(f.column) ? VIRTUAL[f.column].expr.replace(/\bb\./g, `${a}.`) : col(a, f.column);
   const t = isVirtual(f.column) ? "VARCHAR" : typeOf(ds, f.column);
   const text = `lower(CAST(${expr} AS VARCHAR))`;
   const need = (v: unknown) => {
-    if (v === undefined || v === null || v === "") throw new SpecError(`O filtro ${f.op} em ${f.column} precisa de value.`);
+    if (v === undefined || v === null || v === "") throw new SpecError("O filtro {op} em {coluna} precisa de value.", { op: f.op, coluna: f.column });
     return v as string | number;
   };
   switch (f.op) {
@@ -201,7 +206,7 @@ function filterSql(ds: Ds, a: string, f: FilterSpec, params: Query["params"]): s
       return `(${expr} IS NULL OR ${text} <> ?)`;
     case "in": {
       const values = (f.values ?? []).map((v) => String(v).toLowerCase());
-      if (values.length === 0 || values.length > 50) throw new SpecError(`O filtro in em ${f.column} precisa de 1 a 50 values.`);
+      if (values.length === 0 || values.length > 50) throw new SpecError("O filtro in em {coluna} precisa de 1 a 50 values.", { coluna: f.column });
       params.push(...values);
       return `${text} IN (${values.map(() => "?").join(", ")})`;
     }
@@ -260,8 +265,9 @@ export function addressColumn(concepts: Pick<Concept, "name" | "columns">[], dat
 export function buildSpecQuery(
   spec: QuerySpec,
   ds: Ds,
-  ctx: { other?: Ds; concepts: Pick<Concept, "name" | "columns">[] },
+  ctx: { other?: Ds; concepts: Pick<Concept, "name" | "columns">[]; lang?: Lang },
 ): BuiltQuery {
+  const tt = translator(ctx.lang ?? "pt");
   if (spec.measures.length === 0 || spec.measures.length > 4) throw new SpecError("Informe de 1 a 4 medidas.");
   const groups = spec.group_by ?? [];
   if (groups.length > 2) throw new SpecError("Agrupe por no máximo 2 colunas.");
@@ -278,15 +284,15 @@ export function buildSpecQuery(
 
   // Contagem por registro único: alvarás e licenças têm várias linhas por número (revisões).
   const countExpr = ds.idColumn ? `count(DISTINCT ${col("b", ds.idColumn)})` : "count(*)";
-  if (ds.idColumn) treatments.push(`Contagem por ${ds.idColumn} distinto (um registro por licença ou objeto).`);
+  if (ds.idColumn) treatments.push(tt("Contagem por {coluna} distinto (um registro por licença ou objeto).", { coluna: ds.idColumn }));
 
   // Agrupamentos
   const keys = groups.map((g) => {
-    checkColumn(ds, g, "agrupamento");
+    checkColumn(ds, g, msg("agrupamento"));
     used.add(g);
     if (isVirtual(g)) {
-      if (!ds.idColumn) throw new SpecError(`${ds.name} não está nos eixos comuns: agrupe por uma coluna do dataset.`);
-      return { expr: VIRTUAL[g].expr, name: g, label: VIRTUAL[g].label, role: VIRTUAL[g].role };
+      if (!ds.idColumn) throw new SpecError("{fonte} não está nos eixos comuns: agrupe por uma coluna do dataset.", { fonte: ds.name });
+      return { expr: VIRTUAL[g].expr, name: g, label: tt(VIRTUAL[g].label), role: VIRTUAL[g].role };
     }
     const t = typeOf(ds, g);
     const role: ColumnRole = DATE.test(t) ? "tempo" : "categoria";
@@ -296,7 +302,7 @@ export function buildSpecQuery(
   // Medidas
   const measures = spec.measures.map((m) => {
     for (const c of [m.column, m.duration?.from, m.duration?.to, m.age_from_year]) if (c) used.add(c);
-    return measureSql(ds, m, countExpr, treatments);
+    return measureSql(ds, m, countExpr, treatments, tt);
   });
   const names = new Set<string>();
   for (const m of measures) {
@@ -309,32 +315,32 @@ export function buildSpecQuery(
     used.add(f.column);
     where.push(filterSql(ds, "b", f, wParams));
   }
-  if ((spec.from || spec.to) && !ds.idColumn) throw new SpecError(`${ds.name} não tem data de evento: filtre pelas colunas.`);
+  if ((spec.from || spec.to) && !ds.idColumn) throw new SpecError("{fonte} não tem data de evento: filtre pelas colunas.", { fonte: ds.name });
   periodSql("b", spec.from, spec.to, where, wParams);
 
   // Cruzamento
   if (spec.cross) {
     const o = ctx.other;
-    if (!o || o.name !== spec.cross.dataset) throw new SpecError(`Dataset de cruzamento desconhecido: ${spec.cross.dataset}.`);
+    if (!o || o.name !== spec.cross.dataset) throw new SpecError("Dataset de cruzamento desconhecido: {fonte}.", { fonte: spec.cross.dataset });
     if (o.name === ds.name) throw new SpecError("O cruzamento precisa de outro dataset.");
     const oParams: Query["params"] = [];
     const oWhere: string[] = [];
     for (const f of spec.cross.filters ?? []) oWhere.push(filterSql(o, "o", f, oParams));
-    if ((spec.cross.from || spec.cross.to) && !o.idColumn) throw new SpecError(`${o.name} não tem data de evento.`);
+    if ((spec.cross.from || spec.cross.to) && !o.idColumn) throw new SpecError("{fonte} não tem data de evento.", { fonte: o.name });
     periodSql("o", spec.cross.from, spec.cross.to, oWhere, oParams);
     let match: string;
     if (spec.cross.by === "endereco") {
       const a = addressColumn(ctx.concepts, ds.name);
       const b = addressColumn(ctx.concepts, o.name);
       if (!a || !b) {
-        throw new SpecError(`Cruzamento por endereço só entre datasets com ponto de endereço (${a ? o.name : ds.name} não tem). Use ward ou celula_h3.`);
+        throw new SpecError("Cruzamento por endereço só entre datasets com ponto de endereço ({fonte} não tem). Use ward ou celula_h3.", { fonte: a ? o.name : ds.name });
       }
       match = `TRY_CAST(${col("o", b)} AS BIGINT) = TRY_CAST(${col("b", a)} AS BIGINT)`;
-      treatments.push(`Cruzamento por ponto de endereço: ${ds.name}.${a} = ${o.name}.${b}.`);
+      treatments.push(tt("Cruzamento por ponto de endereço: {a} = {b}.", { a: `${ds.name}.${a}`, b: `${o.name}.${b}` }));
     } else {
       if (!ds.idColumn || !o.idColumn) throw new SpecError("Cruzamento por ward ou célula só entre datasets nos eixos comuns.");
       match = spec.cross.by === "ward" ? "o._ward = b._ward" : "o._h3 = b._h3";
-      treatments.push(`Cruzamento por ${spec.cross.by === "ward" ? "ward" : "célula H3"}, pelo núcleo de eventos.`);
+      treatments.push(spec.cross.by === "ward" ? tt("Cruzamento por ward, pelo núcleo de eventos.") : tt("Cruzamento por célula H3, pelo núcleo de eventos."));
     }
     // O CTE "outro" vem antes da consulta principal: seus parâmetros entram em seguida aos da base.
     ctes.push(`outro AS (SELECT * FROM (${baseRelation(o, "o", params)}) o${oWhere.length ? ` WHERE ${oWhere.join(" AND ")}` : ""})`);
@@ -367,8 +373,12 @@ FROM base b${where.length ? `\nWHERE ${where.join(" AND ")}` : ""}${groupBy}`;
       area.role === "ward"
         ? `n.unit_type = 'ward' AND n.ward = r.${quoteIdent(area.name)}`
         : `n.unit_type = 'h3_9' AND lower(hex(n.h3_9)) = r.${quoteIdent(area.name)}`;
-    rate = { name: `${measures[0].name}_${spec.normalize}`, label: `${measures[0].label} ${NORMALIZER_LABEL[spec.normalize]}` };
-    treatments.push(`${measures[0].label} dividido(a) por ${spec.normalize} de cada ${area.role === "ward" ? "ward" : "célula"}.`);
+    rate = { name: `${measures[0].name}_${spec.normalize}`, label: `${measures[0].label} ${tt(NORMALIZER_LABEL[spec.normalize])}` };
+    treatments.push(
+      area.role === "ward"
+        ? tt("{medida} dividido(a) por {normalizador} de cada ward.", { medida: measures[0].label, normalizador: spec.normalize })
+        : tt("{medida} dividido(a) por {normalizador} de cada célula.", { medida: measures[0].label, normalizador: spec.normalize }),
+    );
     const order = timeKey ? "1" : `${quoteIdent(rate.name)} DESC NULLS LAST, 1`;
     sql = `WITH ${ctes.join(",\n")},
 res AS (${main})
@@ -390,9 +400,9 @@ LIMIT ${limit}`;
     columns: [
       ...keys.map((k) => ({ name: k.name, label: k.label, role: k.role })),
       ...measures.map((m) => ({ name: m.name, label: m.label, role: "medida" as const, unit: m.unit })),
-      ...(hasCount ? [] : [{ name: "registros", label: "Registros", role: "medida" as const }]),
-      ...(guarded ? [{ name: "linhas_no_calculo", label: "Linhas no cálculo", role: "medida" as const }] : []),
-      ...(rate ? [{ name: rate.name, label: rate.label, role: "medida" as const, unit: "taxa" }] : []),
+      ...(hasCount ? [] : [{ name: "registros", label: tt("Registros"), role: "medida" as const }]),
+      ...(guarded ? [{ name: "linhas_no_calculo", label: tt("Linhas no cálculo"), role: "medida" as const }] : []),
+      ...(rate ? [{ name: rate.name, label: rate.label, role: "medida" as const, unit: tt("taxa") }] : []),
     ],
     treatments: [...new Set(treatments)],
     usedColumns: [...used].filter((c) => !isVirtual(c)),

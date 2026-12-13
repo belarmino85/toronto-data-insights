@@ -1,10 +1,10 @@
 import { connection, type NextRequest } from "next/server";
 
-import { getCatalog, getCatalogFor } from "@/lib/catalog";
+import { getCatalog, getCatalogFor, localizeCatalog } from "@/lib/catalog";
 import type { ArtifactColumns } from "@/lib/study/artifact";
 import { clientIp, jsonError, rateLimited } from "@/lib/http/guard";
 import type { Ficha } from "@/lib/chat/fontes";
-import { langFromHeaders, translator } from "@/lib/i18n";
+import { isLang, langFromHeaders, translator, type Lang } from "@/lib/i18n";
 
 /**
  * Fontes que podem entrar no estudo, com os dados da ficha de cada uma, sem LLM.
@@ -13,8 +13,8 @@ import { langFromHeaders, translator } from "@/lib/i18n";
  */
 const NUMERIC = /^(BIGINT|INTEGER|SMALLINT|TINYINT|UBIGINT|UINTEGER|USMALLINT|HUGEINT|DOUBLE|FLOAT|REAL|DECIMAL)/;
 
-async function columnsOf(name: string): Promise<ArtifactColumns | null> {
-  const catalog = await getCatalogFor([name]);
+async function columnsOf(name: string, lang: Lang): Promise<ArtifactColumns | null> {
+  const catalog = await getCatalogFor([name], lang);
   const d = catalog.facts.find((x) => x.name === name);
   if (!d) return null;
   const axis = new Set(d.axisColumns);
@@ -31,17 +31,20 @@ async function columnsOf(name: string): Promise<ArtifactColumns | null> {
 }
 
 export async function GET(req: NextRequest) {
-  const t = translator(langFromHeaders(req.headers));
+  // A resposta fica em cache público: o idioma vem na URL (?lang=), não só no cabeçalho.
+  const q = req.nextUrl.searchParams.get("lang");
+  const lang = isLang(q) ? q : langFromHeaders(req.headers);
+  const t = translator(lang);
   await connection();
   if (rateLimited(`fontes:${clientIp(req)}`, 60)) return jsonError(429, t("Muitas consultas."));
   try {
     const dataset = req.nextUrl.searchParams.get("dataset");
     if (dataset !== null) {
-      const cols = await columnsOf(dataset);
+      const cols = await columnsOf(dataset, lang);
       if (!cols) return jsonError(404, t("Fonte desconhecida."));
       return Response.json({ ok: true, colunas: cols }, { headers: { "cache-control": "public, max-age=3600" } });
     }
-    const catalog = await getCatalog();
+    const catalog = localizeCatalog(await getCatalog(), lang);
     const fontes: Ficha[] = catalog.facts.map((d) => ({
       name: d.name,
       title: d.title,

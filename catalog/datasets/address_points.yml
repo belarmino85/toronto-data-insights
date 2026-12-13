@@ -28,3 +28,57 @@ columns:
     description: "Longitude do endereço."
   h3_9:
     description: "Célula H3 resolução 9 do endereço."
+# Textos em inglês e francês (idiomas oficiais do Canadá); nomes de colunas e valores da fonte não se traduzem.
+i18n:
+  en:
+    title: Municipal address points
+    description: The City's official address repository, with coordinates, ward and street segment. Used to locate building permits and road cuts.
+    columns:
+      address_point_id:
+        description: Identifier of the official address; it is the geo_id of building permits and of part of the road cuts.
+      centreline_id:
+        description: Street segment in front of the address (toronto_centreline).
+      address_full:
+        description: Full address, e.g. 28 Gibson Ave.
+      linear_name_full:
+        description: Street name with its type, e.g. Yonge St.
+      ward:
+        description: Ward of the address, two-digit text (01 to 25). It is the source of the common ward axis.
+      ward_name:
+        description: Name of the ward.
+      lat:
+        description: Latitude of the address.
+      lon:
+        description: Longitude of the address.
+      h3_9:
+        description: H3 resolution 9 cell of the address.
+    keywords:
+    - address
+    - addresses
+    - address point
+  fr:
+    title: Points d'adresse municipaux
+    description: Répertoire officiel des adresses de la Ville, avec coordonnées, quartier et tronçon de rue. Sert à localiser les permis de construire et les coupes de chaussée.
+    columns:
+      address_point_id:
+        description: Identifiant de l'adresse officielle; c'est le geo_id des permis de construire et d'une partie des coupes de chaussée.
+      centreline_id:
+        description: Tronçon de rue devant l'adresse (toronto_centreline).
+      address_full:
+        description: Adresse complète, p. ex. 28 Gibson Ave.
+      linear_name_full:
+        description: Nom de la rue avec son type, p. ex. Yonge St.
+      ward:
+        description: Quartier de l'adresse, texte à deux chiffres (01 à 25). C'est l'origine de l'axe commun ward.
+      ward_name:
+        description: Nom du quartier.
+      lat:
+        description: Latitude de l'adresse.
+      lon:
+        description: Longitude de l'adresse.
+      h3_9:
+        description: Cellule H3 de résolution 9 de l'adresse.
+    keywords:
+    - adresse
+    - adresses
+    - point d adresse

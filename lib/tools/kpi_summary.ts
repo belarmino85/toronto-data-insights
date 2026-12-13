@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { Lang } from "../i18n/index.ts";
+
 import { tool } from "ai";
 import { z } from "zod";
 
@@ -29,7 +31,7 @@ export function shiftYears(date: string, years: number): string {
   return date === periodEnd(date.slice(0, 7)) ? periodEnd(shifted.slice(0, 7)) : shifted;
 }
 
-export function makeKpiSummary(catalog: Catalog) {
+export function makeKpiSummary(catalog: Catalog, lang: Lang = "pt") {
   return tool({
     description:
       "Número-resumo de uma métrica num período (cidade ou ward), com comparação ao mesmo período " +
@@ -76,7 +78,7 @@ export function makeKpiSummary(catalog: Catalog) {
         previous: hasPrev ? { ...prevRange, value: prevValue } : null,
         changePct: hasPrev && prevValue ? ((value - prevValue) / prevValue) * 100 : null,
         topWard,
-        caveats: caveats(info),
+        caveats: caveats(info, lang),
       };
     },
   });

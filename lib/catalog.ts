@@ -3,6 +3,10 @@ import "server-only";
 import { runReadOnlyQuery, loadStudySources } from "./db/connection.ts";
 import { getStudyManifest } from "./db/study.ts";
 import { studyDatasetInfo } from "./db/study_sql.ts";
+import { localizeCatalog } from "./i18n/catalog.ts";
+import { I18nError, type Lang, type Vars } from "./i18n/index.ts";
+
+export { localizeCatalog };
 
 /**
  * Catálogo lido do banco (tabela catalog_datasets, gerada dos manifestos).
@@ -42,8 +46,20 @@ export type DatasetInfo = {
   columnTypes: Record<string, string>;
   notes: string[];
   refresh: string | null;
-  /** termos que indicam que uma pergunta usa a fonte (manifesto, campo keywords) */
+  /** termos que indicam que uma pergunta usa a fonte (manifesto, campo keywords, nos três idiomas) */
   keywords: string[];
+  /** textos traduzidos (manifesto, bloco i18n); o que faltar fica em português */
+  i18n?: Partial<Record<Exclude<Lang, "pt">, DatasetText>>;
+};
+
+/** Textos de uma fonte num idioma (bloco i18n do manifesto). */
+export type DatasetText = {
+  title?: string;
+  description?: string;
+  coverage_notes?: string[];
+  refresh?: string;
+  columns?: Record<string, Partial<Pick<ColumnInfo, "description" | "values" | "caveat">>>;
+  keywords?: string[];
 };
 
 export type ColumnInfo = {
@@ -62,6 +78,7 @@ export type Concept = {
   description: string;
   howToCross: string;
   columns: { dataset: string; column: string; format: string }[];
+  i18n?: Partial<Record<Exclude<Lang, "pt">, { title?: string; description?: string; how_to_cross?: string }>>;
 };
 
 export type Catalog = {
@@ -84,6 +101,7 @@ type Manifest = {
   coverage_notes?: string[];
   refresh?: string;
   keywords?: string[];
+  i18n?: DatasetInfo["i18n"];
 };
 
 let catalogPromise: Promise<Catalog> | null = null;
@@ -133,16 +151,23 @@ async function loadCatalog(): Promise<Catalog> {
       columnTypes: typesOf(String(r.name)),
       notes: m.coverage_notes ?? [],
       refresh: m.refresh ?? null,
-      keywords: m.keywords ?? [],
+      // Termos dos três idiomas: a busca e as sugestões de fonte valem em qualquer página.
+      keywords: [...new Set([...(m.keywords ?? []), ...(m.i18n?.en?.keywords ?? []), ...(m.i18n?.fr?.keywords ?? [])])],
+      i18n: m.i18n,
     };
   });
   const wards = await runReadOnlyQuery(
     "SELECT ward, min(ward_name) AS name FROM address_points WHERE ward IS NOT NULL GROUP BY ward ORDER BY ward",
   );
-  // Bancos anteriores aos conceitos não têm a tabela: o catálogo segue sem eles.
+  // Bancos anteriores aos conceitos não têm a tabela, e os anteriores às traduções não têm i18n:
+  // o catálogo segue sem eles.
   const concepts = await runReadOnlyQuery(
-    "SELECT name, title, description, how_to_cross, CAST(columns AS VARCHAR) AS columns FROM catalog_concepts ORDER BY name",
-  ).catch(() => ({ rows: [] as Record<string, unknown>[] }));
+    "SELECT name, title, description, how_to_cross, CAST(columns AS VARCHAR) AS columns, CAST(i18n AS VARCHAR) AS i18n FROM catalog_concepts ORDER BY name",
+  )
+    .catch(() =>
+      runReadOnlyQuery("SELECT name, title, description, how_to_cross, CAST(columns AS VARCHAR) AS columns FROM catalog_concepts ORDER BY name"),
+    )
+    .catch(() => ({ rows: [] as Record<string, unknown>[] }));
   // Fontes automáticas da camada Study: só as que o banco curado não tem. Sem o manifesto
   // (lakehouse fora do ar), o catálogo segue só com as curadas.
   const known = new Set(datasets.map((d) => d.name));
@@ -157,6 +182,7 @@ async function loadCatalog(): Promise<Catalog> {
       description: String(c.description),
       howToCross: String(c.how_to_cross),
       columns: JSON.parse(String(c.columns)) as Concept["columns"],
+      i18n: c.i18n ? (JSON.parse(String(c.i18n)) as Concept["i18n"]) : undefined,
     })),
     wards: wards.rows.map((w) => ({ ward: String(w.ward), name: String(w.name) })),
   };
@@ -173,8 +199,13 @@ export function getCatalog(): Promise<Catalog> {
 /**
  * Catálogo pronto para consultar as fontes pedidas: carrega as fontes Study entre elas (arquivos
  * no disco, views no banco do estudo) e completa as fichas com tipos de coluna e dimensões.
+ * Com `lang`, os textos vêm no idioma pedido (localizeCatalog).
  */
-export async function getCatalogFor(names: readonly string[]): Promise<Catalog> {
+export async function getCatalogFor(names: readonly string[], lang: Lang = "pt"): Promise<Catalog> {
+  return localizeCatalog(await loadFor(names), lang);
+}
+
+async function loadFor(names: readonly string[]): Promise<Catalog> {
   const catalog = await getCatalog();
   const study = catalog.facts.filter((d) => d.origin === "study" && names.includes(d.name));
   if (!study.length) return catalog;
@@ -205,9 +236,9 @@ export function referencedDatasets(value: unknown, out: string[] = [], depth = 0
   return out.slice(0, 10);
 }
 
-export class CatalogError extends Error {
-  constructor(message: string) {
-    super(message);
+export class CatalogError extends I18nError {
+  constructor(key: string, vars?: Vars) {
+    super(key, vars);
     this.name = "CatalogError";
   }
 }
@@ -220,16 +251,16 @@ export function resolveFact(
   dimension?: string,
 ): DatasetInfo {
   const info = catalog.facts.find((d) => d.name === dataset);
-  if (!info) throw new CatalogError(`Dataset desconhecido: ${dataset}.`);
+  if (!info) throw new CatalogError("Dataset desconhecido: {fonte}.", { fonte: dataset });
   if (metric && !(metric in info.metrics)) {
-    throw new CatalogError(
-      `A métrica ${metric} não existe em ${dataset}. Disponíveis: ${Object.keys(info.metrics).join(", ")}.`,
-    );
+    throw new CatalogError("A métrica {metrica} não existe em {fonte}. Disponíveis: {lista}.", { metrica: metric, fonte: dataset, lista: Object.keys(info.metrics).join(", ") });
   }
   if (dimension && !(dimension in info.dimensions)) {
-    throw new CatalogError(
-      `A dimensão ${dimension} não existe em ${dataset}. Disponíveis: ${Object.keys(info.dimensions).join(", ") || "nenhuma"}.`,
-    );
+    throw new CatalogError("A dimensão {dimensao} não existe em {fonte}. Disponíveis: {lista}.", {
+      dimensao: dimension,
+      fonte: dataset,
+      lista: Object.keys(info.dimensions).join(", ") || "-",
+    });
   }
   return info;
 }

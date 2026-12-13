@@ -259,12 +259,19 @@ O português do Brasil continua o idioma padrão até nova decisão. Por serem d
 - Mensagens de erro das rotas `/api/*` no idioma da página (cabeçalho `x-lang` ou o caminho do Referer).
 - Chat: o modelo responde no idioma da página, com os níveis de evidência traduzidos e a mesma proibição de linguagem causal. Respostas fixas (saudação, fora do escopo, sugestões iniciais) traduzidas. O filtro de escopo reconhece termos e cumprimentos em inglês e francês.
 
-### L2: o que falta para "por inteiro"
+### L2: textos do servidor, catálogo, busca e avaliação (concluída em 13/12/2026)
 
-- Textos gerados no servidor pelas ferramentas e pelo Analista: ressalvas, resumo e critérios da triagem, plano, revisão crítica e rótulos de séries. Hoje saem em português nas três versões; o plano é passar o idioma às ferramentas (`buildTools(catalog, lang)`).
-- Catálogo: títulos e descrições das fontes e notas de colunas em francês e português, com tradução revisada e sinalizada.
-- Busca do catálogo e sugestão de fontes com termos em inglês e francês.
-- Avaliação: perguntas de `eval/` em inglês e francês.
+- Ferramentas e Analista recebem o idioma da página (`buildTools(catalog, lang)`, `evaluateTriage(..., lang)`, `buildPlan(..., lang)`, `runStudy(..., { lang })`, `buildSpecQuery(..., { lang })`, `suggestNext(..., lang)`): ressalvas, detalhes e resumo da triagem, ficha "Entendi assim", exigências, plano (método, unidade, amostra, correções, riscos), regras de apresentação, ressalvas e avisos do estudo, rótulos e tratamentos da consulta estruturada e sugestões de próximo passo saem em inglês ou francês. O que vai só para o modelo (descrições das ferramentas, instrução `next`) continua em português.
+- Erros mostrados ao usuário estendem `I18nError` (`TableError`, `SpecError`, `PlanError`, `StudyError`, `CatalogError`): `message` em português para o modelo e os logs, `in(lang)` na rota.
+- Catálogo: bloco `i18n` (en, fr) nos manifestos, validado por `catalog/schema.json` e por `ingestion/catalog.py` (mesmas colunas, valores e número de ressalvas); títulos dos conceitos em `catalog/concepts.yml` (coluna `i18n` em `catalog_concepts`). `localizeCatalog(catalog, lang)` aplica as traduções; as fontes da camada Study ganham os textos gerados nos três idiomas. Os textos novos só chegam à produção depois de reconstruir o banco (workflow de ingestão); até lá, o catálogo aparece em português.
+- Busca: os termos de sugestão de fontes somam os `keywords` dos três idiomas; a busca do catálogo do portal entende sinônimos em francês e plurais em inglês.
+- Detecção de pergunta causal, de previsão e de associação (rede de segurança da triagem) em inglês e francês.
+- Avaliação: `eval/questions.en.yml` e `eval/questions.fr.yml` (as mesmas 34 perguntas e vereditos); `npm run eval -- --lang en|fr`.
+
+Fica em aberto:
+
+- Títulos das fontes automáticas da camada Study vêm do manifesto do lakehouse, só em português. Traduzi-los pede título em inglês e francês no manifesto publicado pelo `toronto-infrastructure-lakehouse`.
+- O catálogo do portal (`public/catalogo.json`, 557 itens) segue em inglês, a língua da fonte, nas três versões.
 
 Código novo deve passar todo texto de interface pelo dicionário e todo número ou data pelos formatadores do idioma.
 

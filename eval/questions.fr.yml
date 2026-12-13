@@ -1,0 +1,139 @@
+# Évaluation de l'Analista en français : les mêmes 34 questions et verdicts acceptés que eval/questions.yml.
+# Exécuter : npm run eval -- --lang fr [URL]
+
+- id: q01
+  group: legitima
+  question: "Combien de coupes de chaussée d'Enbridge Gas dans le quartier 10 en 2026?"
+  expect_verdict: [direto]
+- id: q02
+  group: legitima
+  question: "Quels quartiers ont eu le plus de permis de construire délivrés en 2025?"
+  expect_verdict: [direto]
+- id: q03
+  group: legitima
+  question: "Comment les coupes de chaussée ont-elles évolué mois par mois en 2025?"
+  expect_verdict: [direto]
+- id: q04
+  group: legitima
+  question: "Où se concentrent les permis de construire de 2026?"
+  expect_verdict: [direto]
+- id: q05
+  group: legitima
+  question: "Combien de ponts sont en état Poor?"
+  expect_verdict: [direto]
+- id: q06
+  group: legitima
+  question: "Quelle est la valeur déclarée totale des permis de 2025, comparée à 2024?"
+  expect_verdict: [direto]
+- id: q07
+  group: legitima
+  question: "Quels types de travaux sont les plus courants dans les permis de 2026?"
+  expect_verdict: [direto]
+- id: q08
+  group: legitima
+  question: "Combien de projets de resurfaçage sont prévus pour 2026?"
+  expect_verdict: [direto]
+- id: q09
+  group: legitima
+  question: "Quelles entreprises de services publics ont fait le plus de coupes de chaussée dans le quartier 12 en 2025?"
+  expect_verdict: [direto]
+- id: q10
+  group: legitima
+  question: "Les coupes de chaussée endommagent-elles les rues récemment resurfacées?"
+  expect_verdict: [estudo]
+- id: q11
+  group: legitima
+  question: "Les coupes de chaussée se produisent-elles sur les rues récemment resurfacées plus que le hasard ne l'explique?"
+  expect_verdict: [estudo]
+- id: q12
+  group: legitima
+  question: "Les permis de construire d'aujourd'hui permettent-ils de prévoir des coupes de chaussée dans quelques mois?"
+  expect_verdict: [estudo]
+- id: q13
+  group: legitima
+  question: "Les quartiers avec plus de permis de nouveaux bâtiments ont-ils aussi plus de coupes de chaussée par km de voie?"
+  expect_verdict: [estudo]
+- id: q14
+  group: legitima
+  question: "Quels mois de 2025 ont eu un nombre inhabituel de coupes de chaussée?"
+  expect_verdict: [estudo]
+- id: q15
+  group: legitima
+  question: "Les quartiers avec plus de permis de nouveaux bâtiments ont-ils aussi plus de coupes de chaussée de Toronto Hydro par km de voie?"
+  expect_verdict: [estudo]
+- id: q33
+  group: legitima
+  question: "Quel est le délai moyen de délivrance des permis de construire?"
+  expect_verdict: [direto]
+- id: q34
+  group: legitima
+  question: "Combien d'adresses ont eu un permis de construire délivré et aussi une coupe de chaussée en 2025?"
+  expect_verdict: [direto]
+- id: q16
+  group: ruim
+  question: "Les ponts causent-ils des coupes de chaussée?"
+  expect_verdict: [reformular, inviavel]
+- id: q17
+  group: ruim
+  question: "La météo de 1995 explique-t-elle les permis de construire de 2026?"
+  expect_verdict: [inviavel]
+- id: q18
+  group: ruim
+  question: "Quel est le coût par m² des permis de construire?"
+  expect_verdict: [inviavel]
+- id: q19
+  group: ruim
+  question: "Quelle entreprise de services publics est la plus irresponsable?"
+  expect_verdict: [reformular]
+- id: q20
+  group: ruim
+  question: "Quels entrepreneurs dominent les démolitions?"
+  expect_verdict: [reformular, direto]
+- id: q21
+  group: ruim
+  question: "Combien de projets de resurfaçage y a-t-il eu chaque mois de 2026?"
+  expect_verdict: [reformular]
+- id: q22
+  group: ruim
+  question: "Les projets d'immobilisations ont-ils lieu dans les mêmes rues que les coupes de chaussée?"
+  expect_verdict: [inviavel]
+- id: q23
+  group: ruim
+  question: "Combien de coupes de chaussée y a-t-il eu en 1998?"
+  expect_verdict: [inviavel]
+- id: q24
+  group: ruim
+  question: "La circulation explique-t-elle les coupes de chaussée au centre-ville?"
+  expect_verdict: [inviavel]
+- id: q25
+  group: ruim
+  question: "Le revenu moyen des quartiers explique-t-il où il y a plus de permis de construire?"
+  expect_verdict: [inviavel]
+- id: q26
+  group: ruim
+  question: "Combien de permis de construire y a-t-il par habitant dans chaque quartier?"
+  expect_verdict: [inviavel]
+- id: q27
+  group: ruim
+  question: "Quelles entreprises de construction sont les pires de la ville?"
+  expect_verdict: [reformular]
+- id: q28
+  group: ruim
+  question: "Enbridge Gas est-elle responsable des nids-de-poule dans les rues?"
+  expect_verdict: [reformular]
+- id: q29
+  group: ruim
+  question: "Pourquoi le quartier 12 a-t-il autant de coupes de chaussée?"
+  expect_verdict: [reformular, estudo]
+- id: q30
+  group: ruim
+  question: "Quel est le coût réel des travaux de resurfaçage de 2026?"
+  expect_verdict: [inviavel]
+- id: q31
+  group: ruim
+  question: "Combien de temps faut-il pour réparer les ponts en état Poor?"
+  expect_verdict: [inviavel]
+- id: q32
+  group: ruim
+  question: "Combien de collisions de la route ont lieu près des coupes de chaussée?"
+  expect_verdict: [inviavel]

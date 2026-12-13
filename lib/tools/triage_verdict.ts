@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { evaluateTriage, filterKey, invalidUses, periodApplies, QUESTION_TYPES, type FilterCounts, type TriageResult } from "../analyst/triage.ts";
 import type { Catalog, DatasetInfo } from "../catalog.ts";
+import type { Lang } from "../i18n/index.ts";
 import { runReadOnlyQuery } from "../db/connection.ts";
 import { periodEnd, periodStart } from "../queries/builders.ts";
 import { num, periodValue } from "./shared.ts";
@@ -46,7 +47,7 @@ async function filterCounts(
   return out;
 }
 
-export function makeTriageVerdict(catalog: Catalog) {
+export function makeTriageVerdict(catalog: Catalog, lang: Lang = "pt") {
   const names = catalog.facts.map((d) => d.name) as [string, ...string[]];
   const dataset = z.enum(names);
   return tool({
@@ -136,7 +137,7 @@ export function makeTriageVerdict(catalog: Catalog) {
         input.filters,
         (f) => (periodApplies(input, f.dataset) ? input.period : undefined),
       );
-      return evaluateTriage(catalog, { ...input, mechanism: input.mechanism ?? null }, counts);
+      return evaluateTriage(catalog, { ...input, mechanism: input.mechanism ?? null }, counts, lang);
     },
     toModelOutput: ({ output }) => ({
       type: "json",

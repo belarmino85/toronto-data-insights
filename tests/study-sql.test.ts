@@ -4,6 +4,7 @@ import { describe, it } from "node:test";
 
 import { scopeCatalog } from "../lib/chat/fontes.ts";
 import type { Catalog, DatasetInfo } from "../lib/catalog.ts";
+import { localizeCatalog } from "../lib/i18n/catalog.ts";
 import {
   eventsSelect,
   exposedColumns,
@@ -141,5 +142,47 @@ describe("estudo sem fontes escolhidas", () => {
     const catalog: Catalog = { datasets: [curated, study], facts: [curated, study], concepts: [], wards: [] };
     assert.deepEqual(scopeCatalog(catalog, null).facts.map((d) => d.name), ["cuts"]);
     assert.deepEqual(scopeCatalog(catalog, ["fire_incidents"]).facts.map((d) => d.name), ["fire_incidents"]);
+  });
+});
+
+describe("idiomas: catálogo", () => {
+  it("fonte Study traz os textos gerados em inglês e francês", () => {
+    const fire = studyDatasetInfo(parseStudyManifest(raw)[0]);
+    assert.match(fire.description, /^Dataset do Portal de Dados Abertos de Toronto \(fire-incidents\)/);
+    assert.match(fire.i18n!.en!.description!, /^Dataset from the Toronto Open Data Portal \(fire-incidents\)/);
+    assert.equal(fire.i18n!.fr!.coverage_notes!.length, fire.notes.length);
+    const en = localizeCatalog({ datasets: [fire], facts: [fire], concepts: [], wards: [] }, "en");
+    assert.equal(en.facts[0].refresh, "checked three times a day in the lakehouse");
+    assert.equal(en.facts[0].name, fire.name);
+    assert.deepEqual(en.facts[0].metrics, fire.metrics);
+  });
+
+  it("manifesto: título, ressalvas e dicionário traduzidos; o que falta fica em português", () => {
+    const base = studyDatasetInfo(parseStudyManifest(raw)[0]);
+    const d: DatasetInfo = {
+      ...base,
+      name: "bridges",
+      title: "Pontes",
+      notes: ["Nota."],
+      columns: { condition_class: { description: "Condição.", values: { Good: "boa", Poor: "ruim" }, caveat: "Poucos." }, str_id: { description: "Identificador." } },
+      i18n: { fr: { title: "Ponts", coverage_notes: ["Note."], columns: { condition_class: { description: "État.", values: { Good: "bon" } } } } },
+    };
+    const catalog: Catalog = {
+      datasets: [d],
+      facts: [d],
+      concepts: [{ name: "lugar", title: "Lugar (célula H3)", description: "", howToCross: "", columns: [], i18n: { fr: { title: "Lieu (cellule H3)" } } }],
+      wards: [],
+      outside: [{ name: "bridges", title: "Pontes", keywords: [] }],
+    };
+    const fr = localizeCatalog(catalog, "fr");
+    assert.equal(fr.facts[0].title, "Ponts");
+    assert.deepEqual(fr.facts[0].notes, ["Note."]);
+    assert.deepEqual(fr.facts[0].columns.condition_class, { description: "État.", values: { Good: "bon", Poor: "ruim" }, caveat: "Poucos." });
+    assert.equal(fr.facts[0].columns.str_id.description, "Identificador.");
+    assert.equal(fr.concepts[0].title, "Lieu (cellule H3)");
+    assert.equal(fr.outside![0].title, "Ponts");
+    assert.equal(localizeCatalog(catalog, "en").facts[0].title, "Pontes");
+    assert.equal(localizeCatalog(catalog, "pt"), catalog);
+    assert.equal(catalog.facts[0].title, "Pontes");
   });
 });

@@ -90,7 +90,10 @@ export const LENTES: { id: string; label: string; temas: string[]; termos?: RegE
   { id: "moradia", label: "Moradia e licenças", temas: ["Permits and licences"], termos: /\b(housing|rental|apartment|zoning|development|building)/i },
 ];
 
-/** Termos em português que o catálogo (em inglês) não tem; cada um vira uma ou mais raízes em inglês. */
+/**
+ * Termos em português e em francês que o catálogo (em inglês) não tem; cada um vira uma ou mais
+ * raízes em inglês. Termos em inglês casam direto.
+ */
 const SINONIMOS: Record<string, string[]> = {
   incendio: ["fire"], bombeiro: ["fire"], ocorrencia: ["incident"], vala: ["cut"], valas: ["cut"], corte: ["cut"], cortes: ["cut"],
   alvara: ["permit"], alvaras: ["permit"], licenca: ["licen", "permit"], licencas: ["licen", "permit"], ponte: ["bridge"], pontes: ["bridge"],
@@ -114,8 +117,34 @@ const SINONIMOS: Record<string, string[]> = {
   turismo: ["touris"], cultura: ["cultur"], arte: ["art"], esporte: ["sport", "recreation"], lazer: ["recreation"], vacina: ["vaccin", "immuniz"],
   doenca: ["disease"], covid: ["covid"], tiro: ["shooting"], tiros: ["shooting"], arma: ["firearm", "shooting"], fiscalizacao: ["enforcement", "investigation"],
   infracao: ["violation"], infracoes: ["violation"], reclamacao: ["complaint", "311"], reclamacoes: ["complaint", "311"], solar: ["solar"],
+  // francês (sem acento, como a busca normaliza)
+  incendie: ["fire"], pompier: ["fire"], pompiers: ["fire"], coupe: ["cut"], coupes: ["cut"], tranchee: ["cut"], chaussee: ["road"],
+  permis: ["permit", "licen"], licence: ["licen"], pont: ["bridge"], ponts: ["bridge"], arbre: ["tree"], arbres: ["tree"], vol: ["theft"],
+  vols: ["theft"], collision: ["collision"], accident: ["collision"], accidents: ["collision"], circulation: ["traffic"], autobus: ["bus", "ttc"],
+  tramway: ["streetcar"], eau: ["water"], egout: ["sewer"], egouts: ["sewer"], drainage: ["drain", "storm"], parc: ["park"], parcs: ["park"],
+  ecole: ["school"], ecoles: ["school"], velo: ["bicycl", "cycl", "bike"], velos: ["bicycl", "cycl", "bike"], piste: ["cycl", "bike"],
+  trottoir: ["sidewalk"], trottoirs: ["sidewalk"], rue: ["street", "road"], voie: ["road", "street"], voies: ["road", "street"],
+  resurfacage: ["resurfac"], repavage: ["resurfac"], travaux: ["construction", "capital"], chantier: ["construction"], chantiers: ["construction"],
+  batiment: ["building"], batiments: ["building"], immeuble: ["building", "apartment"], immeubles: ["building", "apartment"], logement: ["housing", "residential"],
+  logements: ["housing", "residential"], loyer: ["rental", "rent"], location: ["rental"], sante: ["health"], recensement: ["census"],
+  quartier: ["neighbourhood", "ward"], quartiers: ["neighbourhood", "ward"], election: ["election"], elections: ["election"], budget: ["budget"],
+  dechets: ["waste", "garbage", "litter"], recyclage: ["recycl"], neige: ["snow"], climat: ["climate", "weather"], meteo: ["weather"], energie: ["energy"],
+  refuge: ["shelter"], refuges: ["shelter"], garderie: ["child care"], garderies: ["child care"], nourriture: ["food"], stationnement: ["parking"],
+  pieton: ["pedestrian"], pietons: ["pedestrian"], zonage: ["zoning"], impot: ["tax"], impots: ["tax"], taxe: ["tax"], emploi: ["employ"],
+  bibliotheque: ["library"], evenement: ["event"], evenements: ["event"], bruit: ["noise"], vitesse: ["speed"], feu: ["signal", "fire"],
+  feux: ["signal", "fire"], carrefour: ["intersection"], adresse: ["address"], adresses: ["address"], propriete: ["property"], entreprise: ["business"],
+  entreprises: ["business"], tourisme: ["touris"], vaccin: ["vaccin", "immuniz"], maladie: ["disease"], fusillade: ["shooting"], plainte: ["complaint", "311"],
+  plaintes: ["complaint", "311"], chien: ["dog"], chiens: ["dog"], plage: ["beach"], plages: ["beach"],
 };
-const STOP = new Set(["a", "o", "as", "os", "de", "da", "do", "das", "dos", "e", "em", "no", "na", "nos", "nas", "por", "para", "com", "sobre", "um", "uma", "dados", "dataset", "datasets", "toronto"]);
+const STOP = new Set([
+  // português
+  "a", "o", "as", "os", "de", "da", "do", "das", "dos", "e", "em", "no", "na", "nos", "nas", "por", "para", "com", "sobre", "um", "uma", "dados",
+  // inglês
+  "the", "of", "and", "in", "on", "for", "with", "about", "data", "an",
+  // francês
+  "le", "la", "les", "des", "du", "et", "en", "sur", "pour", "avec", "un", "une", "au", "aux", "donnees",
+  "dataset", "datasets", "toronto",
+]);
 
 export const normaliza = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -149,7 +178,9 @@ export function termos(q: string): string[][] {
     .map((w) => {
       // plural em português: "incendios" usa os sinônimos de "incendio", "colisoes" os de "colisao"
       const sing = [w, w.replace(/s$/, ""), w.replace(/oes$/, "ao"), w.replace(/es$/, "")].find((x) => SINONIMOS[x]);
-      return [w, ...(sing ? SINONIMOS[sing] : [])];
+      // plural em inglês, que casa direto com o catálogo: "trees" acha "Tree", "buses" acha "Bus"
+      const en = w.length > 3 && /s$/.test(w) && !/ss$/.test(w) ? [w.replace(/s$/, ""), ...(/[sxz]es$|ches$|shes$/.test(w) ? [w.replace(/es$/, "")] : [])] : [];
+      return [...new Set([w, ...en, ...(sing ? SINONIMOS[sing] : [])])];
     });
 }
 

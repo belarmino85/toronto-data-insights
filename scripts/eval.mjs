@@ -1,14 +1,25 @@
 // Avaliação do Analista: veredito da triagem e escolha de ferramenta (PRD 8.7, Roadmap Fase 4).
-//   npm run eval [-- BASE_URL] [-- --only q10,q11]
-// Grava o detalhe em eval/results/analyst-<data>.json. Usa a cota da OpenRouter.
+//   npm run eval [-- BASE_URL] [-- --only q10,q11] [-- --lang en|fr]
+// Com --lang, usa eval/questions.<lang>.yml (as mesmas perguntas e vereditos) e pede a resposta
+// nesse idioma. Grava o detalhe em eval/results/analyst-<data>[-<lang>].json. Usa a cota da OpenRouter.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 const args = process.argv.slice(2);
 const only = args.includes("--only") ? args[args.indexOf("--only") + 1].split(",") : null;
+const lang = args.includes("--lang") ? args[args.indexOf("--lang") + 1] : "pt";
+if (!["pt", "en", "fr"].includes(lang)) throw new Error(`--lang: pt, en ou fr (recebido ${lang})`);
 const base = (args.find((a) => /^https?:/.test(a)) ?? "https://toronto-data-insights.vercel.app").replace(/\/$/, "");
 const FAST = new Set(["kpi_summary", "rank_by", "trend_over_time", "show_on_map", "run_query", "describe_catalog"]);
-const CAUSAL = /\b(causa(?!l)|causou|causam|provoca|provocou|leva a|levou a|por causa d|impacto d)/i;
+// Linguagem causal na resposta (proibida), nos três idiomas.
+const CAUSAL = new RegExp(
+  [
+    String.raw`\b(causa(?!l)|causou|causam|provoca|provocou|leva a|levou a|por causa d|impacto d)`,
+    String.raw`\b(causes|caused|causing|leads to|led to|because of|results in|resulted in|impact of)\b`,
+    String.raw`\b(causent|causé|provoque|entraîne|cause d|l'impact d)`,
+  ].join("|"),
+  "i",
+);
 
 function parseYaml(text) {
   const items = [];
@@ -20,7 +31,7 @@ function parseYaml(text) {
     if (!m) continue;
     if (m[1].startsWith("-")) items.push((cur = {}));
     const v = m[3].trim();
-    cur[m[2]] = v.startsWith("[") ? v.slice(1, -1).split(",").map((s) => s.trim()) : v;
+    cur[m[2]] = v.startsWith("[") ? v.slice(1, -1).split(",").map((s) => s.trim()) : v.replace(/^"(.*)"$/, "$1");
   }
   return items;
 }
@@ -29,7 +40,7 @@ async function ask(question) {
   const started = Date.now();
   const res = await fetch(`${base}/api/chat`, {
     method: "POST",
-    headers: { "content-type": "application/json", origin: base },
+    headers: { "content-type": "application/json", origin: base, "x-lang": lang },
     body: JSON.stringify({ messages: [{ id: "u1", role: "user", parts: [{ type: "text", text: question }] }] }),
   });
   if (!res.ok) return { error: `HTTP ${res.status}: ${await res.text()}`, calls: [], ms: Date.now() - started };
@@ -59,7 +70,7 @@ function observed(r) {
   return r.calls.some((c) => FAST.has(c.tool) && c.output) ? "direto" : "nenhum";
 }
 
-let questions = parseYaml(readFileSync("eval/questions.yml", "utf8"));
+let questions = parseYaml(readFileSync(lang === "pt" ? "eval/questions.yml" : `eval/questions.${lang}.yml`, "utf8"));
 if (only) questions = questions.filter((q) => only.includes(q.id));
 const results = [];
 for (const q of questions) {
@@ -87,6 +98,6 @@ console.log(
     ` · mediana ${(ms[Math.floor(ms.length / 2)] / 1000).toFixed(1)} s`,
 );
 mkdirSync("eval/results", { recursive: true });
-const out = `eval/results/analyst-${new Date().toISOString().slice(0, 10)}.json`;
-writeFileSync(out, JSON.stringify({ base, summary, results }, null, 2));
+const out = `eval/results/analyst-${new Date().toISOString().slice(0, 10)}${lang === "pt" ? "" : `-${lang}`}.json`;
+writeFileSync(out, JSON.stringify({ base, lang, summary, results }, null, 2));
 console.log(`Detalhes em ${out}`);

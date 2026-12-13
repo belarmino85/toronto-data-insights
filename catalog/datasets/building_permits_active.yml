@@ -126,3 +126,209 @@ columns:
     description: "Construtora ou responsável pela obra. Atributo builder."
     caveat: "Preenchido em 5,4% dos alvarás: não representa o conjunto. Pode conter nome de pessoa física."
 keywords: [alvara, licenca de construcao, licencas de construcao, building permit, construcao, construir, demolicao, moradia, obra nova, construtora]
+# Textos em inglês e francês (idiomas oficiais do Canadá); nomes de colunas e valores da fonte não se traduzem.
+i18n:
+  en:
+    title: Active building permits
+    description: Building permits in progress in the City of Toronto, with type of work, use, declared value and application and issue dates.
+    refresh: daily (observed between 10:18 and 11:42 UTC)
+    coverage_notes:
+    - '185,222 rows in the source, 164,331 distinct permits: each revision is a row; cleaning keeps only the latest revision.'
+    - est_const_cost is the value declared by the applicant (text, with invalid values and many zeros), not the real cost.
+    - 'builder_name is filled in only 5.4% of permits (measured on 12/12/2026, after keeping only the latest revision): builder rankings are not representative.'
+    - '91.0% of permits located by address point (measured on 11/12/2026, after keeping only the latest revision): 3.1% without geo_id and 5.9% with a geo_id missing from address_points, probably retired addresses.'
+    columns:
+      permit_num:
+        description: 'Permit number; identifies the permit. The suffix indicates the technical area: BLD building, PLB plumbing, HVA heating and ventilation, DEM demolition, among others.'
+      revision_num:
+        description: Revision number of the permit kept after cleaning (00 is the original version; cleaning keeps only the latest).
+      permit_type:
+        description: Type of permit, e.g. Small Residential Projects, Plumbing(PS), New Building, Demolition Folder (DM).
+      work:
+        description: Nature of the work, e.g. Interior Alterations, New Building, Addition(s), Building Permit Related(PS).
+      structure_type:
+        description: Type of building where the work takes place.
+        values:
+          SFD - Detached: detached single-family house
+          SFD - Semi-Detached: semi-detached single-family house
+          SFD - Townhouse: townhouse
+          Apartment Building: apartment building
+      status:
+        description: Current stage of the permit in the City's process, e.g. Permit Issued, Inspection, Revision Issued, Application On Hold.
+      application_date:
+        description: Date the permit application was submitted to the City.
+        caveat: 'Subtracted from issued_date it gives the wait for issuance, in days (issued permits only, no negative durations). The distribution is very skewed (mean near 100 days, median near 30): also report the median.'
+      issued_date:
+        description: Date the City issued the permit. It is the date used in series and maps.
+        caveat: Empty (9%) for permits not yet issued; those are left out of the series.
+      completed_date:
+        description: Completion date of the work.
+        caveat: 'Empty in every record of the source: do not use.'
+      street_num:
+        description: Street number of the work address.
+      street_name:
+        description: Street name of the work, in capitals and without the type (e.g. YONGE).
+        caveat: Spelled differently from linear_name_full in the addresses (e.g. Yonge St); it does not work as a join key.
+      street_type:
+        description: 'Abbreviated street type: AVE (avenue), ST (street), RD (road), BLVD, DR, CRES...'
+      street_direction:
+        description: Street direction (N, S, E, W); blank when there is none.
+      postal:
+        description: Start of the postal code (three characters, e.g. M4L).
+        caveat: Often blank.
+      geo_id:
+        description: Identifier of the address point of the work; it is the address_point_id of the address_points table, and it is how the permit gets its position, ward and street segment.
+        caveat: Missing in 3% of permits and unmatched in another 6% (retired addresses).
+      ward_grid:
+        description: Internal code of the City's inspection grid (e.g. N0823).
+        caveat: It is not the ward; the ward comes from the common axis.
+      description:
+        description: Free-text description of the work written by the applicant.
+      current_use:
+        description: Current use of the property, free text (e.g. Sfd, Office, Vacant).
+      proposed_use:
+        description: Proposed use after the work, free text; Same when it does not change.
+      dwelling_units_created:
+        description: Dwelling units created by the work. Basis of the dwelling_units_created metric.
+        caveat: Filled in 40% of permits; text converted to a number.
+      dwelling_units_lost:
+        description: Dwelling units lost by the work (demolition or merging of units).
+        caveat: Filled in 40% of permits.
+      est_const_cost:
+        description: Value of the work declared by the applicant, as it came from the source (text).
+        caveat: Has invalid texts and many zeros; use est_const_cost_num. It is a declared value, not the real cost.
+      est_const_cost_num:
+        description: Declared value of the work converted to a number when valid. Basis of the declared_value metric.
+        caveat: Value declared by the applicant, not the real cost; filled in 53% of permits.
+      assembly:
+        description: Area of the work in assembly use (theatres, churches, schools), per the building code classification.
+      institutional:
+        description: Area of the work in institutional use (hospitals, care homes, prisons).
+      residential:
+        description: Area of the work in residential use.
+      business_and_personal_services:
+        description: Area of the work in offices and personal services.
+      mercantile:
+        description: Area of the work in retail.
+      industrial:
+        description: Area of the work in industrial use.
+      interior_alterations:
+        description: Area of interior alterations.
+      demolition:
+        description: Area demolished.
+      builder_name:
+        description: Builder or party responsible for the work. builder attribute.
+        caveat: 'Filled in 5.4% of permits: not representative of the whole. May contain the name of a private individual.'
+    keywords:
+    - permit
+    - permits
+    - building permits
+    - construction
+    - demolition
+    - dwelling
+    - housing units
+    - new building
+    - builder
+    - renovation
+  fr:
+    title: Permis de construire actifs
+    description: Permis de construire en cours dans la Ville de Toronto, avec type de travaux, usage, valeur déclarée et dates de demande et de délivrance.
+    refresh: quotidienne (observée entre 10:18 et 11:42 UTC)
+    coverage_notes:
+    - '185 222 lignes dans la source, 164 331 permis distincts : chaque révision est une ligne; le nettoyage ne garde que la révision la plus récente.'
+    - est_const_cost est la valeur déclarée par le demandeur (texte, avec des valeurs invalides et beaucoup de zéros), pas le coût réel.
+    - 'builder_name n''est rempli que dans 5,4 % des permis (mesuré le 12/12/2026, après avoir gardé seulement la révision la plus récente) : les classements d''entrepreneurs ne sont pas représentatifs.'
+    - '91,0 % des permis localisés par point d''adresse (mesuré le 11/12/2026, après avoir gardé seulement la révision la plus récente) : 3,1 % sans geo_id et 5,9 % avec un geo_id absent de address_points, probablement des adresses retirées.'
+    columns:
+      permit_num:
+        description: 'Numéro du permis; identifie le permis. Le suffixe indique le domaine technique : BLD bâtiment, PLB plomberie, HVA chauffage et ventilation, DEM démolition, entre autres.'
+      revision_num:
+        description: Numéro de révision du permis conservé après le nettoyage (00 est la version originale; le nettoyage ne garde que la plus récente).
+      permit_type:
+        description: Type de permis, p. ex. Small Residential Projects, Plumbing(PS), New Building, Demolition Folder (DM).
+      work:
+        description: Nature des travaux, p. ex. Interior Alterations, New Building, Addition(s), Building Permit Related(PS).
+      structure_type:
+        description: Type de bâtiment où ont lieu les travaux.
+        values:
+          SFD - Detached: maison unifamiliale isolée
+          SFD - Semi-Detached: maison unifamiliale jumelée
+          SFD - Townhouse: maison en rangée
+          Apartment Building: immeuble d'appartements
+      status:
+        description: Étape actuelle du permis dans le processus de la Ville, p. ex. Permit Issued (délivré), Inspection, Revision Issued, Application On Hold.
+      application_date:
+        description: Date à laquelle la demande de permis a été présentée à la Ville.
+        caveat: 'Soustraite de issued_date, elle donne l''attente avant la délivrance, en jours (permis délivrés seulement, sans délais négatifs). La distribution est très asymétrique (moyenne proche de 100 jours, médiane proche de 30) : indiquez aussi la médiane.'
+      issued_date:
+        description: Date à laquelle la Ville a délivré le permis. C'est la date utilisée dans les séries et les cartes.
+        caveat: Vide (9 %) pour les permis pas encore délivrés; ceux-ci restent hors des séries.
+      completed_date:
+        description: Date d'achèvement des travaux.
+        caveat: 'Vide dans tous les enregistrements de la source : ne pas utiliser.'
+      street_num:
+        description: Numéro civique de l'adresse des travaux.
+      street_name:
+        description: Nom de la rue des travaux, en majuscules et sans le type (p. ex. YONGE).
+        caveat: Graphie différente de linear_name_full des adresses (p. ex. Yonge St); ne sert pas de clé de jointure.
+      street_type:
+        description: 'Type de voie abrégé : AVE (avenue), ST (rue), RD (chemin), BLVD, DR, CRES...'
+      street_direction:
+        description: Orientation de la voie (N, S, E, W); vide s'il n'y en a pas.
+      postal:
+        description: Début du code postal (trois caractères, p. ex. M4L).
+        caveat: Souvent vide.
+      geo_id:
+        description: Identifiant du point d'adresse des travaux; c'est l'address_point_id de la table address_points, et c'est par lui que le permis obtient sa position, son quartier et son tronçon de rue.
+        caveat: Absent dans 3 % des permis et sans correspondance dans 6 % d'autres (adresses retirées).
+      ward_grid:
+        description: Code interne de la grille d'inspection de la Ville (p. ex. N0823).
+        caveat: Ce n'est pas le quartier; le quartier vient de l'axe commun.
+      description:
+        description: Description libre des travaux rédigée par le demandeur.
+      current_use:
+        description: Usage actuel de la propriété, texte libre (p. ex. Sfd, Office, Vacant).
+      proposed_use:
+        description: Usage proposé après les travaux, texte libre; Same s'il ne change pas.
+      dwelling_units_created:
+        description: Logements créés par les travaux. Base de la mesure dwelling_units_created.
+        caveat: Rempli dans 40 % des permis; texte converti en nombre.
+      dwelling_units_lost:
+        description: Logements perdus par les travaux (démolition ou fusion de logements).
+        caveat: Rempli dans 40 % des permis.
+      est_const_cost:
+        description: Valeur des travaux déclarée par le demandeur, telle qu'elle vient de la source (texte).
+        caveat: Contient des textes invalides et beaucoup de zéros; utilisez est_const_cost_num. C'est une valeur déclarée, pas le coût réel.
+      est_const_cost_num:
+        description: Valeur déclarée des travaux convertie en nombre lorsqu'elle est valide. Base de la mesure declared_value.
+        caveat: Valeur déclarée par le demandeur, pas le coût réel; remplie dans 53 % des permis.
+      assembly:
+        description: Superficie des travaux en usage de réunion (théâtres, églises, écoles), selon la classification du code du bâtiment.
+      institutional:
+        description: Superficie des travaux en usage institutionnel (hôpitaux, foyers de soins, prisons).
+      residential:
+        description: Superficie des travaux en usage résidentiel.
+      business_and_personal_services:
+        description: Superficie des travaux en bureaux et services personnels.
+      mercantile:
+        description: Superficie des travaux en commerce.
+      industrial:
+        description: Superficie des travaux en usage industriel.
+      interior_alterations:
+        description: Superficie des rénovations intérieures.
+      demolition:
+        description: Superficie démolie.
+      builder_name:
+        description: Entrepreneur ou responsable des travaux. Attribut builder.
+        caveat: 'Rempli dans 5,4 % des permis : ne représente pas l''ensemble. Peut contenir le nom d''une personne physique.'
+    keywords:
+    - permis
+    - permis de construire
+    - construction
+    - construire
+    - demolition
+    - logement
+    - logements
+    - nouveau batiment
+    - entrepreneur
+    - renovation

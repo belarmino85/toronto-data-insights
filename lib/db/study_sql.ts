@@ -6,6 +6,7 @@
  */
 
 import type { DatasetInfo } from "../catalog.ts";
+import { translator, type T } from "../i18n/index.ts";
 
 export type StudyEntry = {
   name: string;
@@ -171,22 +172,41 @@ export function titleKeywords(title: string): string[] {
 
 const pct = (v: number) => `${Math.round(v * 100)}%`;
 
+/** Textos da ficha de uma fonte Study num idioma (gerados, não revisados por fonte). */
+function studyText(e: StudyEntry, t: T) {
+  const time = hasTime(e);
+  const snap = snapshotDate(e);
+  const notes = [
+    t("Fonte automática da camada Study do lakehouse: eixos calculados no lakehouse (ward pela coluna da fonte ou pelo endereço oficial mais frequente na célula H3), sem dicionário de colunas revisado."),
+  ];
+  if (!e.locatedBy) notes.push(t("Sem localização: só entra em cruzamentos temporais ou por coluna, nunca espaciais."));
+  else if (e.coverage.h3_9 < 0.9) notes.push(t("Localização em {pct} dos registros.", { pct: pct(e.coverage.h3_9) }));
+  if (e.locatedBy && e.coverage.ward < 0.9) notes.push(t("Ward em {pct} dos registros.", { pct: pct(e.coverage.ward) }));
+  if (!time) notes.push(t("Sem data de ocorrência: retrato do momento da leitura ({ano}).", { ano: snap.slice(0, 4) }));
+  else if (e.coverage.period < 0.9) notes.push(t("Data em {pct} dos registros.", { pct: pct(e.coverage.period) }));
+  return {
+    description: e.packageId
+      ? t("Dataset do Portal de Dados Abertos de Toronto ({pacote}), carregado da camada Study do lakehouse.", { pacote: e.packageId })
+      : t("Dataset do Portal de Dados Abertos de Toronto, carregado da camada Study do lakehouse."),
+    coverage_notes: notes,
+    refresh: t("verificada três vezes por dia no lakehouse"),
+    columns: {
+      [ROW_ID]: { description: t("Número da linha no arquivo da fonte (identificador do registro).") },
+      ward: { description: t("Ward (25 wards) calculado no lakehouse.") },
+      period: { description: time ? t("Mês ou ano do registro, calculado no lakehouse.") : t("Ano da leitura da fonte (sem data de ocorrência).") },
+    },
+  };
+}
+
 /** Ficha do catálogo para uma fonte Study (antes de carregada: sem tipos de coluna nem dimensões). */
 export function studyDatasetInfo(e: StudyEntry): DatasetInfo {
   const time = hasTime(e);
   const snap = snapshotDate(e);
-  const notes = [
-    "Fonte automática da camada Study do lakehouse: eixos calculados no lakehouse (ward pela coluna da fonte ou pelo endereço oficial mais frequente na célula H3), sem dicionário de colunas revisado.",
-  ];
-  if (!e.locatedBy) notes.push("Sem localização: só entra em cruzamentos temporais ou por coluna, nunca espaciais.");
-  else if (e.coverage.h3_9 < 0.9) notes.push(`Localização em ${pct(e.coverage.h3_9)} dos registros.`);
-  if (e.locatedBy && e.coverage.ward < 0.9) notes.push(`Ward em ${pct(e.coverage.ward)} dos registros.`);
-  if (!time) notes.push(`Sem data de ocorrência: retrato do momento da leitura (${snap.slice(0, 4)}).`);
-  else if (e.coverage.period < 0.9) notes.push(`Data em ${pct(e.coverage.period)} dos registros.`);
+  const pt = studyText(e, translator("pt"));
   return {
     name: e.name,
     title: e.title,
-    description: `Dataset do Portal de Dados Abertos de Toronto${e.packageId ? ` (${e.packageId})` : ""}, carregado da camada Study do lakehouse.`,
+    description: pt.description,
     role: "fact",
     origin: "study",
     spatialCoverage: e.locatedBy ? e.coverage.h3_9 : null,
@@ -203,14 +223,11 @@ export function studyDatasetInfo(e: StudyEntry): DatasetInfo {
     events: e.locatedBy ? Math.round(e.rows * e.coverage.h3_9) : null,
     columnCoverage: {},
     axisColumns: [ROW_ID, ...STUDY_AXES],
-    columns: {
-      [ROW_ID]: { description: "Número da linha no arquivo da fonte (identificador do registro)." },
-      ward: { description: "Ward (25 wards) calculado no lakehouse." },
-      period: { description: time ? "Mês ou ano do registro, calculado no lakehouse." : "Ano da leitura da fonte (sem data de ocorrência)." },
-    },
+    columns: pt.columns,
     columnTypes: {},
-    notes,
-    refresh: "verificada três vezes por dia no lakehouse",
+    notes: pt.coverage_notes,
+    refresh: pt.refresh,
     keywords: titleKeywords(e.title),
+    i18n: { en: studyText(e, translator("en")), fr: studyText(e, translator("fr")) },
   };
 }

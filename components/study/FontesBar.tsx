@@ -61,7 +61,7 @@ export function FichaCard({ f, others, concepts }: { f: Ficha; others: Ficha[]; 
           <p className="font-medium text-foreground">{t("Cruza com as outras fontes do estudo")}</p>
           <ul className="mt-1 space-y-0.5 text-muted">
             {others.map((o) => {
-              const axes = crossAxes(f, o, concepts);
+              const axes = crossAxes(f, o, concepts, (k) => t(k));
               return (
                 <li key={o.name}>
                   {o.title}: <span className="text-foreground">{axes.length ? t("por {eixos}", { eixos: axes.join(", ") }) : t("não cruza (sem eixo comum)")}</span>

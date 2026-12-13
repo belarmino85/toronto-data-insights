@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { buildPlan, METHODS, type PlanResult } from "../analyst/plan.ts";
 import { COMPONENTS, SHAPES } from "../analyst/presentation.ts";
+import type { Lang } from "../i18n/index.ts";
 import type { Catalog } from "../catalog.ts";
 import { normalizeSchema, periodValue } from "./shared.ts";
 
@@ -51,7 +52,7 @@ export function planInputSchema(names: [string, ...string[]]) {
   });
 }
 
-export function makeAnalysisPlan(catalog: Catalog) {
+export function makeAnalysisPlan(catalog: Catalog, lang: Lang = "pt") {
   const names = catalog.facts.map((d) => d.name) as [string, ...string[]];
   return tool({
     description:
@@ -59,7 +60,7 @@ export function makeAnalysisPlan(catalog: Catalog) {
       "Regras validam fontes, unidade e método, aplicam a normalização obrigatória, escolhem a forma de " +
       "apresentação e estimam o custo. Mostra o plano ao usuário; nada é executado antes da aprovação.",
     inputSchema: planInputSchema(names),
-    execute: async (input): Promise<AnalysisPlanOutput> => buildPlan(catalog, input),
+    execute: async (input): Promise<AnalysisPlanOutput> => buildPlan(catalog, input, lang),
     toModelOutput: ({ output }) => ({
       type: "json",
       value: {

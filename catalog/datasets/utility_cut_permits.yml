@@ -75,3 +75,131 @@ columns:
   district:
     description: "Distrito municipal: Toronto and East York, Etobicoke and York, North York ou Scarborough."
 keywords: [corte de vala, cortes de vala, vala, escavac, concessionaria, toronto hydro, hydro, enbridge, rogers, bell, toronto water, utility cut]
+# Textos em inglês e francês (idiomas oficiais do Canadá); nomes de colunas e valores da fonte não se traduzem.
+i18n:
+  en:
+    title: Road cut permits (utilities)
+    description: Permits to open the public road (road cut) granted to utilities and agencies, with planned period, client and type of installation.
+    refresh: weekly (observed on Fridays, ~03:38 UTC)
+    coverage_notes:
+    - 99.35% of permits located (65% by address point, 34% by intersection; measured on 11/12/2026).
+    - intersection_file repeats about 2,100 intersections with the same geometry; the join uses one row per key.
+    - The source has dates up to the year 9960; dates outside the valid range are discarded.
+    - client_name varies by division; client_group groups by organization.
+    columns:
+      permit_number:
+        description: Road cut permit number; identifies the permit.
+      proposed_from_date:
+        description: Planned start of the work on the road. It is the date used in series and analyses.
+        caveat: It is the forecast stated in the permit, not the date the work happened.
+      proposed_to_date:
+        description: Planned end of the work on the road.
+        caveat: Forecast. The difference from proposed_from_date, plus one day, is the basis of the cut_days metric.
+      client_name:
+        description: Who requested the permit, with the internal division (310 spellings), e.g. Toronto Hydro - Capital Projects West.
+      client_group:
+        description: Organization that requested the permit, grouped from client_name (catalog/maps/utility_clients.yml).
+        values:
+          Toronto Hydro: the City's electricity distributor
+          Hydro One / Alectra: other electricity companies
+          Enbridge Gas: natural gas distributor
+          Toronto Water: water and sewers (City division)
+          Rogers: telecommunications
+          Bell: telecommunications
+          Fibra e telecom (outras): other fibre-optic and telecommunications companies
+          TTC e obras de transito: public transit (TTC) and transit works
+          Engineering and Construction Services (cidade): the City's engineering and construction division
+          Transportation Services (cidade): the City's roads and traffic division
+          Mobiliario urbano e publicidade: shelters, billboards and street furniture
+          Outros: other applicants
+      installation_type_desc:
+        description: Type of work done on the road (2,223 spellings), e.g. PERMANENT RESTORATION (final repaving after the cut), Box and Rod repair, Pole Removal, Water and Sewer Connection.
+      permit_status:
+        description: Permit status.
+        values:
+          PLANNED: planned, not yet issued
+          PERMIT ISSUED: issued
+          ACTIVE: work in progress
+          COMPLETED: completed
+          NO FURTHER WORK REQUIRED: closed with no further work
+      geo_id:
+        description: 'Location of the cut: address_point_id from address_points (65% of permits) or intersection_id from intersection_file (34%, cuts at intersections).'
+      display_desc:
+        description: Location of the cut as text, e.g. street X between street Y and street Z.
+      city_ward:
+        description: Ward stated in the permit itself, two-digit text (01 to 25).
+        caveat: Prefer the ward of the common axis, which comes from the located point.
+      district:
+        description: 'Municipal district: Toronto and East York, Etobicoke and York, North York or Scarborough.'
+    keywords:
+    - road cut
+    - road cuts
+    - utility cuts
+    - excavation
+    - utility
+    - utilities
+    - trench
+    - digging
+  fr:
+    title: Permis de coupe de chaussée (services publics)
+    description: Permis d'ouvrir la voie publique (coupe de chaussée) accordés aux entreprises de services publics et aux organismes, avec période prévue, client et type d'installation.
+    refresh: hebdomadaire (observée le vendredi, ~03:38 UTC)
+    coverage_notes:
+    - 99,35 % des permis localisés (65 % par point d'adresse, 34 % par intersection; mesuré le 11/12/2026).
+    - intersection_file répète environ 2 100 intersections avec la même géométrie; la jointure utilise une ligne par clé.
+    - La source contient des dates jusqu'à l'an 9960; les dates hors de l'intervalle valide sont écartées.
+    - client_name varie selon la division; client_group regroupe par organisation.
+    columns:
+      permit_number:
+        description: Numéro du permis de coupe de chaussée; identifie le permis.
+      proposed_from_date:
+        description: Début prévu des travaux sur la voie. C'est la date utilisée dans les séries et les analyses.
+        caveat: C'est la prévision indiquée dans le permis, pas la date réelle des travaux.
+      proposed_to_date:
+        description: Fin prévue des travaux sur la voie.
+        caveat: Prévision. L'écart avec proposed_from_date, plus un jour, est la base de la mesure cut_days.
+      client_name:
+        description: Qui a demandé le permis, avec la division interne (310 graphies), p. ex. Toronto Hydro - Capital Projects West.
+      client_group:
+        description: Organisation qui a demandé le permis, regroupée à partir de client_name (catalog/maps/utility_clients.yml).
+        values:
+          Toronto Hydro: distributeur d'électricité de la Ville
+          Hydro One / Alectra: autres entreprises d'électricité
+          Enbridge Gas: distributeur de gaz naturel
+          Toronto Water: eau et égouts (division de la Ville)
+          Rogers: télécommunications
+          Bell: télécommunications
+          Fibra e telecom (outras): autres entreprises de fibre optique et de télécommunications
+          TTC e obras de transito: transport en commun (TTC) et travaux de transport
+          Engineering and Construction Services (cidade): division de l'ingénierie et des travaux de la Ville
+          Transportation Services (cidade): division des rues et de la circulation de la Ville
+          Mobiliario urbano e publicidade: abribus, panneaux et mobilier urbain
+          Outros: autres demandeurs
+      installation_type_desc:
+        description: Type de travaux effectués sur la voie (2 223 graphies), p. ex. PERMANENT RESTORATION (repavage définitif après la coupe), Box and Rod repair, Pole Removal, Water and Sewer Connection.
+      permit_status:
+        description: État du permis.
+        values:
+          PLANNED: prévu, pas encore délivré
+          PERMIT ISSUED: délivré
+          ACTIVE: travaux en cours
+          COMPLETED: terminé
+          NO FURTHER WORK REQUIRED: clos sans autres travaux
+      geo_id:
+        description: 'Emplacement de la coupe : address_point_id de address_points (65 % des permis) ou intersection_id de intersection_file (34 %, coupes aux intersections).'
+      display_desc:
+        description: Emplacement de la coupe en texte, p. ex. rue X entre la rue Y et la rue Z.
+      city_ward:
+        description: Quartier indiqué par le permis lui-même, texte à deux chiffres (01 à 25).
+        caveat: Préférez le quartier de l'axe commun, qui vient du point localisé.
+      district:
+        description: 'District municipal : Toronto and East York, Etobicoke and York, North York ou Scarborough.'
+    keywords:
+    - coupe de chaussee
+    - coupes de chaussee
+    - excavation
+    - tranchee
+    - services publics
+    - hydro
+    - enbridge
+    - creusage

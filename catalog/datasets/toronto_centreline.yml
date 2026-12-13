@@ -33,3 +33,63 @@ columns:
     description: "Longitude do ponto médio do trecho."
   h3_9:
     description: "Célula H3 com mais metros do trecho."
+# Textos em inglês e francês (idiomas oficiais do Canadá); nomes de colunas e valores da fonte não se traduzem.
+i18n:
+  en:
+    title: Road centreline
+    description: Segments of the road network with name and geometry. Basis for road kilometres per cell and for linking events to segments.
+    columns:
+      centreline_id:
+        description: Street segment identifier.
+      linear_name_full:
+        description: Street name.
+      feature_code_desc:
+        description: 'Class of the segment: roads (Local, Collector, Minor Arterial, Major Arterial, Expressway, ramps, Laneway), trails, rivers, railways and others.'
+        caveat: Only road classes count towards road kilometres (road_km normalizer).
+      jurisdiction:
+        description: 'Who manages the segment: CITY OF TORONTO, PROVINCE, PRIVATE, among others.'
+      from_intersection_id:
+        description: Intersection at the start of the segment (intersection_file).
+      to_intersection_id:
+        description: Intersection at the end of the segment (intersection_file).
+      length_m:
+        description: Length of the segment.
+      lat:
+        description: Latitude of the segment's midpoint.
+      lon:
+        description: Longitude of the segment's midpoint.
+      h3_9:
+        description: H3 cell with the most metres of the segment.
+    keywords:
+    - centreline
+    - street segment
+    - road network
+  fr:
+    title: Axes de voie (centreline)
+    description: Tronçons du réseau routier avec nom et géométrie. Base des kilomètres de voie par cellule et du lien entre événements et tronçons.
+    columns:
+      centreline_id:
+        description: Identifiant du tronçon de rue.
+      linear_name_full:
+        description: Nom de la voie.
+      feature_code_desc:
+        description: 'Classe du tronçon : voies (Local, Collector, Minor Arterial, Major Arterial, Expressway, bretelles, Laneway), sentiers, rivières, voies ferrées et autres.'
+        caveat: Seules les classes de voies comptent dans les km de voie (normalisateur road_km).
+      jurisdiction:
+        description: 'Qui gère le tronçon : CITY OF TORONTO, PROVINCE, PRIVATE, entre autres.'
+      from_intersection_id:
+        description: Intersection au début du tronçon (intersection_file).
+      to_intersection_id:
+        description: Intersection à la fin du tronçon (intersection_file).
+      length_m:
+        description: Longueur du tronçon.
+      lat:
+        description: Latitude du point milieu du tronçon.
+      lon:
+        description: Longitude du point milieu du tronçon.
+      h3_9:
+        description: Cellule H3 contenant le plus de mètres du tronçon.
+    keywords:
+    - troncon
+    - reseau routier
+    - axe de voie

@@ -36,14 +36,15 @@ import { ResultView } from "../tools/ResultView";
 import { pinEntry, saveArtifacts, setPanel, upsertArtifact, useArtifacts, usePanel } from "./stores";
 
 const columnsCache = new Map<string, Promise<ArtifactColumns | null>>();
-function loadColumns(dataset: string): Promise<ArtifactColumns | null> {
-  let p = columnsCache.get(dataset);
+function loadColumns(dataset: string, lang: string): Promise<ArtifactColumns | null> {
+  const key = `${lang}:${dataset}`;
+  let p = columnsCache.get(key);
   if (!p) {
-    p = fetch(`/api/fontes?dataset=${encodeURIComponent(dataset)}`)
+    p = fetch(`/api/fontes?dataset=${encodeURIComponent(dataset)}&lang=${lang}`)
       .then((r) => r.json())
       .then((j: { ok: boolean; colunas?: ArtifactColumns }) => (j.ok ? (j.colunas ?? null) : null));
-    p.catch(() => columnsCache.delete(dataset));
-    columnsCache.set(dataset, p);
+    p.catch(() => columnsCache.delete(key));
+    columnsCache.set(key, p);
   }
   return p;
 }
@@ -69,7 +70,7 @@ export function Artifacts({ fichas, selected, recorte, wardName, onNotice }: Pro
       onNotice(t("O estudo guarda até {n} artefatos: remova um para criar outro.", { n: MAX_ARTIFACTS }));
       return;
     }
-    const cols = await loadColumns(chosen.name).catch(() => null);
+    const cols = await loadColumns(chosen.name, lang).catch(() => null);
     const spec = defaultSpec(chosen.name, { located: chosen.strategy !== "none", timed: chosen.tMin !== null });
     const a: Artifact = { id: newId(), title: autoTitle(chosen.title, spec, cols ?? undefined, lang), spec, form: "auto", followRecorte: true, createdAt: nowStamp(lang) };
     if (!upsertArtifact(a)) onNotice(t("O navegador não tem espaço para guardar mais artefatos."));
@@ -149,11 +150,11 @@ function ArtifactEditor({ a, fichas, recorte, wardName, onRemove, onNotice }: { 
 
   useEffect(() => {
     let live = true;
-    loadColumns(a.spec.dataset).then((c) => live && setCols(c), () => live && setCols(null));
+    loadColumns(a.spec.dataset, lang).then((c) => live && setCols(c), () => live && setCols(null));
     return () => {
       live = false;
     };
-  }, [a.spec.dataset]);
+  }, [a.spec.dataset, lang]);
 
   useEffect(() => {
     const ctrl = new AbortController();

@@ -6,7 +6,7 @@ import { getCatalogFor, referencedDatasets } from "@/lib/catalog";
 import { QueryTimeoutError } from "@/lib/db/connection";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { planInputSchema } from "@/lib/tools/analysis_plan";
-import { langFromHeaders, translator } from "@/lib/i18n";
+import { errorIn, langFromHeaders, translator } from "@/lib/i18n";
 
 /**
  * Prévia em amostra e execução completa de um plano (PRD seções 8.4 e 8.9), sem passar pelo
@@ -20,7 +20,8 @@ const REQUESTS_PER_WINDOW = 20;
 const MAX_BODY_BYTES = 20_000;
 
 export async function POST(req: Request) {
-  const t = translator(langFromHeaders(req.headers));
+  const lang = langFromHeaders(req.headers);
+  const t = translator(lang);
   if (!sameOrigin(req)) return jsonError(403, t("Origem não permitida."));
   if (rateLimited(`study:${clientIp(req)}`, REQUESTS_PER_WINDOW)) {
     return jsonError(429, t("Muitas execuções em pouco tempo. Tente de novo em alguns minutos."));
@@ -51,10 +52,11 @@ export async function POST(req: Request) {
     const { plan, result } = await runStudy(catalog, body.data.spec, body.data.mode, {
       approved: body.data.approved,
       signal: req.signal,
+      lang,
     });
     return Response.json({ ok: true, cost: plan.cost, result });
   } catch (error) {
-    if (error instanceof PlanError || error instanceof StudyError) return jsonError(422, t(error.message));
+    if (error instanceof PlanError || error instanceof StudyError) return jsonError(422, errorIn(error, lang));
     if (error instanceof QueryTimeoutError) return jsonError(504, t("A consulta passou do tempo limite: reduza o período ou a área."));
     console.error("study", error);
     return jsonError(500, t("Falha ao executar o estudo."));

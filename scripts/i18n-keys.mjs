@@ -1,12 +1,12 @@
 // Extrai as chaves do dicionário (texto em português) do código: argumentos literais de
-// t("..."), tr(lang, "..."), m("..."), msg("...") e new TableError("..."). Usado pelo teste de
+// t("..."), tt("..."), tr(lang, "..."), m("..."), msg("...") e new XError("...") dos erros traduzíveis. Usado pelo teste de
 // cobertura (tests/i18n.test.ts) e, com --missing, para listar o que falta em en/fr.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOTS = ["app", "components", "lib"];
 const SKIP = /[\\/]i18n[\\/](en|fr)\.ts$/;
-const CALL = /(?<![\w.$])(?:(?:t|m|msg|new TableError)\(|tr\(\s*[\w."]+\s*,\s*)/g;
+const CALL = /(?<![\w.$])(?:(?:t|tt|m|msg|new (?:Table|Spec|Plan|Study|Catalog|I18n)Error)\(|tr\(\s*[\w."]+\s*,\s*)/g;
 
 function files(dir) {
   const out = [];

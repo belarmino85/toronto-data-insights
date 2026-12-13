@@ -6,6 +6,7 @@
  */
 
 import type { Catalog, DatasetInfo } from "../catalog.ts";
+import { m } from "../i18n/index.ts";
 
 export const MAX_FONTES = 5;
 
@@ -95,10 +96,11 @@ export function crossAxes(
   a: Pick<DatasetInfo, "name" | "strategy" | "tMin">,
   b: Pick<DatasetInfo, "name" | "strategy" | "tMin">,
   concepts: readonly { title: string; columns: readonly { dataset: string }[] }[] = [],
+  t: (key: string) => string = (key) => key,
 ): string[] {
   const axes: string[] = [];
-  if (a.strategy !== "none" && b.strategy !== "none") axes.push("ward e célula H3");
-  if (a.tMin !== null && b.tMin !== null) axes.push("mês");
+  if (a.strategy !== "none" && b.strategy !== "none") axes.push(t(m("ward e célula H3")));
+  if (a.tMin !== null && b.tMin !== null) axes.push(t(m("mês")));
   for (const c of concepts) {
     const ds = new Set(c.columns.map((col) => col.dataset));
     if (ds.has(a.name) && ds.has(b.name)) axes.push(c.title.toLowerCase());

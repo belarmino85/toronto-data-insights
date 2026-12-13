@@ -7,7 +7,7 @@
  * Funções puras, usadas no navegador (validação, rótulos) e no servidor (SQL).
  */
 
-import { m, tr, type Lang, type Vars } from "../i18n/index.ts";
+import { I18nError, m, tr, type Lang, type Vars } from "../i18n/index.ts";
 import { periodEnd, periodStart, quoteIdent, type Query } from "./builders.ts";
 
 export const COND_OPS = [
@@ -90,25 +90,11 @@ export const MAX_VALUE = 200;
 export const TEXT_CUT = 300;
 export const CSV_ROWS = 10_000;
 
-/**
- * Erro de validação da tabela. A mensagem (em português) é a chave do dicionário; `vars` entram
- * na tradução, e as listadas em `translate` também são traduzidas (rótulos de operador).
- */
-export class TableError extends Error {
-  readonly key: string;
-  readonly vars?: Vars;
-  readonly translate: string[];
+/** Erro de validação da tabela (mensagem traduzível, ver I18nError). */
+export class TableError extends I18nError {
   constructor(key: string, vars?: Vars, translate: string[] = []) {
-    super(tr("pt", key, vars));
+    super(key, vars, translate);
     this.name = "TableError";
-    this.key = key;
-    this.vars = vars;
-    this.translate = translate;
-  }
-  /** Mensagem no idioma pedido. */
-  in(lang: Lang): string {
-    const v = this.vars ? Object.fromEntries(Object.entries(this.vars).map(([k, x]) => [k, this.translate.includes(k) ? tr(lang, String(x)) : x])) : undefined;
-    return tr(lang, this.key, v);
   }
 }
 

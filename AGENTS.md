@@ -27,7 +27,7 @@ Leia o [PRD](PRD_Toronto-Generative-UI.md) e o [Roadmap](Roadmap_Toronto-Generat
 2. **Nenhum estudo sem triagem e prévia.** Perguntas que pedem associação, causa ou previsão passam pelo módulo Analista (`lib/analyst/`): triagem, plano, prévia em amostra, aprovação do usuário, execução, revisão crítica.
 3. **Nunca linguagem causal** nos resultados. Níveis permitidos: Descritivo, Associação fraca, Associação consistente.
 4. **Um componente por ferramenta.** Cada ferramenta em `lib/tools/<nome>.ts` tem um componente em `components/tools/` registrado com o mesmo nome.
-5. **Datasets entram por manifesto** (`catalog/datasets/<nome>.yml`, validado por `catalog/schema.json`). Não escreva cruzamentos par a par; use os eixos comuns (H3 res. 9, ward, `centreline_id`, mês).
+5. **Datasets entram por manifesto** (`catalog/datasets/<nome>.yml`, validado por `catalog/schema.json`), com os textos em inglês e francês no bloco `i18n`. Não escreva cruzamentos par a par; use os eixos comuns (H3 res. 9, ward, `centreline_id`, mês).
 6. **Custo zero.** Nada de serviço pago (ADR-001).
 7. **Dados pessoais:** colunas listadas em `drop_columns` dos manifestos nunca são carregadas.
 8. Sem emojis em código, commits e documentação.
@@ -55,7 +55,7 @@ npm run dev                # http://localhost:3000
 npm run lint
 npm run test:db            # limites do banco e ferramentas do agente (node:test; requer data/toronto.duckdb; roda no CI)
 npm run test:unit          # regras do Analista (triagem, plano, apresentação, roteamento), sem banco
-npm run eval [-- URL]      # vereditos da triagem nas 34 perguntas de eval/questions.yml (usa a cota da OpenRouter)
+npm run eval [-- URL] [-- --lang en|fr]  # vereditos da triagem nas 34 perguntas de eval/questions(.en|.fr).yml (usa a cota da OpenRouter)
 node scripts/eval-chat.mjs [URL]  # avaliação das perguntas diretas contra um deploy (usa a cota da OpenRouter)
 node scripts/eval-study.mjs [URL] [--only q11]  # estudos: triagem -> plano -> prévia -> execução contra um deploy (usa a cota da OpenRouter)
 uv sync                    # dependências da ingestão (pyproject.toml na raiz)

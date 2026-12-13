@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import type { Catalog, DatasetInfo } from "../catalog.ts";
 import { runReadOnlyQuery } from "../db/connection.ts";
+import { LOCALE, tr, type Lang } from "../i18n/index.ts";
 
 /** Datas aceitas pelas ferramentas: ano, ano-mês ou dia. "to" é inclusivo. */
 export const periodValue = z
@@ -46,12 +47,13 @@ export function wardName(catalog: Catalog, ward: string | null | undefined): str
 }
 
 /** Ressalvas do manifesto, enviadas junto de todo resultado (o modelo deve citá-las). */
-export function caveats(info: DatasetInfo): string[] {
+export function caveats(info: DatasetInfo, lang: Lang = "pt"): string[] {
   const out = [...info.notes];
   if (info.spatialCoverage !== null && info.spatialCoverage < 0.99) {
-    out.push(`${(info.spatialCoverage * 100).toFixed(1)}% dos registros têm localização.`);
+    const pct = (info.spatialCoverage * 100).toLocaleString(LOCALE[lang], { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+    out.push(tr(lang, "{pct}% dos registros têm localização.", { pct }));
   }
-  if (info.granularity === "year") out.push("Datas apenas anuais: não há análise mensal.");
+  if (info.granularity === "year") out.push(tr(lang, "Datas apenas anuais: não há análise mensal."));
   return out;
 }
 

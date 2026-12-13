@@ -6,7 +6,7 @@ import { parseRecorte } from "@/lib/chat/recorte";
 import { runAnalyticQuery } from "@/lib/db/connection";
 import { clientIp, jsonError, rateLimited } from "@/lib/http/guard";
 import { rankBySql } from "@/lib/queries/builders";
-import { langFromHeaders, translator } from "@/lib/i18n";
+import { errorIn, langFromHeaders, translator } from "@/lib/i18n";
 
 /**
  * Camadas do mapa do estudo (mesa de estudo, M3), sem LLM: para cada fonte localizada do estudo,
@@ -16,15 +16,16 @@ import { langFromHeaders, translator } from "@/lib/i18n";
 const NORMALIZE = ["area_km2", "road_km", "address_points"] as const;
 
 export async function GET(req: NextRequest) {
-  const t = translator(langFromHeaders(req.headers));
+  const lang = langFromHeaders(req.headers);
+  const t = translator(lang);
   await connection();
   if (rateLimited(`camadas:${clientIp(req)}`, 60)) return jsonError(429, t("Muitas consultas."));
   const p = req.nextUrl.searchParams;
   try {
-    const base = await getCatalogFor([]);
+    const base = await getCatalogFor([], lang);
     const fontes = parseFontes(p.get("fontes") ?? "", base.facts.map((d) => d.name));
     if (!fontes) return Response.json({ ok: true, camadas: [] });
-    const catalog = await getCatalogFor(fontes);
+    const catalog = await getCatalogFor(fontes, lang);
     const recorte = parseRecorte({ from: p.get("de") ?? undefined, to: p.get("ate") ?? undefined }, []);
     const n = p.get("normalizar");
     const normalize = (NORMALIZE as readonly string[]).includes(n ?? "") ? (n as (typeof NORMALIZE)[number]) : "none";
@@ -58,6 +59,6 @@ export async function GET(req: NextRequest) {
     );
     return Response.json({ ok: true, normalize, camadas });
   } catch (error) {
-    return jsonError(400, error instanceof Error ? error.message : String(error));
+    return jsonError(400, errorIn(error, lang));
   }
 }

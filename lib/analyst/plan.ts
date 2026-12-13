@@ -5,6 +5,7 @@
  */
 
 import type { Catalog, DatasetInfo } from "../catalog.ts";
+import { I18nError, LOCALE, m, translator, type Lang, type T, type Vars } from "../i18n/index.ts";
 import { periodEnd, periodStart, type Normalizer } from "../queries/builders.ts";
 import { choosePresentation, type PresentationDecision, type PresentationProposal, type Shape } from "./presentation.ts";
 
@@ -12,11 +13,11 @@ export const METHODS = ["co_occurrence", "lead_lag", "correlate", "anomalies", "
 export type Method = (typeof METHODS)[number];
 
 export const METHOD_LABEL: Record<Method, string> = {
-  co_occurrence: "Coocorrência no espaço e no tempo, contra o esperado ao acaso (permutação temporal)",
-  lead_lag: "Correlação cruzada por defasagem de 0 a N meses, por unidade espacial",
-  correlate: "Correlação de Spearman entre métricas normalizadas, com permutação",
-  anomalies: "Desvio contra a média de 12 meses e o mesmo mês do ano anterior",
-  descriptive: "Descrição: contagens e taxas, sem teste estatístico",
+  co_occurrence: m("Coocorrência no espaço e no tempo, contra o esperado ao acaso (permutação temporal)"),
+  lead_lag: m("Correlação cruzada por defasagem de 0 a N meses, por unidade espacial"),
+  correlate: m("Correlação de Spearman entre métricas normalizadas, com permutação"),
+  anomalies: m("Desvio contra a média de 12 meses e o mesmo mês do ano anterior"),
+  descriptive: m("Descrição: contagens e taxas, sem teste estatístico"),
 };
 
 /** Forma de apresentação natural de cada método. */
@@ -86,27 +87,27 @@ export type Sample =
 export const SAMPLE_SEED = 42;
 export const PREVIEW_WARDS = ["10", "23"];
 
-export class PlanError extends Error {
-  constructor(message: string) {
-    super(message);
+export class PlanError extends I18nError {
+  constructor(key: string, vars?: Vars) {
+    super(key, vars);
     this.name = "PlanError";
   }
 }
 
 export const NORMALIZE_LABEL: Record<Normalizer, string> = {
-  none: "Sem normalização",
-  area_km2: "Por km²",
-  road_km: "Por km de via",
-  address_points: "Por ponto de endereço",
+  none: m("Sem normalização"),
+  area_km2: m("Por km²"),
+  road_km: m("Por km de via"),
+  address_points: m("Por ponto de endereço"),
 };
 
 const UNIT_LABEL: Record<SpatialUnit, string> = {
-  h3_9: "célula H3 res. 9",
-  ward: "ward",
-  centreline: "trecho de via (centreline_id)",
-  city: "cidade inteira",
+  h3_9: m("célula H3 res. 9"),
+  ward: m("ward"),
+  centreline: m("trecho de via (centreline_id)"),
+  city: m("cidade inteira"),
 };
-const TIME_LABEL: Record<TimeUnit, string> = { day: "dia", month: "mês", year: "ano" };
+const TIME_LABEL: Record<TimeUnit, string> = { day: m("dia"), month: m("mês"), year: m("ano") };
 const GRAIN_ORDER: Record<TimeUnit, number> = { day: 0, month: 1, year: 2 };
 
 /** Orçamento do estudo completo (PRD seção 8.9). */
@@ -138,12 +139,12 @@ function fractionInPeriod(d: DatasetInfo, from: string, to: string): number {
   return Math.min(months(lo, hi) / total, 1);
 }
 
-function sampleFor(method: Method, spatial: SpatialUnit, time: TimeUnit): Sample {
+function sampleFor(method: Method, spatial: SpatialUnit, time: TimeUnit, t: T): Sample {
   if (method === "co_occurrence" || (method === "correlate" && spatial === "h3_9")) {
     return {
       kind: "units",
-      strategy: "Estatística",
-      detail: "10% das unidades espaciais, sorteadas com semente fixa (reprodutível); as duas fontes nas mesmas unidades.",
+      strategy: t("Estatística"),
+      detail: t("10% das unidades espaciais, sorteadas com semente fixa (reprodutível); as duas fontes nas mesmas unidades."),
       fraction: 0.1,
       seed: SAMPLE_SEED,
     };
@@ -152,16 +153,16 @@ function sampleFor(method: Method, spatial: SpatialUnit, time: TimeUnit): Sample
     const periods = time === "year" ? 1 : 6;
     return {
       kind: "recent",
-      strategy: "Temporal",
-      detail: time === "year" ? "Último ano do período." : "Últimos 6 meses do período.",
+      strategy: t("Temporal"),
+      detail: time === "year" ? t("Último ano do período.") : t("Últimos 6 meses do período."),
       fraction: 0.2,
       periods,
     };
   }
   return {
     kind: "wards",
-    strategy: "Espacial",
-    detail: `Duas wards: uma central (${PREVIEW_WARDS[0]}) e uma periférica (${PREVIEW_WARDS[1]}).`,
+    strategy: t("Espacial"),
+    detail: t("Duas wards: uma central ({a}) e uma periférica ({b}).", { a: PREVIEW_WARDS[0], b: PREVIEW_WARDS[1] }),
     fraction: PREVIEW_WARDS.length / 25,
     wards: PREVIEW_WARDS,
   };
@@ -172,7 +173,8 @@ export function windowMonths(method: Method, window?: { months?: number }): numb
   return window?.months ?? (method === "lead_lag" ? 6 : 12);
 }
 
-export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
+export function buildPlan(catalog: Catalog, input: PlanInput, lang: Lang = "pt"): PlanResult {
+  const t = translator(lang);
   const corrections: string[] = [];
   const risks: string[] = [];
   if (input.sources.length === 0) throw new PlanError("O plano precisa de pelo menos uma fonte.");
@@ -181,13 +183,13 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
 
   const infos = input.sources.map((s) => {
     const info = catalog.facts.find((d) => d.name === s.dataset);
-    if (!info) throw new PlanError(`Dataset desconhecido: ${s.dataset}.`);
+    if (!info) throw new PlanError("Dataset desconhecido: {fonte}.", { fonte: s.dataset });
     if (!(s.metric in info.metrics)) {
-      throw new PlanError(`A métrica ${s.metric} não existe em ${s.dataset}. Disponíveis: ${Object.keys(info.metrics).join(", ")}.`);
+      throw new PlanError("A métrica {metrica} não existe em {fonte}. Disponíveis: {lista}.", { metrica: s.metric, fonte: s.dataset, lista: Object.keys(info.metrics).join(", ") });
     }
     for (const f of s.filters ?? []) {
       if (!(f.dimension in info.dimensions)) {
-        throw new PlanError(`A dimensão ${f.dimension} não existe em ${s.dataset}. Disponíveis: ${Object.keys(info.dimensions).join(", ") || "nenhuma"}.`);
+        throw new PlanError("A dimensão {dimensao} não existe em {fonte}. Disponíveis: {lista}.", { dimensao: f.dimension, fonte: s.dataset, lista: Object.keys(info.dimensions).join(", ") || "-" });
       }
     }
     return info;
@@ -197,35 +199,39 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
   let spatialUnit = input.spatial_unit;
   if (spatialUnit === "centreline") {
     spatialUnit = "h3_9";
-    corrections.push("Análise por trecho de via ainda não existe nos sinais: unidade trocada para célula H3 res. 9.");
+    corrections.push(t("Análise por trecho de via ainda não existe nos sinais: unidade trocada para célula H3 res. 9."));
   }
   for (const s of input.sources) {
-    if ((s.filters ?? []).length > 1) throw new PlanError(`Use no máximo um filtro por fonte (${s.dataset}).`);
+    if ((s.filters ?? []).length > 1) throw new PlanError("Use no máximo um filtro por fonte ({fonte}).", { fonte: s.dataset });
   }
   const hasFilters = input.sources.some((s) => (s.filters ?? []).length > 0);
   if (input.method === "co_occurrence" && spatialUnit === "ward") {
     if (!hasFilters) {
       spatialUnit = "h3_9";
-      corrections.push("Coocorrência compara o mesmo lugar: ward é grande demais, unidade trocada para célula H3 res. 9.");
+      corrections.push(t("Coocorrência compara o mesmo lugar: ward é grande demais, unidade trocada para célula H3 res. 9."));
     } else {
-      risks.push("Com filtro por dimensão a coocorrência fica por ward, grande demais para \"mesmo lugar\": a razão tende a 1.");
+      risks.push(t("Com filtro por dimensão a coocorrência fica por ward, grande demais para \"mesmo lugar\": a razão tende a 1."));
     }
   }
   if (spatialUnit === "h3_9" && hasFilters) {
     spatialUnit = "ward";
-    corrections.push("Na célula H3 só há totais: com filtro por dimensão, a unidade passa a ser ward.");
+    corrections.push(t("Na célula H3 só há totais: com filtro por dimensão, a unidade passa a ser ward."));
   }
   if (spatialUnit !== "city") {
     const noGeo = infos.filter((d) => d.strategy === "none");
-    if (noGeo.length) throw new PlanError(`${noGeo.map((d) => d.name).join(", ")} não tem localização: use spatial_unit = city.`);
+    if (noGeo.length) throw new PlanError("{fontes} não tem localização: use spatial_unit = city.", { fontes: noGeo.map((d) => d.name).join(", ") });
   }
   const coarse = infos.filter((d) => GRAIN_ORDER[d.granularity] > GRAIN_ORDER[input.time_unit]);
   if (coarse.length) {
-    throw new PlanError(`${coarse.map((d) => d.name).join(", ")} só tem data por ${coarse[0].granularity === "year" ? "ano" : "mês"}: use time_unit = ${coarse[0].granularity}.`);
+    const yearly = coarse[0].granularity === "year";
+    const vars = { fontes: coarse.map((d) => d.name).join(", "), unidade: coarse[0].granularity };
+    throw yearly
+      ? new PlanError("{fontes} só tem data por ano: use time_unit = {unidade}.", vars)
+      : new PlanError("{fontes} só tem data por mês: use time_unit = {unidade}.", vars);
   }
   for (const d of infos) {
     if (fractionInPeriod(d, period.from, period.to) === 0) {
-      throw new PlanError(`${d.name} não tem dados entre ${input.period.from} e ${input.period.to} (cobre ${d.tMin} a ${d.tMax}).`);
+      throw new PlanError("{fonte} não tem dados entre {de} e {ate} (cobre {min} a {max}).", { fonte: d.name, de: input.period.from, ate: input.period.to, min: d.tMin ?? "-", max: d.tMax ?? "-" });
     }
   }
 
@@ -236,16 +242,16 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
   const comparesAreas = (spatialUnit === "h3_9" || spatialUnit === "ward") && !selfReferenced;
   if (selfReferenced && normalize !== "none") {
     normalize = "none";
-    corrections.push("Normalização não se aplica a este método: cada unidade é comparada com ela mesma ou com o esperado para ela.");
+    corrections.push(t("Normalização não se aplica a este método: cada unidade é comparada com ela mesma ou com o esperado para ela."));
   }
   if (comparesAreas && normalize === "none") {
     normalize = infos.some((d) => d.strategy === "line" || d.name === "utility_cut_permits") ? "road_km" : "area_km2";
-    corrections.push(`Unidades de tamanhos diferentes: normalização aplicada (${NORMALIZE_LABEL[normalize].toLowerCase()}).`);
+    corrections.push(t("Unidades de tamanhos diferentes: normalização aplicada ({normalizacao}).", { normalizacao: t(NORMALIZE_LABEL[normalize]).toLowerCase() }));
   }
 
   // Método coerente com o número de fontes
   if ((input.method === "co_occurrence" || input.method === "lead_lag" || input.method === "correlate") && infos.length < 2) {
-    throw new PlanError(`${input.method} cruza duas fontes; com uma só, use anomalies ou descriptive.`);
+    throw new PlanError("{metodo} cruza duas fontes; com uma só, use anomalies ou descriptive.", { metodo: input.method });
   }
   if (input.method === "co_occurrence" && spatialUnit === "city") {
     throw new PlanError("Coocorrência precisa de unidade espacial (h3_9 ou ward).");
@@ -259,42 +265,47 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
     throw new PlanError("Anomalias comparam com os 12 meses anteriores: use time_unit = month e fontes com data mensal.");
   }
   const timeUnit: TimeUnit = input.time_unit === "day" ? "month" : input.time_unit;
-  if (input.time_unit === "day") corrections.push("Os métodos trabalham por mês: unidade de tempo trocada de dia para mês.");
+  if (input.time_unit === "day") corrections.push(t("Os métodos trabalham por mês: unidade de tempo trocada de dia para mês."));
   const window = input.method === "co_occurrence" || input.method === "lead_lag" ? { months: windowMonths(input.method, input.window) } : null;
   if (input.window?.distance_m !== undefined && input.method === "co_occurrence") {
-    corrections.push(`A distância de ${input.window.distance_m} m é aproximada pela própria unidade espacial (mesma ${spatialUnit === "h3_9" ? "célula, cerca de 170 m de aresta" : "ward"}).`);
+    corrections.push(
+      spatialUnit === "h3_9"
+        ? t("A distância de {m} m é aproximada pela própria unidade espacial (mesma célula, cerca de 170 m de aresta).", { m: input.window.distance_m })
+        : t("A distância de {m} m é aproximada pela própria unidade espacial (mesmo ward).", { m: input.window.distance_m }),
+    );
   }
   if (window && timeUnit === "year" && window.months % 12 !== 0) {
     window.months = Math.max(12, Math.round(window.months / 12) * 12);
-    corrections.push(`Com dados anuais, a janela é arredondada para ${window.months / 12} ano(s).`);
+    corrections.push(t("Com dados anuais, a janela é arredondada para {n} ano(s).", { n: window.months / 12 }));
   }
 
   // Apresentação pelas regras
   const expected = METHOD_SHAPE[input.method];
   const proposal = { ...input.presentation, normalized: normalize !== "none" };
   if (input.method !== "descriptive" && proposal.shape !== expected) {
-    corrections.push(`O método ${input.method} se apresenta como "${expected}", não "${proposal.shape}".`);
+    corrections.push(t("O método {metodo} se apresenta como \"{esperado}\", não \"{proposto}\".", { metodo: input.method, esperado: expected, proposto: proposal.shape }));
     proposal.shape = expected;
   }
-  const presentation = choosePresentation(proposal);
+  const presentation = choosePresentation(proposal, lang);
   corrections.push(...presentation.corrections);
 
   // Custo
   const rows = infos.map((d) => Math.round((d.events ?? d.rowCount) * fractionInPeriod(d, period.from, period.to)));
   const rowsFull = rows.reduce((a, b) => a + b, 0);
-  const sample = sampleFor(input.method, spatialUnit, timeUnit);
+  const sample = sampleFor(input.method, spatialUnit, timeUnit, t);
   const rowsPreview = Math.round(rowsFull * sample.fraction);
   const dbSecondsFull = Math.max(0.1, Math.round(((rowsFull * METHOD_FACTOR[input.method]) / ROWS_PER_SECOND) * 10) / 10);
   const withinBudget = dbSecondsFull <= BUDGET.dbSecondsPerQuery;
   if (!withinBudget) {
-    risks.push(`Execução estimada em ${dbSecondsFull} s, acima do limite de ${BUDGET.dbSecondsPerQuery} s por consulta: reduzir o período ou a área.`);
+    risks.push(t("Execução estimada em {s} s, acima do limite de {max} s por consulta: reduzir o período ou a área.", { s: dbSecondsFull, max: BUDGET.dbSecondsPerQuery }));
   }
 
   // Riscos: do plano, das fontes e das amostras
   for (const d of infos) {
     for (const note of d.notes) risks.push(`${d.title}: ${note}`);
     if (d.spatialCoverage !== null && d.spatialCoverage < 0.95 && spatialUnit !== "city") {
-      risks.push(`${d.title}: só ${(d.spatialCoverage * 100).toFixed(1).replace(".", ",")}% dos registros têm localização.`);
+      const pct = (d.spatialCoverage * 100).toLocaleString(LOCALE[lang], { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      risks.push(t("{fonte}: só {pct}% dos registros têm localização.", { fonte: d.title, pct }));
     }
   }
   for (const r of input.risks ?? []) if (r.trim()) risks.push(r.trim());
@@ -304,12 +315,12 @@ export function buildPlan(catalog: Catalog, input: PlanInput): PlanResult {
     hypothesis: input.hypothesis,
     sources: input.sources.map((s, i) => ({ dataset: s.dataset, title: infos[i].title, metric: s.metric, filters: s.filters ?? [] })),
     period,
-    unit: `${UNIT_LABEL[spatialUnit]} × ${TIME_LABEL[timeUnit]}`,
+    unit: `${t(UNIT_LABEL[spatialUnit])} × ${t(TIME_LABEL[timeUnit])}`,
     method: input.method,
-    methodLabel: METHOD_LABEL[input.method],
+    methodLabel: t(METHOD_LABEL[input.method]),
     window,
     normalize,
-    normalizeLabel: NORMALIZE_LABEL[normalize],
+    normalizeLabel: t(NORMALIZE_LABEL[normalize]),
     presentation,
     cost: {
       rowsFull,

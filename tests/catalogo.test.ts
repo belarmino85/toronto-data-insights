@@ -40,6 +40,15 @@ describe("catálogo: busca", () => {
     assert.ok(casaBusca(itens[0], ""), "busca vazia casa tudo");
   });
 
+  it("entende francês pelos sinônimos e inglês direto", () => {
+    assert.ok(casaBusca(itens[0], "incendies"));
+    assert.ok(casaBusca(itens[0], "données des pompiers"));
+    assert.ok(casaBusca(itens[1], "les ponts"));
+    assert.ok(casaBusca(itens[2], "arbres de rue"));
+    assert.ok(casaBusca(itens[2], "street trees"));
+    assert.ok(!casaBusca(itens[2], "ponts"));
+  });
+
   it("acha pelo título em português da fonte pronta", () => {
     assert.ok(casaBusca(itens[0], "incendios"));
   });

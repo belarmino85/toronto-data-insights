@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { getCatalogFor, referencedDatasets } from "@/lib/catalog";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { executeQuerySpec, querySpecSchema, type QueryDataInput } from "@/lib/tools/query_data";
-import { langFromHeaders, translator } from "@/lib/i18n";
+import { errorIn, langFromHeaders, translator } from "@/lib/i18n";
 
 /**
  * Ajuste de uma consulta estruturada por clique (período, agrupamento, filtro, normalização),
@@ -14,7 +14,8 @@ import { langFromHeaders, translator } from "@/lib/i18n";
 const MAX_BODY_BYTES = 20_000;
 
 export async function POST(req: Request) {
-  const t = translator(langFromHeaders(req.headers));
+  const lang = langFromHeaders(req.headers);
+  const t = translator(lang);
   await connection();
   if (!sameOrigin(req)) return jsonError(403, t("Origem não permitida."));
   if (rateLimited(`query:${clientIp(req)}`, 60)) return jsonError(429, t("Muitos ajustes em pouco tempo."));
@@ -25,8 +26,8 @@ export async function POST(req: Request) {
     const catalog = await getCatalogFor(referencedDatasets({ spec }));
     const parsed = querySpecSchema(catalog).safeParse(spec);
     if (!parsed.success) return jsonError(400, t("Consulta inválida: {erro}.", { erro: parsed.error.issues[0]?.message ?? "formato" }));
-    return Response.json({ ok: true, output: await executeQuerySpec(catalog, parsed.data as QueryDataInput) });
+    return Response.json({ ok: true, output: await executeQuerySpec(catalog, parsed.data as QueryDataInput, lang) });
   } catch (error) {
-    return jsonError(400, error instanceof Error ? error.message : String(error));
+    return jsonError(400, errorIn(error, lang));
   }
 }

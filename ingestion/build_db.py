@@ -125,14 +125,16 @@ def write_catalog(
     con.execute(
         """
         CREATE OR REPLACE TABLE catalog_concepts (
-            name VARCHAR PRIMARY KEY, title VARCHAR, description VARCHAR, how_to_cross VARCHAR, columns JSON
+            name VARCHAR PRIMARY KEY, title VARCHAR, description VARCHAR, how_to_cross VARCHAR, columns JSON,
+            i18n JSON
         )
         """
     )
     for c in load_concepts():
         con.execute(
-            "INSERT INTO catalog_concepts VALUES (?, ?, ?, ?, ?)",
-            [c["name"], c["title"], c["description"], c["how_to_cross"], json.dumps(c["columns"], ensure_ascii=False)],
+            "INSERT INTO catalog_concepts VALUES (?, ?, ?, ?, ?, ?)",
+            [c["name"], c["title"], c["description"], c["how_to_cross"], json.dumps(c["columns"], ensure_ascii=False),
+             json.dumps(c["i18n"], ensure_ascii=False) if c.get("i18n") else None],
         )
     con.execute(
         "COMMENT ON TABLE catalog_concepts IS 'Conceitos que aparecem em mais de um dataset: em que colunas "

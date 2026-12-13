@@ -6,6 +6,9 @@
 concepts:
   - name: lugar
     title: Lugar (célula H3)
+    i18n:
+      en: { title: "Place (H3 cell)" }
+      fr: { title: "Lieu (cellule H3)" }
     description: "Posição do registro reduzida a um hexágono H3 de resolução 9 (cerca de 0,1 km², aresta de uns 170 m). É o 'mesmo lugar' das análises."
     how_to_cross: "Cruze fontes pela célula: events.h3_9 (ou event_cells para linhas) e signals com unit_type = 'h3_9'. Fatos sem coluna h3_9 própria (alvarás, cortes) ganham a célula pelo endereço ou cruzamento, no núcleo."
     columns:
@@ -17,6 +20,9 @@ concepts:
 
   - name: ward
     title: Ward (distrito eleitoral municipal)
+    i18n:
+      en: { title: "Ward (municipal electoral district)" }
+      fr: { title: "Quartier (district électoral municipal)" }
     description: "Um dos 25 wards da cidade."
     how_to_cross: "Use o eixo ward de events e signals (texto de dois dígitos, '01' a '25'), que já padroniza a origem. Não junte as colunas das fontes entre si: os formatos diferem."
     columns:
@@ -28,6 +34,9 @@ concepts:
 
   - name: ponto_de_endereco
     title: Ponto de endereço
+    i18n:
+      en: { title: "Address point" }
+      fr: { title: "Point d'adresse" }
     description: "Endereço oficial da cidade, com posição, ward e trecho de rua."
     how_to_cross: "geo_id dos alvarás e dos cortes = address_point_id de address_points. O núcleo já fez essa ligação: events traz lat, lon, h3_9, ward e centreline_id."
     columns:
@@ -37,6 +46,9 @@ concepts:
 
   - name: cruzamento
     title: Cruzamento de ruas
+    i18n:
+      en: { title: "Street intersection" }
+      fr: { title: "Intersection de rues" }
     description: "Interseção da malha viária."
     how_to_cross: "geo_id dos cortes registrados em esquinas = intersection_id. As pontas de cada trecho de rua também apontam para cruzamentos."
     columns:
@@ -47,6 +59,9 @@ concepts:
 
   - name: trecho_de_rua
     title: Trecho de rua (centreline)
+    i18n:
+      en: { title: "Street segment (centreline)" }
+      fr: { title: "Tronçon de rue (centreline)" }
     description: "Segmento da malha viária entre dois cruzamentos."
     how_to_cross: "events.centreline_id existe para alvarás e cortes localizados por endereço. O recapeamento não tem esse código: liga-se às ruas pela célula H3. Os métodos do Analista ainda não trabalham por trecho."
     columns:
@@ -55,6 +70,9 @@ concepts:
 
   - name: nome_de_rua
     title: Nome de rua
+    i18n:
+      en: { title: "Street name" }
+      fr: { title: "Nom de rue" }
     description: "Nome do logradouro."
     how_to_cross: "Não é chave confiável: as grafias diferem entre fontes (YONGE, Yonge St, texto livre). Use só para exibir ou filtrar por texto aproximado; para cruzar, use lugar, ward ou trecho."
     columns:
@@ -67,6 +85,9 @@ concepts:
 
   - name: orgao_responsavel
     title: Órgão ou empresa responsável
+    i18n:
+      en: { title: "Responsible agency or company" }
+      fr: { title: "Organisme ou entreprise responsable" }
     description: "Quem pede, conduz ou responde pela obra ou estrutura."
     how_to_cross: "Só por nome, e com cuidado: Toronto Water aparece como solicitante de cortes (client_group) e como divisão de projetos de capital. Projetos de capital não têm localização: o cruzamento é só no tempo (ano)."
     columns:
@@ -80,6 +101,9 @@ concepts:
 
   - name: data_do_evento
     title: Data principal de cada fato
+    i18n:
+      en: { title: "Main date of each record" }
+      fr: { title: "Date principale de chaque fait" }
     description: "A data que posiciona cada registro no tempo. Os grãos diferem."
     how_to_cross: "Use events.t_start e signals.period (mês ou ano). Ao cruzar duas fontes, trabalhe no grão mais grosso das duas: com recapeamento, pontes ou projetos de capital, só por ano."
     columns:
@@ -91,6 +115,9 @@ concepts:
 
   - name: extensao_de_via
     title: Extensão de via
+    i18n:
+      en: { title: "Road length" }
+      fr: { title: "Longueur de voie" }
     description: "Comprimento de rua, em metros."
     how_to_cross: "Para comparar áreas, use o normalizador road_km (km de via por célula ou ward, só classes viárias). length_m do recapeamento é quanto foi recapeado; o do centreline, o tamanho do trecho."
     columns:
@@ -99,6 +126,9 @@ concepts:
 
   - name: valor_monetario
     title: Valor em dinheiro
+    i18n:
+      en: { title: "Monetary value" }
+      fr: { title: "Valeur monétaire" }
     description: "Valores de obra, em dólares canadenses."
     how_to_cross: "Não são comparáveis: est_const_cost_num é valor declarado por alvará, e estimated_range é faixa estimada de contrato público. Não some nem compare os dois."
     columns:

@@ -1,5 +1,7 @@
 import "server-only";
 
+import { m, tr, type Lang } from "../i18n/index.ts";
+
 import { tool } from "ai";
 import { z } from "zod";
 
@@ -27,9 +29,9 @@ export type ShowPointsOutput = {
 };
 
 const MAX_CATEGORIES = 7;
-export const OTHERS = "Outros";
+export const OTHERS = m("Outros");
 
-export function makeShowPoints(catalog: Catalog) {
+export function makeShowPoints(catalog: Catalog, lang: Lang = "pt") {
   return tool({
     description:
       "Mapa com um ponto por registro (ex.: cada ponte, cada alvará), colorido pelos valores de uma dimensão " +
@@ -80,13 +82,13 @@ export function makeShowPoints(catalog: Catalog) {
           lat: num(r.lat) ?? 0,
           lon: num(r.lon) ?? 0,
           ward: r.ward === null ? null : String(r.ward),
-          category: kept.has(String(r.category)) ? String(r.category) : OTHERS,
+          category: kept.has(String(r.category)) ? String(r.category) : tr(lang, OTHERS),
         })),
         scale,
-        categories: [...ordered.filter(([n]) => kept.has(n)).map(([name, count]) => ({ name, count })), ...(others ? [{ name: OTHERS, count: others }] : [])],
+        categories: [...ordered.filter(([n]) => kept.has(n)).map(([name, count]) => ({ name, count })), ...(others ? [{ name: tr(lang, OTHERS), count: others }] : [])],
         total,
         truncated: total > rows.length,
-        caveats: caveats(info),
+        caveats: caveats(info, lang),
       };
     },
     // O modelo recebe só o resumo; os pontos vão para o componente.

@@ -6,6 +6,7 @@ import { z } from "zod";
 import type { Json } from "@duckdb/node-api";
 
 import type { Catalog } from "../catalog.ts";
+import { I18nError, type Lang } from "../i18n/index.ts";
 import { cachedQuery } from "../db/cache.ts";
 import { choosePresentation, type Form, type ResultColumn } from "../presentation.ts";
 import { quoteIdent } from "../queries/builders.ts";
@@ -15,7 +16,6 @@ import {
   FILTER_OPS,
   MEASURE_OPS,
   NORMALIZERS,
-  SpecError,
   VIRTUAL_KEYS,
   type FilterSpec,
   type QuerySpec,
@@ -104,23 +104,24 @@ export function querySpecSchema(catalog: Catalog) {
 export type QueryDataInput = QuerySpec & { purpose: string };
 
 /** Executa uma consulta estruturada: valida contra o catálogo, monta o SQL e consulta (com cache). */
-export async function executeQuerySpec(catalog: Catalog, { purpose, ...spec }: QueryDataInput): Promise<QueryDataOutput> {
+export async function executeQuerySpec(catalog: Catalog, { purpose, ...spec }: QueryDataInput, lang: Lang = "pt"): Promise<QueryDataOutput> {
   const ds = catalog.datasets.find((d) => d.name === spec.dataset)!;
   const other = spec.cross ? catalog.datasets.find((d) => d.name === spec.cross!.dataset) : undefined;
-  let built;
-  try {
-    built = buildSpecQuery(spec, ds, { other, concepts: catalog.concepts });
-  } catch (e) {
-    if (e instanceof SpecError) throw new Error(e.message);
-    throw e;
-  }
+  // SpecError traz a mensagem em português (para o modelo) e a chave para a rota traduzir.
+  const built = buildSpecQuery(spec, ds, { other, concepts: catalog.concepts, lang });
   const result = await cachedQuery(built.sql, { params: built.params, maxRows: 200 });
   if (result.rows.length === 0 || (result.rows.length === 1 && Number(result.rows[0].registros ?? 1) === 0)) {
     const eq = [...(spec.filters ?? []), ...(spec.cross?.filters ?? [])].find((f: FilterSpec) => f.op === "eq" || f.op === "in");
     if (eq) {
       const owner = (spec.filters ?? []).includes(eq) ? spec.dataset : spec.cross!.dataset;
       const values = await topValues(owner, eq.column);
-      if (values.length) throw new Error(`Nenhum registro com ${eq.column} = "${eq.value ?? eq.values?.join(", ")}". Valores existentes: ${values.join("; ")}.`);
+      if (values.length) {
+        throw new I18nError("Nenhum registro com {coluna} = \"{valor}\". Valores existentes: {lista}.", {
+          coluna: eq.column,
+          valor: String(eq.value ?? eq.values?.join(", ") ?? ""),
+          lista: values.join("; "),
+        });
+      }
     }
   }
   const columnCaveats = built.usedColumns
@@ -137,7 +138,7 @@ export async function executeQuerySpec(catalog: Catalog, { purpose, ...spec }: Q
     rows: result.rows,
     form: choosePresentation(built.columns, result.rows),
     treatments: built.treatments,
-    caveats: [...caveats(ds), ...columnCaveats],
+    caveats: [...caveats(ds, lang), ...columnCaveats],
     from: spec.from,
     to: spec.to,
     truncated: result.truncated,
@@ -147,7 +148,7 @@ export async function executeQuerySpec(catalog: Catalog, { purpose, ...spec }: Q
 
 }
 
-export function makeQueryData(catalog: Catalog) {
+export function makeQueryData(catalog: Catalog, lang: Lang = "pt") {
   return tool({
     description:
       "Consulta estruturada sobre as colunas de um dataset: você descreve o cálculo e o servidor escreve o SQL, " +
@@ -156,7 +157,7 @@ export function makeQueryData(catalog: Catalog) {
       "e para contar o que aparece em duas fontes (cross). Colunas: as do dicionário (describe_catalog com detail colunas). " +
       "Eixos comuns: ward, mes, ano, celula_h3. Devolve também a contagem de registros usados: não faça consulta de conferência.",
     inputSchema: querySpecSchema(catalog),
-    execute: (input): Promise<QueryDataOutput> => executeQuerySpec(catalog, input as QueryDataInput),
+    execute: (input): Promise<QueryDataOutput> => executeQuerySpec(catalog, input as QueryDataInput, lang),
     toModelOutput: ({ output }) => ({
       type: "json",
       value: {

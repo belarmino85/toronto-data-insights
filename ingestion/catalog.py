@@ -162,7 +162,29 @@ def validate(manifests: list[Manifest], schema: dict[str, Any] | None = None) ->
             if unknown:
                 report.errors.append(f"{where}: coluna '{col}': valores de scale fora de values: {unknown}")
 
+        report.errors.extend(validate_i18n(where, m.data))
+
     return report
+
+
+def validate_i18n(where: str, data: dict[str, Any]) -> list[str]:
+    """As traduções acompanham o manifesto: mesmas colunas, mesmos valores, mesmo número de ressalvas."""
+    errors: list[str] = []
+    columns = data.get("columns") or {}
+    notes = data.get("coverage_notes") or []
+    for lang, text in (data.get("i18n") or {}).items():
+        if "coverage_notes" in text and len(text["coverage_notes"]) != len(notes):
+            errors.append(f"{where}: i18n.{lang}.coverage_notes tem {len(text['coverage_notes'])} itens; coverage_notes tem {len(notes)}")
+        for col, info in (text.get("columns") or {}).items():
+            if col not in columns:
+                errors.append(f"{where}: i18n.{lang}.columns.{col} não existe em columns")
+                continue
+            extra = set(info.get("values") or {}) - set(columns[col].get("values") or {})
+            if extra:
+                errors.append(f"{where}: i18n.{lang}.columns.{col}: valores fora de values: {sorted(extra)}")
+            if "caveat" in info and not columns[col].get("caveat"):
+                errors.append(f"{where}: i18n.{lang}.columns.{col}: caveat sem caveat no original")
+    return errors
 
 
 def validate_against_source(manifests: list[Manifest], con) -> ValidationReport:

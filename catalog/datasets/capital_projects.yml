@@ -49,3 +49,87 @@ columns:
     description: "Prazo previsto do contrato."
     unit: meses
 keywords: [projeto de capital, projetos de capital, capital project, contrato, licitacao, investimento, obra publica, obras publicas]
+# Textos em inglês e francês (idiomas oficiais do Canadá); nomes de colunas e valores da fonte não se traduzem.
+i18n:
+  en:
+    title: Capital projects pipeline
+    description: Large construction and engineering contracts planned by the City, with type, responsible division, planned award year and value range.
+    refresh: as available
+    coverage_notes:
+    - 'No location: only used in temporal or text crossings, never spatial ones.'
+    columns:
+      'no':
+        description: Project number in the City's list.
+      name_and_construction_contract_number:
+        description: Project name and contract number.
+      scope_of_work_detailed_description:
+        description: Scope of work as text.
+      type_of_work:
+        description: Construction or Engineering (engineering design or study).
+      delivery_division:
+        description: City division that runs the procurement.
+      project_owner_division:
+        description: Division that owns the project, e.g. Toronto Water, Transportation Services.
+      sourcing_type:
+        description: Procurement method.
+        values:
+          RFT: request for tender (price)
+          RFP: request for proposal (technical and price)
+          RFSQ: supplier prequalification, followed by invitation
+      target_sourcing_year:
+        description: Planned year of the call for bids.
+      target_award_year:
+        description: Planned award year. It is the date used in analyses.
+      estimated_range:
+        description: 'Estimated contract value range: Up to $5M, $5M to $50M, Over $50M.'
+      estimated_contract_term_months:
+        description: Planned length of the contract.
+    keywords:
+    - capital projects
+    - contract
+    - contracts
+    - procurement
+    - tender
+    - investment
+    - public works
+  fr:
+    title: Projets d'immobilisations prévus
+    description: Grands contrats de travaux et d'ingénierie prévus par la Ville, avec type, division responsable, année prévue d'attribution et fourchette de valeur.
+    refresh: selon disponibilité
+    coverage_notes:
+    - 'Sans localisation : n''entre que dans des croisements temporels ou textuels, jamais spatiaux.'
+    columns:
+      'no':
+        description: Numéro du projet dans la liste de la Ville.
+      name_and_construction_contract_number:
+        description: Nom du projet et numéro du contrat.
+      scope_of_work_detailed_description:
+        description: Portée des travaux en texte.
+      type_of_work:
+        description: Construction (travaux) ou Engineering (conception ou étude d'ingénierie).
+      delivery_division:
+        description: Division de la Ville qui mène l'approvisionnement.
+      project_owner_division:
+        description: Division propriétaire du projet, p. ex. Toronto Water, Transportation Services.
+      sourcing_type:
+        description: Mode d'approvisionnement.
+        values:
+          RFT: appel d'offres sur le prix
+          RFP: demande de propositions (technique et prix)
+          RFSQ: préqualification de fournisseurs, suivie d'une invitation
+      target_sourcing_year:
+        description: Année prévue de l'appel d'offres.
+      target_award_year:
+        description: Année prévue d'attribution du contrat. C'est la date utilisée dans les analyses.
+      estimated_range:
+        description: 'Fourchette de valeur estimée du contrat : Up to $5M, $5M to $50M, Over $50M.'
+      estimated_contract_term_months:
+        description: Durée prévue du contrat.
+    keywords:
+    - projet d immobilisations
+    - projets d immobilisations
+    - contrat
+    - contrats
+    - appel d offres
+    - investissement
+    - travaux publics

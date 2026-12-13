@@ -3,6 +3,8 @@
  * regras escolhem o componente pela forma dos dados e registram cada correção feita.
  */
 
+import { m, translator, type Lang } from "../i18n/index.ts";
+
 export const SHAPES = [
   "summary",
   "ranking",
@@ -35,18 +37,18 @@ export const COMPONENTS = [
 export type Component = (typeof COMPONENTS)[number];
 
 export const COMPONENT_LABEL: Record<Component, string> = {
-  kpi: "Indicador (KPI)",
-  bar_horizontal: "Barras horizontais",
-  line: "Linha no tempo",
-  stacked_bar: "Barras empilhadas",
-  pie: "Pizza",
-  scatter: "Dispersão",
-  heatmap: "Mapa de calor",
-  choropleth: "Mapa coroplético (H3 ou ward)",
-  point_map: "Mapa de pontos ou trechos",
-  lag_line: "Linha por defasagem (meses relativos ao evento)",
-  effect_chart: "Gráfico de efeito (observado contra esperado ao acaso)",
-  table: "Tabela",
+  kpi: m("Indicador (KPI)"),
+  bar_horizontal: m("Barras horizontais"),
+  line: m("Linha no tempo"),
+  stacked_bar: m("Barras empilhadas"),
+  pie: m("Pizza"),
+  scatter: m("Dispersão"),
+  heatmap: m("Mapa de calor"),
+  choropleth: m("Mapa coroplético (H3 ou ward)"),
+  point_map: m("Mapa de pontos ou trechos"),
+  lag_line: m("Linha por defasagem (meses relativos ao evento)"),
+  effect_chart: m("Gráfico de efeito (observado contra esperado ao acaso)"),
+  table: m("Tabela"),
 };
 
 export type PresentationProposal = {
@@ -70,11 +72,12 @@ export type PresentationDecision = {
 };
 
 const ALWAYS = [
-  "Tabela alternativa com os mesmos dados (acessibilidade).",
-  "Título que diz o que o gráfico mostra, fonte dos dados e data de atualização.",
+  m("Tabela alternativa com os mesmos dados (acessibilidade)."),
+  m("Título que diz o que o gráfico mostra, fonte dos dados e data de atualização."),
 ];
 
-export function choosePresentation(p: PresentationProposal): PresentationDecision {
+export function choosePresentation(p: PresentationProposal, lang: Lang = "pt"): PresentationDecision {
+  const t = translator(lang);
   const rules: string[] = [];
   const corrections: string[] = [];
   let component: Component;
@@ -83,20 +86,20 @@ export function choosePresentation(p: PresentationProposal): PresentationDecisio
     case "summary":
       if ((p.items ?? 1) <= 4) {
         component = "kpi";
-        rules.push("Sempre com comparação: período anterior ou média.");
+        rules.push(t("Sempre com comparação: período anterior ou média."));
       } else {
         component = "bar_horizontal";
-        corrections.push(`${p.items} números-resumo não cabem num indicador: barras horizontais.`);
+        corrections.push(t("{n} números-resumo não cabem num indicador: barras horizontais.", { n: p.items ?? 0 }));
       }
       break;
     case "ranking":
       component = "bar_horizontal";
-      rules.push("Máximo de 15 itens; o resto agrupado em \"outros\".");
-      if ((p.items ?? 0) > 15) corrections.push(`${p.items} itens: mostrar os 15 primeiros e agrupar o resto em "outros".`);
+      rules.push(t("Máximo de 15 itens; o resto agrupado em \"outros\"."));
+      if ((p.items ?? 0) > 15) corrections.push(t("{n} itens: mostrar os 15 primeiros e agrupar o resto em \"outros\".", { n: p.items ?? 0 }));
       break;
     case "trend":
       component = "line";
-      rules.push("Marcar o mês parcial atual; média móvel opcional.");
+      rules.push(t("Marcar o mês parcial atual; média móvel opcional."));
       break;
     case "composition": {
       const parts = p.parts ?? 0;
@@ -104,48 +107,48 @@ export function choosePresentation(p: PresentationProposal): PresentationDecisio
         component = "pie";
       } else {
         component = "stacked_bar";
-        if (p.proposed === "pie") corrections.push("Pizza só com até 4 partes que somam 100%: barras empilhadas.");
+        if (p.proposed === "pie") corrections.push(t("Pizza só com até 4 partes que somam 100%: barras empilhadas."));
       }
-      if (parts > 6) corrections.push(`${parts} partes: manter as 5 maiores e agrupar o resto em "outros".`);
+      if (parts > 6) corrections.push(t("{n} partes: manter as 5 maiores e agrupar o resto em \"outros\".", { n: parts }));
       break;
     }
     case "two_measures":
       component = "scatter";
-      rules.push("Eixos com as medidas normalizadas; tamanho do ponto = volume.");
-      if (p.normalized === false) corrections.push("Medidas brutas entre unidades de tamanhos diferentes: normalizar os eixos.");
+      rules.push(t("Eixos com as medidas normalizadas; tamanho do ponto = volume."));
+      if (p.normalized === false) corrections.push(t("Medidas brutas entre unidades de tamanhos diferentes: normalizar os eixos."));
       break;
     case "matrix":
       component = "heatmap";
-      rules.push("Escala sequencial de um só tom; valores visíveis ao passar o mouse.");
+      rules.push(t("Escala sequencial de um só tom; valores visíveis ao passar o mouse."));
       break;
     case "spatial":
       component = "choropleth";
-      rules.push("Sempre normalizado (por km² ou km de via); nunca contagem bruta em áreas de tamanhos diferentes.");
-      if (!p.normalized) corrections.push("Mapa com contagem bruta: normalizar por km² ou km de via.");
+      rules.push(t("Sempre normalizado (por km² ou km de via); nunca contagem bruta em áreas de tamanhos diferentes."));
+      if (!p.normalized) corrections.push(t("Mapa com contagem bruta: normalizar por km² ou km de via."));
       break;
     case "events":
       component = "point_map";
       if ((p.points ?? 0) > 5000) {
-        rules.push("Agrupar pontos acima de 5.000.");
-        corrections.push(`${p.points} pontos: agrupar.`);
+        rules.push(t("Agrupar pontos acima de 5.000."));
+        corrections.push(t("{n} pontos: agrupar.", { n: p.points ?? 0 }));
       }
       break;
     case "lag":
       component = "lag_line";
-      rules.push("Eixo de meses relativos ao evento; faixa de incerteza quando houver.");
+      rules.push(t("Eixo de meses relativos ao evento; faixa de incerteza quando houver."));
       break;
     case "effect":
       component = "effect_chart";
-      rules.push("Intervalo e nível de confiança visíveis.");
+      rules.push(t("Intervalo e nível de confiança visíveis."));
       break;
     case "detail":
       component = "table";
-      rules.push("Tabela paginada e exportável.");
+      rules.push(t("Tabela paginada e exportável."));
       break;
   }
 
-  if (p.proposed && p.proposed !== component && !corrections.some((c) => c.includes(COMPONENT_LABEL[component].toLowerCase()))) {
-    corrections.unshift(`Proposto: ${COMPONENT_LABEL[p.proposed]}. Pelas regras: ${COMPONENT_LABEL[component]}.`);
+  if (p.proposed && p.proposed !== component && !corrections.some((c) => c.includes(t(COMPONENT_LABEL[component]).toLowerCase()))) {
+    corrections.unshift(t("Proposto: {proposto}. Pelas regras: {regra}.", { proposto: t(COMPONENT_LABEL[p.proposed]), regra: t(COMPONENT_LABEL[component]) }));
   }
-  return { component, label: COMPONENT_LABEL[component], rules: [...rules, ...ALWAYS], corrections };
+  return { component, label: t(COMPONENT_LABEL[component]), rules: [...rules, ...ALWAYS.map((x) => t(x))], corrections };
 }

@@ -8,7 +8,7 @@ import {
 } from "ai";
 
 import { MAX_STEPS, routeNextStep } from "@/lib/analyst/routing";
-import { getCatalog, getCatalogFor } from "@/lib/catalog";
+import { getCatalog, getCatalogFor, localizeCatalog } from "@/lib/catalog";
 import { paidAllowed, overDailyQuota } from "@/lib/chat/budget";
 import { modelHistory, researchStage, sanitizeInput, signContext, TurnRecorder } from "@/lib/chat/context";
 import {
@@ -94,14 +94,16 @@ export async function POST(req: Request) {
     console.error("study_sources", error);
     return jsonError(503, t("Não foi possível carregar as fontes do estudo agora: {erro}", { erro: error instanceof Error ? error.message : "erro" }));
   }
-  const catalog = scopeCatalog(fullCatalog, fontes);
-  const titleOf = (n: string) => fullCatalog.datasets.find((d) => d.name === n)?.title ?? n;
+  // Textos do catálogo no idioma da página: títulos e ressalvas aparecem nos cartões das ferramentas.
+  const localized = localizeCatalog(fullCatalog, lang);
+  const catalog = scopeCatalog(localized, fontes);
+  const titleOf = (n: string) => localized.datasets.find((d) => d.name === n)?.title ?? n;
   // Recorte do estudo (região e período do topo da tela): validado contra o catálogo e aplicado
   // pelas ferramentas onde a entrada não trouxe ward ou período (lib/chat/recorte.ts).
   const recorte = parseRecorte(body.recorte, catalog.wards.map((w) => w.ward));
   const wardName = (w: string) => catalog.wards.find((x) => x.ward === w)?.name ?? null;
   const instructions = basePrompt + fontesInstruction(fontes, titleOf) + recorteInstruction(recorte, wardName) + languageInstruction(lang);
-  const tools = withRecorte(buildTools(catalog), recorte, catalog);
+  const tools = withRecorte(buildTools(catalog, lang), recorte, catalog);
   const { model } = getModel(body.model, { allowPaid });
   const recorder = new TurnRecorder(input.question);
   const usage = { steps: 0, inputTokens: 0, outputTokens: 0, cachedInputTokens: 0, costUsd: 0 };
@@ -151,6 +153,7 @@ export async function POST(req: Request) {
                     datasets: summary.brief?.datasets,
                   },
                   catalog,
+                  lang,
                 )
               : [];
           if (suggestions.length) {

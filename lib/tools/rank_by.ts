@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { Lang } from "../i18n/index.ts";
+
 import { tool } from "ai";
 import { z } from "zod";
 
@@ -32,7 +34,7 @@ export type RankByOutput = {
   caveats: string[];
 };
 
-export function makeRankBy(catalog: Catalog) {
+export function makeRankBy(catalog: Catalog, lang: Lang = "pt") {
   return tool({
     description:
       "Ranking de wards, células H3 ou valores de uma dimensão por uma métrica, num período. " +
@@ -86,7 +88,7 @@ export function makeRankBy(catalog: Catalog) {
             rate: num(r.rate),
           };
         }),
-        caveats: caveats(info),
+        caveats: caveats(info, lang),
       };
     },
   });

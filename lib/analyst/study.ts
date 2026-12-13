@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { Catalog } from "../catalog.ts";
+import { I18nError, translator, type Lang, type T, type Vars } from "../i18n/index.ts";
 import { runAnalyticQuery } from "../db/connection.ts";
 import { resolveDbSource } from "../db/source.ts";
 import { BUDGET, buildPlan, type Method, type PlanInput, type PlanResult, type SpatialUnit } from "./plan.ts";
@@ -66,9 +67,9 @@ export type StudyResult = Base &
     | { method: "descriptive"; desc: { source: string; normalizeLabel: string; items: { unit: string; value: number; rate: number | null }[] } }
   );
 
-export class StudyError extends Error {
-  constructor(message: string) {
-    super(message);
+export class StudyError extends I18nError {
+  constructor(key: string, vars?: Vars) {
+    super(key, vars);
     this.name = "StudyError";
   }
 }
@@ -93,31 +94,32 @@ export async function runStudy(
   catalog: Catalog,
   spec: PlanInput,
   mode: StudyMode,
-  options: { approved?: { rowsFull: number; dbSecondsFull: number }; signal?: AbortSignal } = {},
+  options: { approved?: { rowsFull: number; dbSecondsFull: number }; signal?: AbortSignal; lang?: Lang } = {},
 ): Promise<{ plan: PlanResult; result: StudyResult }> {
-  const plan = buildPlan(catalog, spec);
+  const lang = options.lang ?? "pt";
+  const plan = buildPlan(catalog, spec, lang);
   if (mode === "full") {
     if (!options.approved) throw new StudyError("A execução completa precisa da aprovação do custo exibido.");
-    if (!plan.cost.withinBudget) throw new StudyError(`Custo estimado de ${plan.cost.dbSecondsFull} s acima do limite de ${BUDGET.dbSecondsPerQuery} s por consulta.`);
+    if (!plan.cost.withinBudget) throw new StudyError("Custo estimado de {s} s acima do limite de {max} s por consulta.", { s: plan.cost.dbSecondsFull, max: BUDGET.dbSecondsPerQuery });
     // Tolerância de 10% para os dados crescerem entre a aprovação e a execução.
     if (plan.cost.rowsFull > options.approved.rowsFull * 1.1 || plan.cost.dbSecondsFull > options.approved.dbSecondsFull * 1.1 + 0.1) {
       throw new StudyError("O custo mudou desde a aprovação: gere a prévia de novo e aprove o novo valor.");
     }
   }
   const version = await dataVersion();
-  const key = JSON.stringify([plan.spec, mode, version]);
+  const key = JSON.stringify([plan.spec, mode, version, lang]);
   const hit = cache.get(key);
   if (hit) return { plan, result: { ...hit, cached: true } };
 
   const started = performance.now();
-  const result = await execute(catalog, plan, mode, version, options.signal);
+  const result = await execute(catalog, plan, mode, version, translator(lang), options.signal);
   const final: StudyResult = { ...result, elapsedMs: Math.round(performance.now() - started) };
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
   cache.set(key, final);
   return { plan, result: final };
 }
 
-async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, version: string, signal?: AbortSignal): Promise<StudyResult> {
+async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, version: string, t: T, signal?: AbortSignal): Promise<StudyResult> {
   const spec = plan.spec;
   const unit = spec.spatial_unit as Exclude<SpatialUnit, "centreline">;
   const time = spec.time_unit;
@@ -134,7 +136,7 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
 
   async function run(label: string, q: { sql: string; params: (string | number)[] }) {
     const r = await runAnalyticQuery(q.sql, { params: q.params, timeoutMs, signal });
-    if (r.truncated) throw new StudyError(`${label}: resultado grande demais para a análise; reduza o período ou use ward.`);
+    if (r.truncated) throw new StudyError("{consulta}: resultado grande demais para a análise; reduza o período ou use ward.", { consulta: label });
     queries.push({ label, sql: q.sql, params: q.params, rows: r.rows.length, elapsedMs: r.elapsedMs });
     return r.rows;
   }
@@ -150,7 +152,7 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
   const sources = await Promise.all(spec.sources.map((_, i) => readSource(i)));
   const records = spec.sources.map((s, i) => ({ dataset: s.dataset, metric: s.metric, value: Math.round(sources[i].reduce((t, r) => t + r.n, 0)) }));
   const label = (p: number) => periodLabel(p, time);
-  const unitWord = unit === "h3_9" ? "célula" : unit === "ward" ? "ward" : "cidade";
+  const unitWord = unit === "h3_9" ? t("célula") : unit === "ward" ? t("ward") : t("cidade");
   const step = time === "year" ? 12 : 1;
   const base = {
     mode,
@@ -165,8 +167,8 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
     elapsedMs: 0,
     cached: false,
   };
-  if (preview) base.caveats.push("PRÉVIA: mostra o formato e a ordem de grandeza; sem teste contra o acaso e sem conclusão.");
-  base.caveats.push("Nível de confiança provisório: Descritivo. A revisão crítica dos resultados entra na próxima fase.");
+  if (preview) base.caveats.push(t("PRÉVIA: mostra o formato e a ordem de grandeza; sem teste contra o acaso e sem conclusão."));
+  base.caveats.push(t("Nível de confiança provisório: Descritivo. A revisão crítica dos resultados entra na próxima fase."));
 
   switch (spec.method) {
     case "co_occurrence": {
@@ -175,17 +177,18 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
       const bAll = new Map<number, number>();
       for (const r of b) bAll.set(r.period, (bAll.get(r.period) ?? 0) + r.n);
       const s = coOccurrence(a, b, [...bAll].map(([period, n]) => ({ period, n })), { window: W, permutations: preview ? 0 : 199, seed: 42 });
-      const windowLabel = `mesma ${unitWord}, de 0 a ${W} ${time === "year" ? (W === 1 ? "ano" : "anos") : W === 1 ? "mês" : "meses"} depois`;
+      const periodWord = time === "year" ? (W === 1 ? t("ano") : t("anos")) : W === 1 ? t("mês") : t("meses");
+      const windowLabel = t("mesma {unidade}, de 0 a {n} {periodo} depois", { unidade: unitWord, n: W, periodo: periodWord });
       if (s.observed < (preview ? 10 : 30)) {
         base.warnings.push(
           preview
-            ? `Quase nenhuma coocorrência na amostra (${s.observed} pares): o estudo completo dificilmente terá base. Sugiro parar ou ampliar a janela.`
-            : `Só ${s.observed} pares: base pequena para qualquer conclusão.`,
+            ? t("Quase nenhuma coocorrência na amostra ({n} pares): o estudo completo dificilmente terá base. Sugiro parar ou ampliar a janela.", { n: s.observed })
+            : t("Só {n} pares: base pequena para qualquer conclusão.", { n: s.observed }),
         );
       }
-      base.caveats.push(`Par contado quando ${title(spec.sources[1].dataset).toLowerCase()} ocorre na ${windowLabel} de ${title(spec.sources[0].dataset).toLowerCase()}.`);
-      if (time === "year") base.caveats.push("Com dados anuais, o mesmo ano inclui registros anteriores ao evento de referência.");
-      base.caveats.push("Esperado ao acaso: cada registro da segunda fonte mantém a unidade e recebe um período sorteado da distribuição geral (permutação temporal).");
+      base.caveats.push(t("Par contado quando {b} ocorre na {janela} de {a}.", { b: title(spec.sources[1].dataset).toLowerCase(), janela: windowLabel, a: title(spec.sources[0].dataset).toLowerCase() }));
+      if (time === "year") base.caveats.push(t("Com dados anuais, o mesmo ano inclui registros anteriores ao evento de referência."));
+      base.caveats.push(t("Esperado ao acaso: cada registro da segunda fonte mantém a unidade e recebe um período sorteado da distribuição geral (permutação temporal)."));
       return {
         ...base,
         method: "co_occurrence",
@@ -218,20 +221,20 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
       const maxLag = Math.round((spec.window?.months ?? 6) / step);
       const s = leadLag(toMatrix(a, units, periods), toMatrix(b, units, periods), { maxLag, permutations: preview ? 0 : 199, seed: 42 });
       if (units.length < 3) {
-        base.caveats.push("Com uma série só (cidade ou poucas unidades), tendência e sazonalidade comuns entram na correlação; o acaso é estimado deslocando a série no tempo.");
+        base.caveats.push(t("Com uma série só (cidade ou poucas unidades), tendência e sazonalidade comuns entram na correlação; o acaso é estimado deslocando a série no tempo."));
       } else if (units.length < 5) {
-        base.warnings.push(`Só ${units.length} unidades com as duas fontes: poucas séries para comparar defasagens.`);
+        base.warnings.push(t("Só {n} unidades com as duas fontes: poucas séries para comparar defasagens.", { n: units.length }));
       }
-      if (periods.length < maxLag + 6) base.warnings.push(`Série curta (${periods.length} períodos) para defasagens de até ${maxLag}.`);
-      base.caveats.push("Correlação depois de remover o nível de cada unidade e o padrão comum de cada período (sazonalidade e tendência da cidade).");
-      base.caveats.push(`Só entram unidades com registros das duas fontes no período (${units.length}).`);
+      if (periods.length < maxLag + 6) base.warnings.push(t("Série curta ({n} períodos) para defasagens de até {max}.", { n: periods.length, max: maxLag }));
+      base.caveats.push(t("Correlação depois de remover o nível de cada unidade e o padrão comum de cada período (sazonalidade e tendência da cidade)."));
+      base.caveats.push(t("Só entram unidades com registros das duas fontes no período ({n}).", { n: units.length }));
       return {
         ...base,
         method: "lead_lag",
         lag: {
           a: title(spec.sources[0].dataset),
           b: title(spec.sources[1].dataset),
-          unitLabel: time === "year" ? "anos" : "meses",
+          unitLabel: time === "year" ? t("anos") : t("meses"),
           units: s.units,
           periods: s.periods,
           bestLag: s.bestLag,
@@ -257,8 +260,12 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
       const x = units.map((u) => (ta.get(u) ?? 0) / (norm?.get(u) ?? 1));
       const y = units.map((u) => (tb.get(u) ?? 0) / (norm?.get(u) ?? 1));
       const s = correlate(x, y, { permutations: preview ? 0 : 999, bootstrap: preview ? 0 : 499, seed: 42 });
-      if (units.length < 10) base.warnings.push(`Só ${units.length} unidades: correlação muito instável.`);
-      base.caveats.push(`Spearman (postos) entre as taxas por ${unitWord}; entram unidades com registro de pelo menos uma das fontes${norm ? " e normalizador positivo" : ""}.`);
+      if (units.length < 10) base.warnings.push(t("Só {n} unidades: correlação muito instável.", { n: units.length }));
+      base.caveats.push(
+        norm
+          ? t("Spearman (postos) entre as taxas por {unidade}; entram unidades com registro de pelo menos uma das fontes e normalizador positivo.", { unidade: unitWord })
+          : t("Spearman (postos) entre as taxas por {unidade}; entram unidades com registro de pelo menos uma das fontes.", { unidade: unitWord }),
+      );
       return {
         ...base,
         method: "correlate",
@@ -284,10 +291,10 @@ async function execute(catalog: Catalog, plan: PlanResult, mode: StudyMode, vers
       }
       const s = anomalies(series, { from: fromIdx, to: toIdx, threshold: 3, limit: preview ? 10 : 20 });
       const top = s.items[0];
-      if (s.tested === 0) base.warnings.push("Nenhuma série com histórico de 12 meses no período.");
-      if (spec.sources.length > 1) base.caveats.push(`Anomalias calculadas só para ${title(spec.sources[0].dataset)}.`);
-      base.caveats.push("Desvio contra a média dos 12 meses anteriores (desvio mínimo de raiz da média); quedas só contam onde a média é de pelo menos 5.");
-      base.caveats.push(`${s.flagged} de ${s.tested} combinações de ${unitWord} e mês passaram de 3 desvios; com muitas combinações, algumas passam por acaso.`);
+      if (s.tested === 0) base.warnings.push(t("Nenhuma série com histórico de 12 meses no período."));
+      if (spec.sources.length > 1) base.caveats.push(t("Anomalias calculadas só para {fonte}.", { fonte: title(spec.sources[0].dataset) }));
+      base.caveats.push(t("Desvio contra a média dos 12 meses anteriores (desvio mínimo de raiz da média); quedas só contam onde a média é de pelo menos 5."));
+      base.caveats.push(t("{n} de {total} combinações de {unidade} e mês passaram de 3 desvios; com muitas combinações, algumas passam por acaso.", { n: s.flagged, total: s.tested, unidade: unitWord }));
       return {
         ...base,
         method: "anomalies",

@@ -23,3 +23,46 @@ columns:
     description: "Longitude do cruzamento."
   h3_9:
     description: "Célula H3 resolução 9 do cruzamento."
+# Textos em inglês e francês (idiomas oficiais do Canadá); nomes de colunas e valores da fonte não se traduzem.
+i18n:
+  en:
+    title: Road intersections
+    description: Intersections of the road network with coordinates. Used to locate road cuts recorded at intersections.
+    columns:
+      intersection_id:
+        description: Intersection identifier; it is the geo_id of road cuts recorded at corners and the ends of street segments.
+        caveat: The source repeats about 2,100 intersections at the same position; joins use one row per key.
+      intersection_desc:
+        description: Name of the intersection (streets that meet).
+      classification_desc:
+        description: Type of intersection, e.g. Minor-Single Level, Cul de Sac-Single Level.
+      lat:
+        description: Latitude of the intersection.
+      lon:
+        description: Longitude of the intersection.
+      h3_9:
+        description: H3 resolution 9 cell of the intersection.
+    keywords:
+    - intersection
+    - intersections
+  fr:
+    title: Intersections routières
+    description: Intersections du réseau routier avec leurs coordonnées. Sert à localiser les coupes de chaussée enregistrées aux intersections.
+    columns:
+      intersection_id:
+        description: Identifiant de l'intersection; c'est le geo_id des coupes de chaussée enregistrées aux coins de rue et les extrémités des tronçons de rue.
+        caveat: La source répète environ 2 100 intersections à la même position; les jointures utilisent une ligne par clé.
+      intersection_desc:
+        description: Nom de l'intersection (rues qui se croisent).
+      classification_desc:
+        description: Type d'intersection, p. ex. Minor-Single Level, Cul de Sac-Single Level.
+      lat:
+        description: Latitude de l'intersection.
+      lon:
+        description: Longitude de l'intersection.
+      h3_9:
+        description: Cellule H3 de résolution 9 de l'intersection.
+    keywords:
+    - intersection
+    - intersections
+    - carrefour

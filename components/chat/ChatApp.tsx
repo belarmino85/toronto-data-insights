@@ -138,7 +138,7 @@ export function ChatApp({ models }: { models: string[] }) {
 
   useEffect(() => {
     let alive = true;
-    fetch("/api/fontes")
+    fetch(`/api/fontes?lang=${lang}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((j: { fontes?: Ficha[]; eixos?: string[]; concepts?: FichaConcept[] } | null) => {
         if (alive && j?.fontes) setEstudo({ fichas: j.fontes, eixos: j.eixos ?? [], concepts: j.concepts ?? [] });
@@ -147,7 +147,7 @@ export function ChatApp({ models }: { models: string[] }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [lang]);
 
   const ask = (text: string, opts: { fontes?: string[]; skipCheck?: boolean } = {}) => {
     if (!text.trim() || busy) return;

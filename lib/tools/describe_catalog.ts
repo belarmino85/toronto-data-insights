@@ -1,5 +1,7 @@
 import "server-only";
 
+import { m, tr, type Lang } from "../i18n/index.ts";
+
 import { tool } from "ai";
 import { z } from "zod";
 
@@ -33,15 +35,15 @@ export type DescribeCatalogOutput = {
 };
 
 const LOCATION: Record<string, string> = {
-  point: "ponto próprio",
-  line: "linha (células atravessadas)",
-  geo_id_lookup: "endereço ou interseção",
-  none: "sem localização",
+  point: m("ponto próprio"),
+  line: m("linha (células atravessadas)"),
+  geo_id_lookup: m("endereço ou interseção"),
+  none: m("sem localização"),
 };
 
 const CORE_TABLES = ["events", "event_cells", "signals", "normalizers", "catalog_datasets", "catalog_concepts"];
 
-export function makeDescribeCatalog(catalog: Catalog) {
+export function makeDescribeCatalog(catalog: Catalog, lang: Lang = "pt") {
   return tool({
     description:
       "Descreve as fontes disponíveis: o que cada dataset contém, período, como é localizado, métricas, " +
@@ -68,9 +70,9 @@ export function makeDescribeCatalog(catalog: Catalog) {
           name: d.name,
           title: d.title,
           description: d.description,
-          period: d.tMin && d.tMax ? `${d.tMin} a ${d.tMax}` : null,
+          period: d.tMin && d.tMax ? tr(lang, "{de} a {ate}", { de: d.tMin, ate: d.tMax }) : null,
           spatialCoverage: d.spatialCoverage,
-          location: LOCATION[d.strategy] ?? d.strategy,
+          location: LOCATION[d.strategy] ? tr(lang, LOCATION[d.strategy]) : d.strategy,
           metrics: d.metrics,
           dimensions: Object.fromEntries(
             await Promise.all(
@@ -82,7 +84,7 @@ export function makeDescribeCatalog(catalog: Catalog) {
           columns: full
             ? Object.entries(d.columns).map(([name, info]) => ({ name, ...info, filled: d.columnCoverage[name] ?? null }))
             : null,
-          caveats: caveats(d),
+          caveats: caveats(d, lang),
           refresh: d.refresh,
           role: d.role,
         })),

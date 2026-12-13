@@ -123,3 +123,16 @@ def test_scale_values_must_be_listed_in_values(tmp_path):
     assert validate([_manifest(tmp_path, base + "    scale: [Good, Poor]\n")]).ok
     report = validate([_manifest(tmp_path, base + "    scale: [Good, Bad]\n")])
     assert any("scale fora de values" in e for e in report.errors)
+
+
+def test_i18n_must_follow_the_manifest(tmp_path):
+    base = FACT + 'coverage_notes: ["Uma ressalva."]\ncolumns:\n  sample_id:\n    description: "Identificador do registro."\n'
+    ok = base + 'i18n:\n  en:\n    title: Sample\n    coverage_notes: ["A caveat."]\n    columns:\n      sample_id: {description: "Record identifier."}\n'
+    assert validate([_manifest(tmp_path, ok)]).ok
+    unknown = base + 'i18n:\n  fr:\n    columns:\n      autre: {description: "Colonne qui n existe pas."}\n'
+    notes = base + 'i18n:\n  en:\n    coverage_notes: ["One.", "Two."]\n'
+    caveat = base + 'i18n:\n  en:\n    columns:\n      sample_id: {description: "Record identifier.", caveat: "Not in the original."}\n'
+    for text in (unknown, notes, caveat):
+        report = validate([_manifest(tmp_path, text)])
+        assert not report.ok and "i18n" in report.errors[0], report.errors
+    assert not validate([_manifest(tmp_path, base + "i18n:\n  de: {title: Beispiel}\n")]).ok

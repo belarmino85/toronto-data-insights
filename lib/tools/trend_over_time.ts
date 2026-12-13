@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { Lang } from "../i18n/index.ts";
+
 import { tool } from "ai";
 import { z } from "zod";
 
@@ -19,7 +21,7 @@ export type TrendOverTimeOutput = {
   caveats: string[];
 };
 
-export function makeTrendOverTime(catalog: Catalog) {
+export function makeTrendOverTime(catalog: Catalog, lang: Lang = "pt") {
   return tool({
     description:
       "Série temporal de uma métrica (por mês, ou por ano nos datasets anuais), na cidade ou num ward, " +
@@ -52,7 +54,7 @@ export function makeTrendOverTime(catalog: Catalog) {
           series: r.series === undefined ? input.metric : String(r.series),
           value: num(r.value) ?? 0,
         })),
-        caveats: caveats(info),
+        caveats: caveats(info, lang),
       };
     },
   });

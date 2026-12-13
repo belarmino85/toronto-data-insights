@@ -282,3 +282,38 @@ describe("formato de taxa", () => {
     assert.equal(formatRate("pt", 0, "area_km2"), "0 por km²");
   });
 });
+
+describe("idiomas: consulta estruturada e sugestões", () => {
+  it("rótulos e tratamentos no idioma; SQL e nomes de coluna iguais", () => {
+    const spec = { dataset: "permits", measures: [{ op: "median" as const, duration: { from: "application_date", to: "issued_date" } }], group_by: ["ano"] };
+    const pt = buildSpecQuery(spec, permits, { concepts });
+    const en = buildSpecQuery(spec, permits, { concepts, lang: "en" });
+    const fr = buildSpecQuery(spec, permits, { concepts, lang: "fr" });
+    assert.equal(en.sql, pt.sql);
+    assert.deepEqual(en.columns.map((c) => c.name), pt.columns.map((c) => c.name));
+    assert.deepEqual(en.columns.map((c) => c.label), ["Year", "median of prazo dias", "Records", "Rows in the calculation"]);
+    assert.equal(en.columns[1].unit, "days");
+    assert.equal(fr.columns[0].label, "Année");
+    assert.ok(en.treatments.some((t) => t.startsWith("Duration from application_date to issued_date")));
+  });
+
+  it("erro da consulta: português para o modelo, tradução pela chave", () => {
+    try {
+      buildSpecQuery({ dataset: "permits", measures: [{ op: "avg", column: "custo" }] }, permits, { concepts });
+      assert.fail("deveria recusar");
+    } catch (e) {
+      assert.ok(e instanceof SpecError);
+      assert.match(e.message, /A coluna custo \(medida\) não existe em permits/);
+      assert.match(e.in("en"), /^The column custo \(measure\) does not exist in permits/);
+      assert.match(e.in("fr"), /^La colonne custo \(mesure\) n'existe pas dans permits/);
+    }
+  });
+
+  it("sugestões no idioma", () => {
+    const catalog = { datasets: [permits, cuts, bridges], concepts };
+    const en = suggestNext({ datasets: ["bridges"] }, catalog, "en");
+    assert.ok(en.some((s) => s.label === "By ward"));
+    const fr = suggestNext({ spec: { dataset: "permits", measures: [{ op: "count" }], cross: { dataset: "cuts", by: "endereco" } } }, catalog, "fr");
+    assert.equal(fr[0].label, "Est-ce au-delà du hasard?");
+  });
+});

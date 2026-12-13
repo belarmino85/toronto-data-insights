@@ -3,6 +3,7 @@ import "server-only";
 import type { InferUITools } from "ai";
 
 import type { Catalog } from "../catalog.ts";
+import type { Lang } from "../i18n/index.ts";
 import { makeAnalysisPlan } from "./analysis_plan.ts";
 import { makeDescribeCatalog } from "./describe_catalog.ts";
 import { makeKpiSummary } from "./kpi_summary.ts";
@@ -19,19 +20,19 @@ import { makeTriageVerdict } from "./triage_verdict.ts";
  * Ferramentas do agente. Regra do projeto: cada ferramenta tem um componente de mesmo nome
  * em components/tools/ (registrado em components/tools/registry.tsx).
  */
-export function buildTools(catalog: Catalog) {
+export function buildTools(catalog: Catalog, lang: Lang = "pt") {
   return {
-    describe_catalog: makeDescribeCatalog(catalog),
-    rank_by: makeRankBy(catalog),
-    trend_over_time: makeTrendOverTime(catalog),
-    show_on_map: makeShowOnMap(catalog),
-    show_points: makeShowPoints(catalog),
-    kpi_summary: makeKpiSummary(catalog),
-    query_data: makeQueryData(catalog),
+    describe_catalog: makeDescribeCatalog(catalog, lang),
+    rank_by: makeRankBy(catalog, lang),
+    trend_over_time: makeTrendOverTime(catalog, lang),
+    show_on_map: makeShowOnMap(catalog, lang),
+    show_points: makeShowPoints(catalog, lang),
+    kpi_summary: makeKpiSummary(catalog, lang),
+    query_data: makeQueryData(catalog, lang),
     run_query: runQuery,
     suggest_next_steps: suggestNextSteps,
-    triage_verdict: makeTriageVerdict(catalog),
-    analysis_plan: makeAnalysisPlan(catalog),
+    triage_verdict: makeTriageVerdict(catalog, lang),
+    analysis_plan: makeAnalysisPlan(catalog, lang),
   };
 }
 

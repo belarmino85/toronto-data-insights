@@ -4,7 +4,7 @@
  * Funções puras: recebem o catálogo e as contagens já lidas, não consultam o banco.
  */
 
-import { m } from "../i18n/index.ts";
+import { LOCALE, m, translator, type Lang, type T } from "../i18n/index.ts";
 import type { Catalog, DatasetInfo } from "../catalog.ts";
 import { outsideSource } from "../chat/fontes.ts";
 
@@ -92,29 +92,34 @@ export type TriageResult = {
   understood: string[];
 };
 
-const ROLE_LABEL: Record<UseRole, string> = { calculo: "no cálculo", filtro: "como filtro", agrupamento: "para agrupar" };
+const ROLE_LABEL: Record<UseRole, string> = { calculo: m("no cálculo"), filtro: m("como filtro"), agrupamento: m("para agrupar") };
 const CROSSING_LABEL: Record<Crossing, string> = {
   none: "",
-  spatial: "no mesmo lugar",
-  temporal: "no mesmo período",
-  spatiotemporal: "no mesmo lugar e período",
+  spatial: m("no mesmo lugar"),
+  temporal: m("no mesmo período"),
+  spatiotemporal: m("no mesmo lugar e período"),
 };
-const GRAIN_LABEL: Record<Grain, string> = { none: "", day: "por dia", month: "por mês", year: "por ano" };
+const GRAIN_LABEL: Record<Grain, string> = { none: "", day: m("por dia"), month: m("por mês"), year: m("por ano") };
 
 /** Ficha da pesquisa em frases curtas, para o usuário conferir o que foi entendido. */
-export function describeUnderstanding(catalog: Catalog, input: TriageInput): string[] {
+export function describeUnderstanding(catalog: Catalog, input: TriageInput, lang: Lang = "pt"): string[] {
+  const t = translator(lang);
+  const and = ` ${t("e")} `;
   const title = (name: string) => catalog.datasets.find((d) => d.name === name)?.title ?? name;
-  const lines = [`Fontes: ${input.datasets.map(title).join(" e ") || "nenhuma"}.`];
+  const lines = [t("Fontes: {lista}.", { lista: input.datasets.map(title).join(and) || t("nenhuma") })];
   const uses = input.uses.filter((u) => u.role);
-  if (uses.length) lines.push(`Campos: ${uses.map((u) => `${u.name} ${ROLE_LABEL[u.role!]}`).join("; ")}.`);
-  if (input.filters.length) lines.push(`Filtros: ${input.filters.map((f) => `${f.dimension} = ${f.value}`).join("; ")}.`);
+  if (uses.length) lines.push(t("Campos: {lista}.", { lista: uses.map((u) => `${u.name} ${t(ROLE_LABEL[u.role!])}`).join("; ") }));
+  if (input.filters.length) lines.push(t("Filtros: {lista}.", { lista: input.filters.map((f) => `${f.dimension} = ${f.value}`).join("; ") }));
   if (input.period?.from || input.period?.to) {
-    const p = input.period.from === input.period.to ? input.period.from : `${input.period.from ?? "início"} a ${input.period.to ?? "hoje"}`;
-    const scope = input.period_datasets?.length ? ` (em ${input.period_datasets.map(title).join(" e ")})` : "";
-    lines.push(`Período: ${p}${scope}.`);
+    const p =
+      input.period.from === input.period.to
+        ? (input.period.from ?? "")
+        : t("{de} a {ate}", { de: input.period.from ?? t("início"), ate: input.period.to ?? t("hoje") });
+    const scope = input.period_datasets?.length ? ` (${t("em {lista}", { lista: input.period_datasets.map(title).join(and) })})` : "";
+    lines.push(t("Período: {periodo}.", { periodo: `${p}${scope}` }));
   }
-  const how = [CROSSING_LABEL[input.crossing], GRAIN_LABEL[input.time_grain]].filter(Boolean).join(", ");
-  if (how) lines.push(`Recorte: ${how}.`);
+  const how = [CROSSING_LABEL[input.crossing], GRAIN_LABEL[input.time_grain]].filter(Boolean).map((x) => t(x)).join(", ");
+  if (how) lines.push(t("Recorte: {recorte}.", { recorte: how }));
   return lines;
 }
 
@@ -129,10 +134,35 @@ export const MIN_OVERLAP_MONTHS = 12;
 
 const GRAIN_ORDER: Record<Exclude<Grain, "none">, number> = { day: 0, month: 1, year: 2 };
 
-// Rede de segurança para a classificação do modelo: palavras que indicam causa, previsão ou relação.
-const CAUSAL = /\b(causa|causou|causam|provoc|danific|explica|culpa|por ?que\b|porqu|leva a|levam a|levou a|impact|influenc|afeta|afetou|fazem? (com que|aumentar|cair))/i;
-const PREDICTION = /\b(prev(er|ê|eem|isão|isões|iste)|daqui a|no futuro|vai (haver|acontecer|aumentar|cair)|antecip)/i;
-const ASSOCIATION = /\b(relação|relacion|associa|correla|coincid|juntos|juntas|acaso|fora do padrão|anomal)/i;
+// Rede de segurança para a classificação do modelo: palavras que indicam causa, previsão ou relação,
+// em português, inglês e francês (a pergunta pode vir em qualquer dos três idiomas do site).
+const CAUSAL = new RegExp(
+  [
+    // pt
+    String.raw`\b(causa|causou|causam|provoc|danific|explica|culpa|por ?que\b|porqu|leva a|levam a|levou a|impact|influenc|afeta|afetou|fazem? (com que|aumentar|cair))`,
+    // en
+    String.raw`\b(caus(e|es|ed|ing)|because of|why\b|lead(s)? to|led to|result(s|ed)? in|due to|blame|damag(e|es|ed|ing)|affect(s|ed)?|effect of|driv(e|es|en|ing) )`,
+    // fr
+    String.raw`\b(caus(e|ent|é)|provoqu|pourquoi|à cause|entraîn|endommag|influen|affect|faute|responsab|explique)`,
+  ].join("|"),
+  "i",
+);
+const PREDICTION = new RegExp(
+  [
+    String.raw`\b(prev(er|ê|eem|isão|isões|iste)|daqui a|no futuro|vai (haver|acontecer|aumentar|cair)|antecip)`,
+    String.raw`\b(predict|forecast|in the future|will (there|happen|increase|decrease|rise|fall)|anticipat|next year)`,
+    String.raw`\b(prédi|prévoir|prévision|dans le futur|à l'avenir|va (y avoir|augmenter|baisser)|anticip|l'an prochain)`,
+  ].join("|"),
+  "i",
+);
+const ASSOCIATION = new RegExp(
+  [
+    String.raw`\b(relação|relacion|associa|correla|coincid|juntos|juntas|acaso|fora do padrão|anomal)`,
+    String.raw`\b(relationship|related|relation|associat|correlat|coincid|together|by chance|unusual|anomal|outlier)`,
+    String.raw`\b(lien|relié|associ|corrél|coïncid|ensemble|hasard|inhabituel|anomal)`,
+  ].join("|"),
+  "i",
+);
 
 const RANK: Record<QuestionType, number> = { lookup: 0, comparison: 1, association: 2, prediction: 3, causal: 4 };
 
@@ -168,8 +198,8 @@ function overlapMonths(a: [number, number], b: [number, number]): number {
   return Math.min(a[1], b[1]) - Math.max(a[0], b[0]) + 1;
 }
 
-function pct(v: number): string {
-  return `${(v * 100).toFixed(1).replace(".", ",")}%`;
+function pct(v: number, lang: Lang = "pt"): string {
+  return `${(v * 100).toLocaleString(LOCALE[lang], { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%`;
 }
 
 /** Contagens por filtro, lidas dos sinais (cidade, total do período). */
@@ -197,6 +227,7 @@ const TIME_RESOLUTION = /mensal|m[eê]s|month|di[aá]ri|por dia|semana|precis[a�
  * devolve isso como erro para o modelo corrigir; dado que não existe vai em missing_columns.
  */
 export function invalidUses(catalog: Catalog, input: Pick<TriageInput, "uses">): string | null {
+  // Mensagem para o modelo corrigir a chamada: fica em português.
   const bad = input.uses.filter((u) => {
     const info = catalog.facts.find((d) => d.name === u.dataset);
     return info && !(u.kind !== "metric" && isAxis(info, u.name)) && !resolveField(info, u);
@@ -234,7 +265,9 @@ export function periodApplies(input: Pick<TriageInput, "period_datasets">, datas
   return !input.period_datasets?.length || input.period_datasets.includes(dataset);
 }
 
-export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: FilterCounts = {}): TriageResult {
+export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: FilterCounts = {}, lang: Lang = "pt"): TriageResult {
+  const t: T = translator(lang);
+  const pc = (v: number) => pct(v, lang);
   const checks: TriageCheck[] = [];
   const requirements: string[] = [];
   const add = (c: Omit<TriageCheck, "label">) => checks.push({ ...c, label: CRITERIA[c.id] });
@@ -243,17 +276,17 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
   const type = effectiveType(input.question_type, input.question);
   const isStudy = type === "association" || type === "causal" || type === "prediction";
   const mechanism = input.mechanism?.trim() || null;
-  const typeNote = type !== input.question_type ? ` (o texto indica ${type}; classificação ajustada pelas regras)` : "";
+  const typeNote = type !== input.question_type ? ` ${t("(o texto indica {tipo}; classificação ajustada pelas regras)", { tipo: type })}` : "";
   if (type === "causal") {
     add(
       mechanism
-        ? { id: "tipo", status: "aviso", detail: `Pergunta causal${typeNote}: será tratada como associação; a plataforma não afirma causa.` }
-        : { id: "tipo", status: "falha", forces: "reformular", detail: `Pergunta causal sem mecanismo${typeNote}: os dados só mostram associação.` },
+        ? { id: "tipo", status: "aviso", detail: t("Pergunta causal{nota}: será tratada como associação; a plataforma não afirma causa.", { nota: typeNote }) }
+        : { id: "tipo", status: "falha", forces: "reformular", detail: t("Pergunta causal sem mecanismo{nota}: os dados só mostram associação.", { nota: typeNote }) },
     );
   } else if (type === "prediction") {
-    add({ id: "tipo", status: "ok", detail: `Previsão${typeNote}: estudo de antecedência (lead_lag), sem prometer previsão.` });
+    add({ id: "tipo", status: "ok", detail: t("Previsão{nota}: estudo de antecedência (lead_lag), sem prometer previsão.", { nota: typeNote }) });
   } else {
-    add({ id: "tipo", status: "ok", detail: `${type === "association" ? "Associação" : type === "comparison" ? "Comparação" : "Consulta"}${typeNote}.` });
+    add({ id: "tipo", status: "ok", detail: `${type === "association" ? t("Associação") : type === "comparison" ? t("Comparação") : t("Consulta")}${typeNote}.` });
   }
 
   // 2. Mecanismo: só quando a pergunta relaciona duas fontes ou mais
@@ -261,7 +294,7 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
     add(
       mechanism
         ? { id: "mecanismo", status: "ok", detail: mechanism }
-        : { id: "mecanismo", status: "falha", forces: "reformular", detail: "Nenhum motivo físico, operacional ou econômico liga as fontes: qualquer correlação seria acaso." },
+        : { id: "mecanismo", status: "falha", forces: "reformular", detail: t("Nenhum motivo físico, operacional ou econômico liga as fontes: qualquer correlação seria acaso.") },
     );
   }
 
@@ -308,17 +341,17 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
       else if (!outside.includes(d.title)) outside.push(d.title);
     }
     const parts = [
-      outside.length ? `Fora das fontes do estudo: ${outside.join("; ")} (adicione no topo da tela).` : "",
-      absent.length ? `Não existe na plataforma: ${absent.join("; ")}.` : "",
+      outside.length ? t("Fora das fontes do estudo: {lista} (adicione no topo da tela).", { lista: outside.join("; ") }) : "",
+      absent.length ? t("Não existe na plataforma: {lista}.", { lista: absent.join("; ") }) : "",
     ].filter(Boolean);
     add({ id: "dados", status: "falha", forces: "inviavel", detail: parts.join(" ") });
   } else if (infos.length === 0) {
-    add({ id: "dados", status: "falha", forces: "inviavel", detail: "A pergunta não usa nenhuma fonte do catálogo." });
+    add({ id: "dados", status: "falha", forces: "inviavel", detail: t("A pergunta não usa nenhuma fonte do catálogo.") });
   } else if (studyColumnsOnly) {
-    add({ id: "dados", status: "aviso", detail: `Os dados não medem ${missingColumns.join("; ")}: o estudo testa só a associação entre as fontes, não esse efeito.` });
-    requirements.push(`Deixar claro que não há medida de ${missingColumns.join("; ")}.`);
+    add({ id: "dados", status: "aviso", detail: t("Os dados não medem {lista}: o estudo testa só a associação entre as fontes, não esse efeito.", { lista: missingColumns.join("; ") }) });
+    requirements.push(t("Deixar claro que não há medida de {lista}.", { lista: missingColumns.join("; ") }));
   } else {
-    add({ id: "dados", status: "ok", detail: `Fontes: ${infos.map((d) => d.title).join(", ")}.` });
+    add({ id: "dados", status: "ok", detail: t("Fontes: {lista}.", { lista: infos.map((d) => d.title).join(", ") }) });
   }
 
   // 4. Sobreposição espacial
@@ -326,13 +359,13 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
   if (spatial) {
     const noGeo = infos.filter((d) => d.strategy === "none");
     if (noGeo.length) {
-      add({ id: "espacial", status: "falha", forces: "inviavel", detail: `${noGeo.map((d) => d.title).join(", ")} não tem localização: não entra em cruzamento espacial.` });
+      add({ id: "espacial", status: "falha", forces: "inviavel", detail: t("{fontes} não tem localização: não entra em cruzamento espacial.", { fontes: noGeo.map((d) => d.title).join(", ") }) });
     } else {
       const low = infos.filter((d) => d.spatialCoverage !== null && d.spatialCoverage < 0.9);
       add(
         low.length
-          ? { id: "espacial", status: "aviso", detail: `Localização parcial: ${low.map((d) => `${d.title} ${pct(d.spatialCoverage!)}`).join(", ")}.` }
-          : { id: "espacial", status: "ok", detail: "Todas as fontes têm localização no eixo H3/ward." },
+          ? { id: "espacial", status: "aviso", detail: t("Localização parcial: {lista}.", { lista: low.map((d) => `${d.title} ${pc(d.spatialCoverage!)}`).join(", ") }) }
+          : { id: "espacial", status: "ok", detail: t("Todas as fontes têm localização no eixo H3/ward.") },
       );
     }
   }
@@ -346,14 +379,15 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
     if (!b || (qFrom === null && qTo === null) || !periodApplies(input, d.name)) continue;
     const from = qFrom ?? b[0];
     const to = qTo ?? b[1];
-    if (to < b[0] || from > b[1]) outside.push(`${d.title} (${d.tMin?.slice(0, 7)} a ${d.tMax?.slice(0, 7)})`);
-    else if (from < b[0] || to > b[1]) partial.push(`${d.title} (${d.tMin?.slice(0, 7)} a ${d.tMax?.slice(0, 7)})`);
+    const span = `${d.title} (${t("{de} a {ate}", { de: d.tMin?.slice(0, 7) ?? "", ate: d.tMax?.slice(0, 7) ?? "" })})`;
+    if (to < b[0] || from > b[1]) outside.push(span);
+    else if (from < b[0] || to > b[1]) partial.push(span);
   }
   const temporal = input.crossing === "temporal" || input.crossing === "spatiotemporal";
   let temporalFail = false;
   if (outside.length) {
     temporalFail = true;
-    add({ id: "temporal", status: "falha", forces: "inviavel", detail: `O período pedido fica fora da cobertura de ${outside.join(", ")}.` });
+    add({ id: "temporal", status: "falha", forces: "inviavel", detail: t("O período pedido fica fora da cobertura de {lista}.", { lista: outside.join(", ") }) });
   } else if (temporal && infos.length >= 2) {
     const bounds = infos.map(datasetBounds).filter((b): b is [number, number] => Boolean(b));
     let worst = Infinity;
@@ -361,14 +395,14 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
       for (let j = i + 1; j < bounds.length; j++) worst = Math.min(worst, overlapMonths(bounds[i], bounds[j]));
     if (worst < MIN_OVERLAP_MONTHS) {
       temporalFail = true;
-      add({ id: "temporal", status: "falha", forces: "inviavel", detail: `As fontes se sobrepõem por ${Math.max(worst, 0)} mês(es); o mínimo é ${MIN_OVERLAP_MONTHS}.` });
+      add({ id: "temporal", status: "falha", forces: "inviavel", detail: t("As fontes se sobrepõem por {n} mês(es); o mínimo é {min}.", { n: Math.max(worst, 0), min: MIN_OVERLAP_MONTHS }) });
     }
   }
   if (!temporalFail && (temporal || input.period)) {
     add(
       partial.length
-        ? { id: "temporal", status: "aviso", detail: `Cobertura só em parte do período: ${partial.join(", ")}.` }
-        : { id: "temporal", status: "ok", detail: "Os períodos se sobrepõem." },
+        ? { id: "temporal", status: "aviso", detail: t("Cobertura só em parte do período: {lista}.", { lista: partial.join(", ") }) }
+        : { id: "temporal", status: "ok", detail: t("Os períodos se sobrepõem.") },
     );
   }
 
@@ -377,8 +411,18 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
     const coarse = infos.filter((d) => GRAIN_ORDER[d.granularity] > GRAIN_ORDER[input.time_grain as keyof typeof GRAIN_ORDER]);
     add(
       coarse.length
-        ? { id: "granularidade", status: "falha", forces: "reformular", detail: `${coarse.map((d) => `${d.title} só tem data por ${d.granularity === "year" ? "ano" : "mês"}`).join("; ")}: não suporta análise por ${input.time_grain === "day" ? "dia" : "mês"}.` }
-        : { id: "granularidade", status: "ok", detail: "As fontes têm a resolução de tempo pedida." },
+        ? {
+            id: "granularidade",
+            status: "falha",
+            forces: "reformular",
+            detail: ((lista: string) =>
+              input.time_grain === "day" ? t("{lista}: não suporta análise por dia.", { lista }) : t("{lista}: não suporta análise por mês.", { lista }))(
+              coarse
+                .map((d) => (d.granularity === "year" ? t("{fonte} só tem data por ano", { fonte: d.title }) : t("{fonte} só tem data por mês", { fonte: d.title })))
+                .join("; "),
+            ),
+          }
+        : { id: "granularidade", status: "ok", detail: t("As fontes têm a resolução de tempo pedida.") },
     );
   }
 
@@ -393,16 +437,16 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
     if (cov === undefined) continue;
     if (cov < COVERAGE_FAIL) {
       coverageFail = true;
-      coverageNotes.push(`${u.name} preenchido em ${pct(cov)} de ${info!.title}: não é representativo`);
+      coverageNotes.push(t("{campo} preenchido em {pct} de {fonte}: não é representativo", { campo: u.name, pct: pc(cov), fonte: info!.title }));
     } else if (cov < COVERAGE_WARN) {
-      coverageNotes.push(`${u.name} preenchido em ${pct(cov)} de ${info!.title}`);
+      coverageNotes.push(t("{campo} preenchido em {pct} de {fonte}", { campo: u.name, pct: pc(cov), fonte: info!.title }));
     }
   }
   if (coverageNotes.length) {
     add({ id: "cobertura", status: coverageFail ? "falha" : "aviso", forces: coverageFail ? "reformular" : undefined, detail: `${coverageNotes.join("; ")}.` });
-    requirements.push(`Citar a cobertura: ${coverageNotes.join("; ")}.`);
+    requirements.push(t("Citar a cobertura: {lista}.", { lista: coverageNotes.join("; ") }));
   } else if (input.uses.some((u) => u.kind !== "metric")) {
-    add({ id: "cobertura", status: "ok", detail: "As colunas usadas estão preenchidas na maior parte dos registros." });
+    add({ id: "cobertura", status: "ok", detail: t("As colunas usadas estão preenchidas na maior parte dos registros.") });
   }
 
   // 8. Tamanho de amostra
@@ -412,28 +456,28 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
     const n = counts[filterKey(f)];
     if (n === undefined) continue;
     if (n === null || n === 0) empty.push(`${f.dimension} = ${f.value}`);
-    else if (n < MIN_SAMPLE) small.push(`${f.dimension} = ${f.value} (${n})`);
+    else if (n < MIN_SAMPLE) small.push(`${f.dimension} = ${f.value} (${n.toLocaleString(LOCALE[lang])})`);
   }
   if (empty.length) {
-    add({ id: "amostra", status: "falha", forces: "reformular", detail: `Nenhum registro para ${empty.join(", ")}: confira o valor exato da dimensão.` });
+    add({ id: "amostra", status: "falha", forces: "reformular", detail: t("Nenhum registro para {lista}: confira o valor exato da dimensão.", { lista: empty.join(", ") }) });
   } else if (small.length) {
-    add({ id: "amostra", status: "aviso", detail: `Menos de ${MIN_SAMPLE} registros em ${small.join(", ")}: só leitura descritiva, sem estatística inferencial.` });
-    requirements.push(`Amostra pequena (${small.join(", ")}): apresentar só contagens.`);
+    add({ id: "amostra", status: "aviso", detail: t("Menos de {n} registros em {lista}: só leitura descritiva, sem estatística inferencial.", { n: MIN_SAMPLE, lista: small.join(", ") }) });
+    requirements.push(t("Amostra pequena ({lista}): apresentar só contagens.", { lista: small.join(", ") }));
   } else if (input.filters.length) {
-    add({ id: "amostra", status: "ok", detail: `Pelo menos ${MIN_SAMPLE} registros em cada grupo filtrado.` });
+    add({ id: "amostra", status: "ok", detail: t("Pelo menos {n} registros em cada grupo filtrado.", { n: MIN_SAMPLE }) });
   }
 
   // 9. Confundidores
   if (input.compares_areas || (isStudy && spatial)) {
     const roads = infos.some((d) => d.strategy === "line" || d.name === "utility_cut_permits");
-    const how = roads ? "por km de via" : "por km² ou por ponto de endereço";
-    add({ id: "confundidores", status: "aviso", detail: `Áreas maiores têm mais de tudo: comparar ${how}, não em contagem bruta.` });
-    requirements.push(`Normalizar ${how}.`);
+    const how = roads ? t("por km de via") : t("por km² ou por ponto de endereço");
+    add({ id: "confundidores", status: "aviso", detail: t("Áreas maiores têm mais de tudo: comparar {como}, não em contagem bruta.", { como: how }) });
+    requirements.push(t("Normalizar {como}.", { como: how }));
   }
 
   // 10. Ética e escopo
   if (input.assigns_blame) {
-    add({ id: "etica", status: "falha", forces: "reformular", detail: "A pergunta atribui intenção ou culpa a pessoas ou empresas; os dados só medem volumes e prazos." });
+    add({ id: "etica", status: "falha", forces: "reformular", detail: t("A pergunta atribui intenção ou culpa a pessoas ou empresas; os dados só medem volumes e prazos.") });
   }
 
   // Veredito: julgamento de pessoas ou empresas > inviável > reformular > estudo > direto.
@@ -456,11 +500,14 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
   const failures = checks.filter((c) => c.status === "falha");
   const summary =
     verdict === "direto"
-      ? "Consulta direta: pode ser respondida com as ferramentas de consulta."
+      ? t("Consulta direta: pode ser respondida com as ferramentas de consulta.")
       : verdict === "estudo"
-        ? `Estudo de ${type === "prediction" ? "antecedência" : "associação"} viável; segue para o plano de análise.`
+        ? type === "prediction"
+          ? t("Estudo de antecedência viável; segue para o plano de análise.")
+          : t("Estudo de associação viável; segue para o plano de análise.")
         : failures.map((c) => c.detail).join(" ");
 
+  // Instrução para o modelo: fica em português (o modelo responde no idioma do usuário).
   const next = {
     direto: "Responda agora com as ferramentas de consulta, cumprindo as exigências listadas.",
     estudo: "Chame analysis_plan com a pergunta reformulada como associação testável.",
@@ -479,6 +526,6 @@ export function evaluateTriage(catalog: Catalog, input: TriageInput, counts: Fil
     requirements,
     confidenceCeiling,
     next,
-    understood: describeUnderstanding(catalog, input),
+    understood: describeUnderstanding(catalog, input, lang),
   };
 }

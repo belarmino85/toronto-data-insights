@@ -63,3 +63,28 @@ export function langFromHeaders(h: Headers): Lang {
   }
   return DEFAULT_LANG;
 }
+
+/**
+ * Erro com mensagem traduzível: a mensagem em português é a chave do dicionário, `vars` entram na
+ * tradução e as listadas em `translate` também são traduzidas (rótulos). `message` fica em
+ * português (logs, testes e o modelo); a rota mostra `in(lang)` ao usuário.
+ */
+export class I18nError extends Error {
+  readonly key: string;
+  readonly vars?: Vars;
+  readonly translate: string[];
+  constructor(key: string, vars?: Vars, translate: string[] = []) {
+    super(tr("pt", key, vars));
+    this.key = key;
+    this.vars = vars;
+    this.translate = translate;
+  }
+  in(lang: Lang): string {
+    const v = this.vars ? Object.fromEntries(Object.entries(this.vars).map(([k, x]) => [k, this.translate.includes(k) ? tr(lang, String(x)) : x])) : undefined;
+    return tr(lang, this.key, v);
+  }
+}
+
+/** Mensagem de erro para o usuário: traduz um I18nError; outros erros ficam como estão. */
+export const errorIn = (error: unknown, lang: Lang): string =>
+  error instanceof I18nError ? error.in(lang) : error instanceof Error ? error.message : String(error);

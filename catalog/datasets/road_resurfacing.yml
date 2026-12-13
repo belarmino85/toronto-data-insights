@@ -74,3 +74,132 @@ columns:
     description: "Célula H3 com mais metros do projeto."
     caveat: "Nas contagens por célula, o projeto conta em cada célula que atravessa (tabela event_cells)."
 keywords: [recape, asfalt, paviment, resurfacing, repaviment, reconstrucao de via]
+# Textos em inglês e francês (idiomas oficiais do Canadá); nomes de colunas e valores da fonte não se traduzem.
+i18n:
+  en:
+    title: Road resurfacing program
+    description: Road segments with planned or completed resurfacing, with start year, status and priority.
+    refresh: weekly (observed on Thursdays, ~14:55 UTC)
+    coverage_notes:
+    - 'No monthly date: only the start year (start_year). Does not support monthly analysis.'
+    - Contact columns (name and email) are not loaded.
+    columns:
+      objectid:
+        description: Identifier of the resurfacing project.
+      proj_num:
+        description: Contract number of the work.
+        caveat: Often blank or None.
+      project:
+        description: 'Type of road resurfaced: Local Road Resurfacing (local street), Major Road Resurfacing (arterial) or Laneway Resurfacing (laneway).'
+      location:
+        description: Street and stretch resurfaced (from ... to ...), as text with the source's HTML markup.
+      details:
+        description: 'Description of the work: replacing the asphalt layer.'
+      start_year:
+        description: Start year of the work. It is the only date in the dataset.
+        caveat: 'No month: not suitable for monthly analyses; includes future years (planned work).'
+      duration_construction_timeline:
+        description: Planned construction window in quarters, as text (e.g. Q2 2026 - Q4 2026).
+      status:
+        description: Project status.
+        values:
+          Active: planned or under construction
+          Completed: completed
+      inv_priority:
+        description: Priority in the works program.
+        values:
+          1 - Projects with approved or allocated funding in the Capital Works Program.: 'priority 1: funding approved'
+          ? 2 - Backup projects in the Capital Works Program in the event that a priority 1 project must be cancelled or deferred. All outstanding priority 2 projects are carried forward into the next capital program.
+          : 'priority 2: backup project, goes ahead if a priority 1 project drops out'
+      inv_display_program:
+        description: 'Works program (a single value: TS_Road_Resurfacing).'
+      last_updated_date:
+        description: Date the record was last updated in the source.
+      owner:
+        description: Division that owns the program (always Transportation Services).
+      contr_number:
+        description: Contract field of the source (always EXTERNAL).
+      inv_web_site:
+        description: Program page on the City website (constant).
+      inv_display_symbol:
+        description: Symbol code used in the source's map (constant).
+      length_m:
+        description: Total length resurfaced in the project, computed from the geometry.
+      lat:
+        description: Latitude of the midpoint of the project's lines, weighted by length.
+      lon:
+        description: Longitude of the midpoint of the project's lines.
+      h3_9:
+        description: H3 cell with the most metres of the project.
+        caveat: In counts by cell, the project counts in each cell it crosses (event_cells table).
+    keywords:
+    - resurfacing
+    - repaving
+    - paving
+    - asphalt
+    - road reconstruction
+    - road work
+  fr:
+    title: Programme de resurfaçage des rues
+    description: Tronçons de rue dont le resurfaçage est prévu ou terminé, avec année de début, état et priorité.
+    refresh: hebdomadaire (observée le jeudi, ~14:55 UTC)
+    coverage_notes:
+    - 'Pas de date mensuelle : seulement l''année de début (start_year). Ne permet pas d''analyse mensuelle.'
+    - Les colonnes de contact (nom et courriel) ne sont pas chargées.
+    columns:
+      objectid:
+        description: Identifiant du projet de resurfaçage.
+      proj_num:
+        description: Numéro du contrat des travaux.
+        caveat: Souvent vide ou None.
+      project:
+        description: 'Type de voie resurfacée : Local Road Resurfacing (rue locale), Major Road Resurfacing (artère) ou Laneway Resurfacing (ruelle).'
+      location:
+        description: Rue et tronçon resurfacés (de ... à ...), en texte avec le balisage HTML de la source.
+      details:
+        description: 'Description des travaux : remplacement de la couche d''asphalte.'
+      start_year:
+        description: Année de début des travaux. C'est la seule date du jeu de données.
+        caveat: 'Sans mois : ne sert pas aux analyses mensuelles; comprend des années futures (travaux prévus).'
+      duration_construction_timeline:
+        description: Fenêtre prévue des travaux en trimestres, en texte (p. ex. Q2 2026 - Q4 2026).
+      status:
+        description: État du projet.
+        values:
+          Active: prévu ou en travaux
+          Completed: terminé
+      inv_priority:
+        description: Priorité dans le programme de travaux.
+        values:
+          1 - Projects with approved or allocated funding in the Capital Works Program.: 'priorité 1 : financement approuvé'
+          ? 2 - Backup projects in the Capital Works Program in the event that a priority 1 project must be cancelled or deferred. All outstanding priority 2 projects are carried forward into the next capital program.
+          : 'priorité 2 : projet de réserve, réalisé si un projet de priorité 1 est retiré'
+      inv_display_program:
+        description: 'Programme de travaux (une seule valeur : TS_Road_Resurfacing).'
+      last_updated_date:
+        description: Date de la dernière mise à jour de l'enregistrement dans la source.
+      owner:
+        description: Division propriétaire du programme (toujours Transportation Services).
+      contr_number:
+        description: Champ de contrat de la source (toujours EXTERNAL).
+      inv_web_site:
+        description: Page du programme sur le site de la Ville (constante).
+      inv_display_symbol:
+        description: Code de symbole utilisé dans la carte de la source (constant).
+      length_m:
+        description: Longueur totale resurfacée dans le projet, calculée à partir de la géométrie.
+      lat:
+        description: Latitude du point milieu des lignes du projet, pondérée par la longueur.
+      lon:
+        description: Longitude du point milieu des lignes du projet.
+      h3_9:
+        description: Cellule H3 contenant le plus de mètres du projet.
+        caveat: Dans les décomptes par cellule, le projet compte dans chaque cellule qu'il traverse (table event_cells).
+    keywords:
+    - resurfacage
+    - repavage
+    - pavage
+    - asphalte
+    - chaussee
+    - reconstruction de rue
+    - travaux de voirie

@@ -90,3 +90,163 @@ columns:
   h3_9:
     description: "Célula H3 resolução 9 da estrutura."
 keywords: [ponte, viaduto, bueiro, tunel, tuneis, estrutura viaria, bridge, culvert, inspecao]
+# Textos em inglês e francês (idiomas oficiais do Canadá); nomes de colunas e valores da fonte não se traduzem.
+i18n:
+  en:
+    title: Bridges and road structures
+    description: The City's bridges, overpasses and culverts, with type, use, structural condition and the years of the last and next inspection.
+    refresh: as available
+    coverage_notes:
+    - condition has 27 text variants; condition_class groups them into Good, Fair, Poor, Closed, Rehabilitation, Unknown.
+    - 'Only about 12 structures are Poor: inferential statistics do not apply to that group.'
+    columns:
+      objectid:
+        description: Record identifier in the source.
+      str_id:
+        description: Structure identifier.
+      str_type:
+        description: Type of structure.
+        values:
+          Bridge: bridge or overpass
+          Culvert: 'culvert: a conduit that carries water under the road'
+          Tunnel: tunnel
+      str_use:
+        description: Use of the structure, e.g. Road Bridge, Pedestrian Bridge, Gardiner Bent (a pier of the Gardiner Expressway).
+      loc_desc:
+        description: Location as text, e.g. Lake Shore Blvd over Spadina Ave.
+      year_built:
+        description: Year of construction (text).
+        caveat: Sometimes None.
+      condition:
+        description: Structural condition as it came from the source (27 spellings of the same classes).
+        caveat: Use condition_class.
+      condition_class:
+        description: Structural condition standardized from condition.
+        values:
+          Good: good
+          Fair: fair
+          Poor: poor
+          Closed: closed
+          Rehabilitation: under rehabilitation
+          Unknown: no information
+        caveat: 'Currently 11 Poor, 6 Rehabilitation and 3 Closed: groups too small for statistics.'
+      last_insp:
+        description: Year of the last inspection. It is the date used in analyses.
+        caveat: 'Only 2024 and 2025: good for a current snapshot, not for a historical series.'
+      vali_year:
+        description: Year the record was validated.
+      next_insp:
+        description: Planned year of the next inspection.
+      con_agency:
+        description: Agency responsible for the structure (City, Ontario Ministry of Transportation, TTC...).
+      con_method:
+        description: Institutional contact channel of the agency (311, phone or website).
+      category:
+        description: Category of the owner, e.g. City Transportation Services, Ontario Ministry of Transportation.
+      ward_no:
+        description: Ward of the structure, as an integer (1 to 25).
+        caveat: Different format from the other datasets (two-digit text); the common axis standardizes it.
+      ward_name:
+        description: Name of the structure's ward.
+      wess_dist:
+        description: Maintenance district (1 to 4).
+      vert_clear:
+        description: Vertical clearance under the structure.
+        caveat: Almost always empty.
+      photo_thum:
+        description: Path of the thumbnail photo in the source.
+      photo_main:
+        description: Path of the main photo in the source.
+      lat:
+        description: Latitude of the structure.
+      lon:
+        description: Longitude of the structure.
+      h3_9:
+        description: H3 resolution 9 cell of the structure.
+    keywords:
+    - bridges
+    - overpass
+    - tunnel
+    - road structure
+    - inspection
+    - structural condition
+  fr:
+    title: Ponts et ouvrages routiers
+    description: Ponts, viaducs et ponceaux de la Ville, avec type, usage, état structural et années de la dernière et de la prochaine inspection.
+    refresh: selon disponibilité
+    coverage_notes:
+    - condition compte 27 variantes de texte; condition_class les regroupe en Good, Fair, Poor, Closed, Rehabilitation, Unknown.
+    - 'Seulement environ 12 ouvrages sont en état Poor : la statistique inférentielle ne s''applique pas à ce groupe.'
+    columns:
+      objectid:
+        description: Identifiant de l'enregistrement dans la source.
+      str_id:
+        description: Identifiant de l'ouvrage.
+      str_type:
+        description: Type d'ouvrage.
+        values:
+          Bridge: pont ou viaduc
+          Culvert: 'ponceau : conduit qui fait passer l''eau sous la chaussée'
+          Tunnel: tunnel
+      str_use:
+        description: Usage de l'ouvrage, p. ex. Road Bridge (pont routier), Pedestrian Bridge (passerelle), Gardiner Bent (pile de l'autoroute Gardiner).
+      loc_desc:
+        description: Emplacement en texte, p. ex. Lake Shore Blvd au-dessus de Spadina Ave.
+      year_built:
+        description: Année de construction (texte).
+        caveat: Parfois None.
+      condition:
+        description: État structural tel qu'il vient de la source (27 graphies pour les mêmes classes).
+        caveat: Utilisez condition_class.
+      condition_class:
+        description: État structural normalisé à partir de condition.
+        values:
+          Good: bon
+          Fair: passable
+          Poor: mauvais
+          Closed: fermé
+          Rehabilitation: en réhabilitation
+          Unknown: sans information
+        caveat: 'Aujourd''hui 11 Poor, 6 Rehabilitation et 3 Closed : groupes trop petits pour la statistique.'
+      last_insp:
+        description: Année de la dernière inspection. C'est la date utilisée dans les analyses.
+        caveat: 'Seulement 2024 et 2025 : utile pour un portrait actuel, pas pour une série historique.'
+      vali_year:
+        description: Année de validation de l'enregistrement.
+      next_insp:
+        description: Année prévue de la prochaine inspection.
+      con_agency:
+        description: Organisme responsable de l'ouvrage (Ville, ministère des Transports de l'Ontario, TTC...).
+      con_method:
+        description: Moyen de contact institutionnel de l'organisme (311, téléphone ou site Web).
+      category:
+        description: Catégorie du responsable, p. ex. City Transportation Services, Ontario Ministry of Transportation.
+      ward_no:
+        description: Quartier de l'ouvrage, nombre entier (1 à 25).
+        caveat: Format différent des autres jeux de données (texte à deux chiffres); l'axe commun le normalise.
+      ward_name:
+        description: Nom du quartier de l'ouvrage.
+      wess_dist:
+        description: District d'entretien (1 à 4).
+      vert_clear:
+        description: Hauteur libre sous l'ouvrage.
+        caveat: Pratiquement vide.
+      photo_thum:
+        description: Chemin de la photo réduite dans la source.
+      photo_main:
+        description: Chemin de la photo principale dans la source.
+      lat:
+        description: Latitude de l'ouvrage.
+      lon:
+        description: Longitude de l'ouvrage.
+      h3_9:
+        description: Cellule H3 de résolution 9 de l'ouvrage.
+    keywords:
+    - pont
+    - ponts
+    - viaduc
+    - ponceau
+    - tunnel
+    - ouvrage routier
+    - inspection
+    - etat structural

@@ -554,3 +554,98 @@ describe("fontes do estudo", () => {
     assert.deepEqual(crossAxes(capital, bridges), []);
   });
 });
+
+describe("idiomas: triagem e plano em inglês e francês", () => {
+  it("detecta pergunta causal, de previsão e de associação em inglês e francês", () => {
+    assert.equal(effectiveType("lookup", "Do road cuts damage newly resurfaced roads?"), "causal");
+    assert.equal(effectiveType("lookup", "Why are there more permits in ward 10?"), "causal");
+    assert.equal(effectiveType("lookup", "Les coupes de chaussée endommagent-elles les rues resurfacées?"), "causal");
+    assert.equal(effectiveType("lookup", "Pourquoi y a-t-il plus de permis?"), "causal");
+    assert.equal(effectiveType("comparison", "Can we predict road cuts next year?"), "prediction");
+    assert.equal(effectiveType("comparison", "Peut-on prévoir les coupes de chaussée?"), "prediction");
+    assert.equal(effectiveType("lookup", "Is there a relationship between permits and road cuts?"), "association");
+    assert.equal(effectiveType("lookup", "Y a-t-il un lien entre les permis et les coupes?"), "association");
+    assert.equal(effectiveType("lookup", "How many road cuts were there in 2025?"), "lookup");
+  });
+
+  it("textos da triagem no idioma pedido; veredito, nível e instrução ao modelo não mudam", () => {
+    const input = q({ question: "Do road cuts damage resurfaced roads?", question_type: "causal", datasets: ["bridges", "cuts"], crossing: "spatial" });
+    const pt = evaluateTriage(catalog, input);
+    const en = evaluateTriage(catalog, input, {}, "en");
+    const fr = evaluateTriage(catalog, input, {}, "fr");
+    assert.equal(en.verdict, pt.verdict);
+    assert.equal(en.confidenceCeiling, pt.confidenceCeiling);
+    assert.equal(en.next, pt.next);
+    assert.match(en.checks.find((c) => c.id === "tipo")!.detail, /^Causal question with no mechanism/);
+    assert.match(fr.checks.find((c) => c.id === "tipo")!.detail, /^Question causale sans mécanisme/);
+    assert.equal(en.understood[0], "Sources: bridges and cuts.");
+    assert.equal(fr.understood[0], "Sources : bridges et cuts.");
+    // os rótulos dos critérios seguem em português: o cartão os traduz
+    assert.equal(en.checks[0].label, pt.checks[0].label);
+  });
+
+  it("plano: correções, rótulos e amostra no idioma; o spec não muda", () => {
+    const base: PlanInput = {
+      question_reframed: "q",
+      hypothesis: "h",
+      sources: [{ dataset: "cuts", metric: "cuts" }, { dataset: "resurfacing", metric: "projects" }],
+      period: { from: "2026", to: "2026" },
+      spatial_unit: "h3_9",
+      time_unit: "year",
+      method: "co_occurrence",
+      normalize: "none",
+      presentation: { shape: "ranking", proposed: "bar_horizontal" },
+    };
+    const pt = buildPlan(catalog, base);
+    const en = buildPlan(catalog, base, "en");
+    const fr = buildPlan(catalog, base, "fr");
+    assert.deepEqual(en.spec, pt.spec);
+    assert.equal(en.sample.strategy, "Statistical");
+    assert.equal(fr.sample.strategy, "Statistique");
+    assert.match(en.methodLabel, /^Co-occurrence in space and time/);
+    assert.equal(en.unit, "H3 cell res. 9 × year");
+    assert.equal(fr.presentation.label, "Graphique d'effet (observé contre attendu par hasard)");
+    assert.ok(en.corrections.some((c) => c.startsWith("Proposed: Horizontal bars. By the rules: Effect chart")));
+  });
+
+  it("erro do plano: mensagem em português, tradução pela chave", () => {
+    try {
+      buildPlan(catalog, {
+        question_reframed: "q",
+        hypothesis: "h",
+        sources: [{ dataset: "cuts", metric: "cuts" }],
+        period: { from: "2026", to: "2026" },
+        spatial_unit: "ward",
+        time_unit: "month",
+        method: "correlate",
+        normalize: "none",
+        presentation: { shape: "two_measures" },
+      });
+      assert.fail("deveria recusar");
+    } catch (e) {
+      assert.ok(e instanceof PlanError);
+      assert.equal(e.message, "correlate cruza duas fontes; com uma só, use anomalies ou descriptive.");
+      assert.equal(e.in("en"), "correlate crosses two sources; with only one, use anomalies or descriptive.");
+    }
+  });
+
+  it("regras de apresentação no idioma", () => {
+    const en = choosePresentation({ shape: "ranking", items: 25 }, "en");
+    assert.equal(en.label, "Horizontal bars");
+    assert.equal(en.corrections[0], "25 items: show the first 15 and group the rest as \"other\".");
+    assert.ok(en.rules.includes("Alternative table with the same data (accessibility)."));
+  });
+});
+
+describe("idiomas: sugestão de fontes", () => {
+  it("termos em inglês e francês dos manifestos sugerem a fonte; o eixo de cruzamento sai no idioma", () => {
+    const fs = [
+      { name: "bridges", title: "Bridges", keywords: ["ponte", "bridge", "pont", "viaduc"] },
+      { name: "cuts", title: "Road cuts", keywords: ["vala", "road cut", "coupe de chaussee", "coupes de chaussee"] },
+    ];
+    assert.deepEqual(suggestFontes("Which bridges are in poor condition?", fs, []).map((s) => s.hit), ["bridge"]);
+    assert.deepEqual(suggestFontes("Combien de coupes de chaussée près des ponts?", fs, []).map((s) => s.name), ["bridges", "cuts"]);
+    const en = (k: string) => ({ "ward e célula H3": "ward and H3 cell", "mês": "month" })[k] ?? k;
+    assert.deepEqual(crossAxes(facts[0], facts[1], [], en), ["ward and H3 cell", "month"]);
+  });
+});
