@@ -6,7 +6,7 @@
  */
 
 export type DbSourceInfo = {
-  mode: "local" | "blob";
+  mode: "local" | "blob" | "url";
   path: string;
   pathname: string | null;
   downloadMs: number | null;
@@ -21,6 +21,15 @@ export type Pointer = { pathname: string; bytes: number | null; publishedAt: str
 
 /** Intervalo entre releituras do ponteiro. */
 export const REFRESH_MS = 15 * 60 * 1000;
+
+/**
+ * Endereço de um arquivo do banco publicado por URL pública (ADR-001, A3): o caminho do ponteiro
+ * é relativo à base ("db/toronto-....duckdb"); só aceita caminhos sob a base, sem subir de pasta.
+ */
+export function urlFor(base: string, pathname: string): string {
+  if (!/^db\/[A-Za-z0-9._-]+$/.test(pathname)) throw new Error(`Caminho do banco inválido no ponteiro: ${pathname}`);
+  return new URL(pathname, base.endsWith("/") ? base : `${base}/`).toString();
+}
 
 /** "db/toronto-20261201T0300-ab12cd34ef56.duckdb" -> "toronto-20261201T0300-ab12cd34ef56". */
 export function versionLabel(pathOrPathname: string): string {

@@ -1,7 +1,7 @@
 name: Ingestao
 
-# Gera o núcleo de dados a partir dos manifestos e publica o banco no Blob privado da Vercel
-# (PRD seção 12, ADR-001). Pula quando nem as fontes (status.json do lakehouse) nem o código
+# Gera o núcleo de dados a partir dos manifestos e publica o banco num dataset público do
+# Hugging Face (PRD seção 12, ADR-001, opção A3). Pula quando nem as fontes (status.json do lakehouse) nem o código
 # da ingestão mudaram. Em caso de falha abre (ou comenta) a issue "Ingestao falhou".
 
 on:
@@ -29,7 +29,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      BLOB_READ_WRITE_TOKEN: ${{ secrets.BLOB_READ_WRITE_TOKEN }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+      HF_DB_REPO: ${{ vars.HF_DB_REPO || 'belarminodrive/toronto-data-insights-db' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -49,7 +50,7 @@ jobs:
         run: |
           uv sync
           uv run python -m ingestion.fingerprint --out fingerprint.json
-          state=$(node scripts/blob-db.mjs check fingerprint.json)
+          state=$(uv run --with huggingface_hub python scripts/hf_db.py check fingerprint.json)
           if [ "${{ inputs.force }}" = "true" ]; then state=changed; fi
           echo "state=$state" >> "$GITHUB_OUTPUT"
           echo "Estado: $state" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -68,9 +69,9 @@ jobs:
         if: steps.fp.outputs.state == 'changed'
         run: npm run test:db
 
-      - name: Publicar no Blob
+      - name: Publicar no Hugging Face
         if: steps.fp.outputs.state == 'changed'
-        run: node scripts/blob-db.mjs publish fingerprint.json | tee publish.json
+        run: uv run --with huggingface_hub python scripts/hf_db.py publish fingerprint.json | tee publish.json
 
       - name: Resumo
         if: steps.fp.outputs.state == 'changed'

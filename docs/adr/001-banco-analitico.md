@@ -1,6 +1,6 @@
 # ADR-001 — Banco analítico
 
-**Status:** Aceito — A2 (banco baixado de um Blob privado da Vercel no cold start), medido num deploy de teste em 11/12/2026
+**Status:** Aceito — A3 (banco baixado de um dataset público do Hugging Face no cold start), desde 13/12/2026; substitui A2 (Blob privado da Vercel), medido num deploy de teste em 11/12/2026
 **Data:** 11 de dezembro de 2026
 **Restrição do responsável:** custo zero (decidido em 11/12/2026). ClickHouse Cloud e qualquer opção paga estão descartados.
 
@@ -87,6 +87,33 @@ Critérios de aceite (atendidos na medição acima):
 - todos os testes de limites (`npm run test:db`) passando no Linux.
 
 Se A2 falhar no cold start, testar B.
+
+## Revisão de 13/12/2026: A2 para A3
+
+**O que aconteceu.** Em 13/12/2026 o Blob store `toronto-db` foi suspenso pela Vercel (status
+"Suspended", cobrança "Inactive") e toda consulta passou a falhar com `403 Forbidden`. O risco
+estava previsto acima: cada cold start transfere o banco inteiro (cerca de 105 MB), e um dia de
+deploys, avaliações e prévias basta para esgotar a cota de transferência do plano Hobby. Pagar o
+plano contraria o custo zero.
+
+**Decisão.** A3 é a variante de A2 que esta seção já citava: a ingestão publica o banco num
+dataset **público** do Hugging Face (`scripts/hf_db.py`, repositório `HF_DB_REPO`, padrão
+`belarminodrive/toronto-data-insights-db`) e a função o baixa por HTTPS, sem token, a partir de
+`DUCKDB_BASE_URL`. Ponteiro `db/current.json`, nomes versionados, releitura a cada 15 minutos,
+duas versões anteriores mantidas e o disco temporário seguem iguais a A2. O ponteiro e o arquivo
+novo entram no mesmo commit, então o ponteiro nunca aponta para um arquivo incompleto.
+
+**Por que público é aceitável.** O banco só tem dados abertos da prefeitura de Toronto, já
+públicos no portal e no lakehouse, sem as colunas listadas em `drop_columns`. Nada nele exige
+sigilo; a mesma origem já serve a camada Study (ADR-002).
+
+**Alternativas descartadas.** GitHub Release: o repositório é privado, e baixar o anexo exigiria
+um token no servidor. Banco dentro do pacote da função: obriga deploy a cada atualização e rodar a
+ingestão no build da Vercel. MotherDuck (B): outro serviço, com cota própria.
+
+**Credenciais.** Leitura sem credencial. A publicação usa `HF_TOKEN` (escrita no namespace do
+dataset) como segredo do GitHub Actions; nunca vai para a Vercel. O Blob fica como alternativa
+configurável (`DUCKDB_BLOB_PATHNAME`), usado só se `DUCKDB_BASE_URL` não estiver definido.
 
 ## Observação sobre o ambiente de desenvolvimento
 

@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 
 import { entryFromTool, toMarkdown } from "../lib/notebook.ts";
 import { withDataVersion } from "../lib/tools/data_version.ts";
-import { SourceTracker, versionDate, versionLabel, type DbSourceInfo, type Pointer } from "../lib/db/version.ts";
+import { SourceTracker, urlFor, versionDate, versionLabel, type DbSourceInfo, type Pointer } from "../lib/db/version.ts";
 
 const info = (pathname: string): DbSourceInfo => ({
   mode: "blob",
@@ -43,6 +43,19 @@ function setup(opts: { failFetch?: boolean } = {}) {
     publish: (pathname: string) => (pointer = { ...pointer, pathname }),
   };
 }
+
+describe("banco por URL pública", () => {
+  const base = "https://huggingface.co/datasets/exemplo/banco/resolve/main/";
+  it("monta o endereço do arquivo a partir da base, com ou sem barra final", () => {
+    assert.equal(urlFor(base, "db/current.json"), `${base}db/current.json`);
+    assert.equal(urlFor(base.slice(0, -1), "db/toronto-20261213T1942-9f552dccc7af.duckdb"), `${base}db/toronto-20261213T1942-9f552dccc7af.duckdb`);
+  });
+  it("recusa caminho fora da pasta db ou que suba de pasta", () => {
+    for (const p of ["../segredo", "db/../x.duckdb", "https://outro.site/x.duckdb", "/db/x.duckdb", "db/sub/x.duckdb"]) {
+      assert.throws(() => urlFor(base, p), /inválido/);
+    }
+  });
+});
 
 describe("versão do banco", () => {
   it("rótulo da versão é o nome do arquivo sem extensão", () => {
