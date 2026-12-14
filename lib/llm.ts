@@ -5,6 +5,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 
 import { modelGroups, roleOrder, type ModelRole } from "./llm_groups.ts";
+import { attemptOrder, enforcesTool, generateWithToolCheck, streamWithToolCheck, type Attempt } from "./llm_retry.ts";
 
 export { modelGroups };
 export type { ModelRole };
@@ -77,7 +78,10 @@ function withModels(options: LanguageModelV4CallOptions, g: Group): LanguageMode
   return { ...options, providerOptions: { ...po, openrouter: { ...(po.openrouter ?? {}), models } } };
 }
 
-/** Modelo que tenta cada grupo em ordem; um erro depois do início do streaming não é refeito. */
+/**
+ * Modelo que tenta cada grupo em ordem; um erro depois do início do streaming não é refeito, salvo
+ * nos passos com ferramenta obrigatória, conferidos inteiros antes de seguir (llm_retry.ts).
+ */
 function fallbackModel(groups: Group[]): LanguageModelV4 {
   const first = groups[0].model;
   async function attempt<T>(options: LanguageModelV4CallOptions, call: (m: LanguageModelV4, o: LanguageModelV4CallOptions) => PromiseLike<T>) {
@@ -93,13 +97,25 @@ function fallbackModel(groups: Group[]): LanguageModelV4 {
     }
     throw lastError;
   }
+  // Passo com ferramenta obrigatória: confere a resposta e tenta de novo sem a chamada (llm_retry.ts).
+  function checked<T>(options: LanguageModelV4CallOptions, call: (m: LanguageModelV4, o: LanguageModelV4CallOptions) => PromiseLike<T>): Attempt<T>[] {
+    return attemptOrder(groups).map((g) => ({ key: g.models.join(","), run: () => call(g.model, withModels(options, g)) }));
+  }
+  const log = (options: LanguageModelV4CallOptions) => (n: number, reason: string) =>
+    console.warn(JSON.stringify({ evt: "tool_choice_retry", attempt: n, toolChoice: options.toolChoice, reason: reason.slice(0, 200) }));
   return {
     specificationVersion: "v4",
     provider: first.provider,
     modelId: first.modelId,
     supportedUrls: first.supportedUrls,
-    doGenerate: (options) => attempt(options, (m, o) => m.doGenerate(o)),
-    doStream: (options) => attempt(options, (m, o) => m.doStream(o)),
+    doGenerate: (options) =>
+      enforcesTool(options.toolChoice)
+        ? generateWithToolCheck(checked(options, (m, o) => m.doGenerate(o)), options.toolChoice, { signal: options.abortSignal, log: log(options) })
+        : attempt(options, (m, o) => m.doGenerate(o)),
+    doStream: (options) =>
+      enforcesTool(options.toolChoice)
+        ? streamWithToolCheck(checked(options, (m, o) => m.doStream(o)), options.toolChoice, { signal: options.abortSignal, log: log(options) })
+        : attempt(options, (m, o) => m.doStream(o)),
   };
 }
 
