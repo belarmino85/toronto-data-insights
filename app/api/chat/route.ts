@@ -27,6 +27,7 @@ import { getModel } from "@/lib/llm";
 import { systemPrompt } from "@/lib/prompt";
 import { fontesInstruction, parseFontes, scopeCatalog } from "@/lib/chat/fontes";
 import { parseRecorte, recorteInstruction } from "@/lib/chat/recorte";
+import { parsePerfil, perfilInstruction, prepararSelecoes, selecoesInstruction } from "@/lib/chat/selecoes";
 import { buildTools, TOOL_NAMES } from "@/lib/tools";
 import { withRecorte } from "@/lib/tools/recorte";
 import { withDataVersion } from "@/lib/tools/data_version";
@@ -66,7 +67,7 @@ export async function POST(req: Request) {
   const raw = await req.text();
   if (raw.length > MAX_BODY_BYTES) return jsonError(413, t("Conversa longa demais: comece uma nova."));
 
-  let body: { messages?: unknown; model?: string; recorte?: unknown; fontes?: unknown };
+  let body: { messages?: unknown; model?: string; recorte?: unknown; fontes?: unknown; selecoes?: unknown; perfil?: unknown };
   try {
     body = JSON.parse(raw);
   } catch {
@@ -93,8 +94,11 @@ export async function POST(req: Request) {
   // (lib/chat/fontes.ts). Sem seleção, as fontes curadas. Fontes da camada Study escolhidas são
   // carregadas aqui, antes de o modelo ver o catálogo (lib/db/study.ts).
   const fontes = parseFontes(body.fontes, fullCatalog.facts.map((d) => d.name));
+  let selecoes: Awaited<ReturnType<typeof prepararSelecoes>> = { prontas: [], recusadas: [] };
   try {
     if (fontes) await getCatalogFor(fontes);
+    // Seleções salvas citadas na pergunta: filtros revalidados como na aba Dados (lib/chat/selecoes.ts).
+    selecoes = await prepararSelecoes(body.selecoes, lang);
   } catch (error) {
     console.error("study_sources", error);
     return jsonError(503, t("Não foi possível carregar as fontes do estudo agora: {erro}", { erro: error instanceof Error ? error.message : "erro" }));
@@ -107,10 +111,16 @@ export async function POST(req: Request) {
   // pelas ferramentas onde a entrada não trouxe ward ou período (lib/chat/recorte.ts).
   const recorte = parseRecorte(body.recorte, catalog.wards.map((w) => w.ward));
   const wardName = (w: string) => catalog.wards.find((x) => x.ward === w)?.name ?? null;
-  const instructions = basePrompt + fontesInstruction(fontes, titleOf) + recorteInstruction(recorte, wardName) + languageInstruction(lang);
+  const instructions =
+    basePrompt +
+    fontesInstruction(fontes, titleOf) +
+    recorteInstruction(recorte, wardName) +
+    selecoesInstruction(selecoes.prontas, selecoes.recusadas) +
+    perfilInstruction(parsePerfil(body.perfil)) +
+    languageInstruction(lang);
   // Versão dos dados carimbada nas saídas que vão para o caderno (P0-03).
   const { version: dataVersion } = await resolveDbSource();
-  const tools = withDataVersion(withRecorte(buildTools(catalog, lang), recorte, catalog), dataVersion);
+  const tools = withDataVersion(withRecorte(buildTools(catalog, lang, selecoes.prontas, dataVersion), recorte, catalog), dataVersion);
   const { model } = getModel(body.model, { allowPaid });
   // Redação final (passo só de texto) no perfil rápido; sem lista própria, é o mesmo modelo.
   const writer = getModel(body.model, { allowPaid, role: "rapido" }).model;

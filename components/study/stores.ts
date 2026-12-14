@@ -5,6 +5,7 @@ import { useSyncExternalStore } from "react";
 import { MAX_ENTRIES, type NotebookEntry } from "@/lib/notebook";
 import type { Recorte } from "@/lib/chat/recorte";
 import { MAX_ARTIFACTS, parseArtifacts, type Artifact } from "@/lib/study/artifact";
+import { MAX_SELECOES, parseSelecoes, type Selecao } from "@/lib/study/selecao";
 
 /* Estado do estudo que vive no navegador: caderno (localStorage), recorte (URL) e tema (classe no
    <html>, escolhida antes da pintura pelo script do layout). Lidos com useSyncExternalStore para não
@@ -239,9 +240,9 @@ export function upsertArtifact(a: Artifact): boolean {
 
 // ---------- painel do estudo ----------
 export type PanelTab = "mapa" | "dados" | "artefatos" | "caderno";
-export type PanelState = { open: boolean; tab: PanelTab; wide: boolean; active: string | null };
+export type PanelState = { open: boolean; tab: PanelTab; active: string | null };
 const PANEL_EVENT = "tdi-painel";
-const CLOSED: PanelState = { open: false, tab: "mapa", wide: false, active: null };
+const CLOSED: PanelState = { open: false, tab: "mapa", active: null };
 let panel: PanelState = CLOSED;
 
 function subscribePanel(l: () => void) {
@@ -257,4 +258,111 @@ export function usePanel(): PanelState {
 export function setPanel(change: Partial<PanelState>) {
   panel = { ...panel, ...change };
   window.dispatchEvent(new Event(PANEL_EVENT));
+}
+
+// ---------- preferências de layout (barra esquerda recolhida, largura do painel) ----------
+const LAYOUT_KEY = "tdi-layout";
+const LAYOUT_EVENT = "tdi-layout";
+export type Layout = { sidebar: boolean; panelWidth: number };
+/** largura padrão do painel direito (px); limites aplicados no componente */
+export const PANEL_DEFAULT = 480;
+const LAYOUT_SERVER: Layout = { sidebar: true, panelWidth: PANEL_DEFAULT };
+let layoutCache: Layout | null = null;
+
+function readLayout(): Layout {
+  if (layoutCache) return layoutCache;
+  try {
+    const v = JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") as Partial<Layout>;
+    layoutCache = {
+      // Em tela estreita a barra começa recolhida (aberta, cobriria o chat).
+      sidebar: typeof v.sidebar === "boolean" ? v.sidebar : window.innerWidth >= 1024,
+      panelWidth: typeof v.panelWidth === "number" && Number.isFinite(v.panelWidth) ? v.panelWidth : PANEL_DEFAULT,
+    };
+  } catch {
+    layoutCache = { sidebar: true, panelWidth: PANEL_DEFAULT };
+  }
+  return layoutCache;
+}
+
+function subscribeLayout(l: () => void) {
+  window.addEventListener(LAYOUT_EVENT, l);
+  return () => window.removeEventListener(LAYOUT_EVENT, l);
+}
+
+export function useLayout(): Layout {
+  return useSyncExternalStore(subscribeLayout, readLayout, () => LAYOUT_SERVER);
+}
+
+/** Muda o layout; `persist` false durante o arraste (grava só ao soltar). */
+export function setLayout(change: Partial<Layout>, persist = true) {
+  layoutCache = { ...readLayout(), ...change };
+  if (persist) {
+    try {
+      localStorage.setItem(LAYOUT_KEY, JSON.stringify(layoutCache));
+    } catch {
+      // sem localStorage: vale só nesta visita
+    }
+  }
+  window.dispatchEvent(new Event(LAYOUT_EVENT));
+}
+
+// ---------- seleções salvas (aba Dados) ----------
+const SELECOES_KEY = "tdi-selecoes";
+const NO_SELECOES: Selecao[] = [];
+const selecaoListeners = new Set<() => void>();
+let selecaoCache: Selecao[] | null = null;
+
+function readSelecoes(): Selecao[] {
+  if (selecaoCache) return selecaoCache;
+  try {
+    selecaoCache = parseSelecoes(JSON.parse(localStorage.getItem(SELECOES_KEY) ?? "[]"));
+  } catch {
+    selecaoCache = [];
+  }
+  return selecaoCache;
+}
+
+function subscribeSelecoes(l: () => void) {
+  selecaoListeners.add(l);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === SELECOES_KEY) {
+      selecaoCache = null;
+      l();
+    }
+  };
+  window.addEventListener("storage", onStorage);
+  return () => {
+    selecaoListeners.delete(l);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
+export function useSelecoes(): Selecao[] {
+  return useSyncExternalStore(subscribeSelecoes, readSelecoes, () => NO_SELECOES);
+}
+
+/** Grava a lista inteira; devolve false se o navegador recusou (cota cheia). */
+export function saveSelecoes(list: Selecao[]): boolean {
+  selecaoCache = list.slice(0, MAX_SELECOES);
+  let ok = true;
+  try {
+    localStorage.setItem(SELECOES_KEY, JSON.stringify(selecaoCache));
+  } catch {
+    ok = false;
+  }
+  selecaoListeners.forEach((l) => l());
+  return ok;
+}
+
+// ---------- texto para o campo de pergunta (ex.: citar uma seleção salva) ----------
+const PROMPT_EVENT = "tdi-prompt";
+
+export function insertIntoPrompt(text: string) {
+  window.dispatchEvent(new CustomEvent<string>(PROMPT_EVENT, { detail: text }));
+}
+
+export function onPromptInsert(l: (text: string) => void): () => void {
+  const h = (e: Event) => l((e as CustomEvent<string>).detail);
+  window.addEventListener(PROMPT_EVENT, h);
+  return () => window.removeEventListener(PROMPT_EVENT, h);
 }

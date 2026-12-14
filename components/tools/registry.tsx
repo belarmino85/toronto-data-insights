@@ -6,6 +6,7 @@ import { m } from "@/lib/i18n";
 import type { AgentUITools } from "@/lib/tools";
 
 import { AnalysisPlan } from "./analysis_plan";
+import { CrossSelections } from "./cross_selections";
 import { DescribeCatalog } from "./describe_catalog";
 import { KpiSummary } from "./kpi_summary";
 import { QueryData } from "./query_data";
@@ -33,6 +34,7 @@ export const TOOL_COMPONENTS: Renderers = {
   suggest_next_steps: (o, ctx) => <SuggestNextSteps output={o} onAsk={ctx.onAsk} />,
   triage_verdict: (o, ctx) => <TriageVerdict output={o} onAsk={ctx.onAsk} />,
   analysis_plan: (o, ctx) => <AnalysisPlan output={o} onDraft={ctx.onDraft} />,
+  cross_selections: (o) => <CrossSelections output={o} />,
 };
 
 export const TOOL_LABELS: Record<keyof AgentUITools, string> = {
@@ -47,4 +49,5 @@ export const TOOL_LABELS: Record<keyof AgentUITools, string> = {
   suggest_next_steps: m("Sugerindo próximos passos"),
   triage_verdict: m("Avaliando a pergunta"),
   analysis_plan: m("Montando o plano de análise"),
+  cross_selections: m("Cruzando as seleções salvas"),
 };

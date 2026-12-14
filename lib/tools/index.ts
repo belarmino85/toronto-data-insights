@@ -5,6 +5,7 @@ import type { InferUITools } from "ai";
 import type { Catalog } from "../catalog.ts";
 import type { Lang } from "../i18n/index.ts";
 import { makeAnalysisPlan } from "./analysis_plan.ts";
+import { makeCrossSelections, type SelecaoPronta } from "./cross_selections.ts";
 import { makeDescribeCatalog } from "./describe_catalog.ts";
 import { makeKpiSummary } from "./kpi_summary.ts";
 import { makeQueryData } from "./query_data.ts";
@@ -20,7 +21,7 @@ import { makeTriageVerdict } from "./triage_verdict.ts";
  * Ferramentas do agente. Regra do projeto: cada ferramenta tem um componente de mesmo nome
  * em components/tools/ (registrado em components/tools/registry.tsx).
  */
-export function buildTools(catalog: Catalog, lang: Lang = "pt") {
+export function buildTools(catalog: Catalog, lang: Lang = "pt", selecoes: SelecaoPronta[] = [], dataVersion: string | null = null) {
   return {
     describe_catalog: makeDescribeCatalog(catalog, lang),
     rank_by: makeRankBy(catalog, lang),
@@ -33,6 +34,7 @@ export function buildTools(catalog: Catalog, lang: Lang = "pt") {
     suggest_next_steps: suggestNextSteps,
     triage_verdict: makeTriageVerdict(catalog, lang),
     analysis_plan: makeAnalysisPlan(catalog, lang),
+    cross_selections: makeCrossSelections(catalog, lang, selecoes, dataVersion),
   };
 }
 
@@ -50,4 +52,5 @@ export const TOOL_NAMES = [
   "suggest_next_steps",
   "triage_verdict",
   "analysis_plan",
+  "cross_selections",
 ] as const;

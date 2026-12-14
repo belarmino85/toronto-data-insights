@@ -38,6 +38,7 @@ Leia o [PRD](PRD_Toronto-Generative-UI.md) e o [Roadmap](Roadmap_Toronto-Generat
 | :--- | :--- |
 | `app/` | Next.js (App Router): páginas e rotas `/api/*` |
 | `components/tools/` | Componentes React das ferramentas do agente |
+| `components/layout/` | Barra lateral esquerda (fontes, recorte, modo) e ícones |
 | `lib/db/` | Conexão DuckDB travada e helpers de consulta |
 | `lib/tools/`, `lib/queries/` | Ferramentas do agente e consultas prontas |
 | `lib/analyst/` | Triagem, plano, prévia, revisão crítica, regras de apresentação |

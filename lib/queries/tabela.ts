@@ -406,6 +406,38 @@ export function buildCsvQuery(spec: TableSpec, ds: TableDs): Query & { columns: 
   return { sql: `SELECT ${list}\nFROM (${from}) b${whereSql(where)}\nORDER BY ${order}`, params, columns: columns.map((c) => c.name) };
 }
 
+/** Eixos comuns para cruzar seleções salvas de fontes diferentes (nunca o registro). */
+export const SELECTION_AXES = ["ward", "h3", "month", "centreline"] as const;
+export type SelectionAxis = (typeof SELECTION_AXES)[number];
+
+/**
+ * Registros de uma seleção salva contados por um eixo comum: uma linha por chave (ward, célula
+ * H3 em hexadecimal, mês AAAA-MM ou trecho de via), mais a linha de chave nula (registros sem esse
+ * eixo). Nas fontes curadas o eixo vem do núcleo de eventos; nas automáticas, da própria view.
+ */
+export function buildAxisCountQuery(spec: TableSpec, ds: TableDs, by: SelectionAxis): Query {
+  const study = ds.origin === "study";
+  if (!study && !ds.idColumn) throw new TableError("{fonte} não está nos eixos comuns: a seleção não cruza com outras fontes.", { fonte: ds.name });
+  if (study && by === "centreline") throw new TableError("{fonte} não tem trecho de via: cruze por ward, célula ou mês.", { fonte: ds.name });
+  const params: Query["params"] = [];
+  let cte = "";
+  let key: string;
+  let join = "";
+  if (study) {
+    key = { ward: `b."ward"`, h3: `lower(hex(b."h3_9"))`, month: `strftime(CAST(b."period" AS DATE), '%Y-%m')`, centreline: "NULL" }[by];
+  } else {
+    params.push(ds.name);
+    cte = `WITH ax AS (SELECT event_id, any_value(ward) AS ward, any_value(h3_9) AS h3_9, any_value(centreline_id) AS centreline_id, min(t_start) AS t FROM events WHERE dataset = ? GROUP BY event_id)\n`;
+    join = `\nLEFT JOIN ax ON ax.event_id = CAST(${col(ds.idColumn!)} AS VARCHAR)`;
+    key = { ward: "ax.ward", h3: "lower(hex(ax.h3_9))", month: "strftime(ax.t, '%Y-%m')", centreline: "CAST(ax.centreline_id AS VARCHAR)" }[by];
+  }
+  const { from, where } = baseAndWhere({ ...spec, columns: undefined, sort: undefined, offset: undefined, limit: undefined }, ds, params);
+  return {
+    sql: `${cte}SELECT CAST(${key} AS VARCHAR) AS key, CAST(count(*) AS DOUBLE) AS n\nFROM (${from}) b${join}${whereSql(where)}\nGROUP BY 1\nORDER BY n DESC, key`,
+    params,
+  };
+}
+
 export const HIST_BINS = 12;
 
 /**

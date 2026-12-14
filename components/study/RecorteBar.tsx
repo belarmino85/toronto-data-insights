@@ -1,16 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 
 import type { Recorte } from "@/lib/chat/recorte";
-import type { T } from "@/lib/i18n";
+import { dateFormat } from "@/lib/i18n/format";
 
 import { useI18n } from "../i18n";
 
 import { recorteFromSearch, setRecorte, useRecorteSearch } from "./stores";
 
 type Ward = { ward: string; name: string };
-type Option = { value: string; label: string; from?: string; to?: string };
 
 const FIRST_YEAR = 2016;
 const noop = () => () => {};
@@ -19,30 +18,124 @@ const currentMonth = () => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
 
-/** Opções de período: todo, últimos 12 meses e cada ano, do atual para trás. */
-function periodOptions(month: string | null, t: T): Option[] {
-  if (!month) return [{ value: "", label: t("Todo o período") }];
-  const now = new Date(`${month}-01T12:00:00`);
-  const y = now.getFullYear();
-  const m = now.getMonth() + 1;
-  const start = new Date(y, now.getMonth() - 11, 1);
-  const ym = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-  const opts: Option[] = [
-    { value: "", label: t("Todo o período") },
-    { value: "12m", label: t("Últimos 12 meses"), from: ym(start), to: `${y}-${String(m).padStart(2, "0")}` },
-  ];
-  for (let year = y; year >= FIRST_YEAR; year--) opts.push({ value: String(year), label: String(year), from: String(year), to: String(year) });
-  return opts;
+/** Mês AAAA-MM <-> índice a partir de jan/2016. */
+const toIndex = (ym: string) => (Number(ym.slice(0, 4)) - FIRST_YEAR) * 12 + Number(ym.slice(5, 7)) - 1;
+const fromIndex = (i: number) => `${FIRST_YEAR + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+
+/** Limites do recorte em meses: "2025" vale jan a dez; datas completas viram o mês delas. */
+function bounds(r: Recorte, last: number): [number, number] {
+  const lo = r.from ? toIndex(r.from.length === 4 ? `${r.from}-01` : r.from.slice(0, 7)) : 0;
+  const hi = r.to ? toIndex(r.to.length === 4 ? `${r.to}-12` : r.to.slice(0, 7)) : last;
+  return [Math.max(0, Math.min(lo, last)), Math.max(0, Math.min(hi, last))];
 }
 
-/** Recorte do estudo no topo: região e período valem para todas as perguntas seguintes. */
+/** Intervalo de meses de volta ao recorte: ano inteiro vira "AAAA"; o intervalo todo, sem período. */
+function toRecorte(lo: number, hi: number, last: number): Pick<Recorte, "from" | "to"> {
+  if (lo === 0 && hi === last) return { from: undefined, to: undefined };
+  const a = fromIndex(lo);
+  const b = fromIndex(hi);
+  if (a.endsWith("-01") && b.endsWith("-12") && a.slice(0, 4) === b.slice(0, 4)) return { from: a.slice(0, 4), to: b.slice(0, 4) };
+  return { from: lo === 0 ? undefined : a, to: hi === last ? undefined : b };
+}
+
+/**
+ * Período com duas pontas, por mês, de jan/2016 ao mês atual. Os valores acompanham o arraste; o
+ * recorte (e as consultas que dependem dele) só muda ao soltar.
+ */
+function PeriodRange({ recorte, month }: { recorte: Recorte; month: string }) {
+  const { t, lang } = useI18n();
+  const last = toIndex(month);
+  const [drag, setDrag] = useState<[number, number] | null>(null);
+  const [lo, hi] = drag ?? bounds(recorte, last);
+  const label = useMemo(() => dateFormat(lang, { month: "short", year: "numeric", timeZone: "UTC" }), [lang]);
+  const show = (i: number) => label.format(new Date(`${fromIndex(i)}-01T12:00:00Z`));
+  const commit = () => {
+    if (!drag) return;
+    setRecorte({ ...recorte, ...toRecorte(drag[0], drag[1], last) });
+    setDrag(null);
+  };
+  // Soltar fora do controle também confirma o intervalo.
+  useEffect(() => {
+    if (!drag) return;
+    const up = () => {
+      setRecorte({ ...recorte, ...toRecorte(drag[0], drag[1], last) });
+      setDrag(null);
+    };
+    window.addEventListener("pointerup", up);
+    return () => window.removeEventListener("pointerup", up);
+  }, [drag, recorte, last]);
+  const pct = (i: number) => (last ? (i / last) * 100 : 0);
+  const y = Number(month.slice(0, 4));
+  const presets: { label: string; lo: number; hi: number }[] = [
+    { label: t("Tudo"), lo: 0, hi: last },
+    { label: t("12 meses"), lo: Math.max(0, last - 11), hi: last },
+    { label: String(y - 1), lo: toIndex(`${y - 1}-01`), hi: toIndex(`${y - 1}-12`) },
+    { label: String(y), lo: toIndex(`${y}-01`), hi: last },
+  ];
+  const input = "range-dual absolute inset-x-0 top-1/2 h-0 w-full -translate-y-1/2 appearance-none bg-transparent";
+  return (
+    <div>
+      <div className="flex items-baseline justify-between text-xs">
+        <span className="text-muted">{t("Período")}</span>
+        <output className="tabular-nums text-foreground" aria-live="polite">
+          {lo === 0 && hi === last ? t("Todo o período") : `${show(lo)} – ${show(hi)}`}
+        </output>
+      </div>
+      <div className="relative mt-2 h-5" onKeyUp={commit} onBlur={commit}>
+        <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-border" />
+        <div className="absolute top-1/2 h-1 -translate-y-1/2 rounded-full bg-accent" style={{ left: `${pct(lo)}%`, right: `${100 - pct(hi)}%` }} />
+        <input
+          type="range"
+          min={0}
+          max={last}
+          value={lo}
+          aria-label={t("Início do período")}
+          aria-valuetext={show(lo)}
+          className={input}
+          onChange={(e) => setDrag([Math.min(Number(e.target.value), hi), hi])}
+        />
+        <input
+          type="range"
+          min={0}
+          max={last}
+          value={hi}
+          aria-label={t("Fim do período")}
+          aria-valuetext={show(hi)}
+          className={input}
+          onChange={(e) => setDrag([lo, Math.max(Number(e.target.value), lo)])}
+        />
+      </div>
+      <div className="mt-1 flex justify-between text-[10px] text-muted">
+        <span>{FIRST_YEAR}</span>
+        <span>{y}</span>
+      </div>
+      <div className="mt-2 flex flex-wrap gap-1">
+        {presets.map((p) => {
+          const on = p.lo === lo && p.hi === hi;
+          return (
+            <button
+              key={p.label}
+              type="button"
+              aria-pressed={on}
+              onClick={() => setRecorte({ ...recorte, ...toRecorte(p.lo, p.hi, last) })}
+              className={`h-6 rounded-full border px-2 text-[11px] ${on ? "border-accent bg-accent/15 text-foreground" : "border-border text-muted hover:text-foreground"}`}
+            >
+              {p.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Recorte do estudo: região e período valem para todas as perguntas seguintes e para Dados e Mapa. */
 export function RecorteBar({ wards, onWards }: { wards: Ward[]; onWards: (w: Ward[]) => void }) {
   const { t } = useI18n();
   const search = useRecorteSearch();
   const recorte = useMemo(() => recorteFromSearch(search), [search]);
-  // O mês atual só existe no navegador: no servidor a lista sai curta e completa na hidratação.
+  // O mês atual só existe no navegador: no servidor o controle de período não aparece.
   const month = useSyncExternalStore(noop, currentMonth, () => null);
-  const periods = useMemo(() => periodOptions(month, t), [month, t]);
 
   useEffect(() => {
     if (wards.length) return;
@@ -58,17 +151,17 @@ export function RecorteBar({ wards, onWards }: { wards: Ward[]; onWards: (w: War
     };
   }, [wards.length, onWards]);
 
-  const current = periods.find((p) => (p.from ?? "") === (recorte.from ?? "") && (p.to ?? "") === (recorte.to ?? ""));
-  const custom: Option | null = current ? null : { value: "custom", label: t("{de} a {ate}", { de: recorte.from ?? t("início"), ate: recorte.to ?? t("hoje") }), from: recorte.from, to: recorte.to };
-  const update = (patch: Partial<Recorte>) => setRecorte({ ...recorte, ...patch });
   const active = Boolean(recorte.ward || recorte.from || recorte.to);
-  const select = "h-8 max-w-48 rounded-md border border-border bg-background px-2 text-xs text-foreground";
 
   return (
-    <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t("Recorte do estudo")}>
-      <label className="flex items-center gap-1.5 text-xs text-muted">
-        {t("Região")}
-        <select className={select} value={recorte.ward ?? ""} onChange={(e) => update({ ward: e.target.value || undefined })}>
+    <div className="space-y-4" role="group" aria-label={t("Recorte do estudo")}>
+      <label className="block text-xs">
+        <span className="text-muted">{t("Região")}</span>
+        <select
+          className="mt-1 h-8 w-full rounded-md border border-border bg-background px-2 text-xs text-foreground"
+          value={recorte.ward ?? ""}
+          onChange={(e) => setRecorte({ ...recorte, ward: e.target.value || undefined })}
+        >
           <option value="">{t("Toda a cidade")}</option>
           {recorte.ward && !wards.some((w) => w.ward === recorte.ward) && <option value={recorte.ward}>Ward {recorte.ward}</option>}
           {wards.map((w) => (
@@ -78,26 +171,9 @@ export function RecorteBar({ wards, onWards }: { wards: Ward[]; onWards: (w: War
           ))}
         </select>
       </label>
-      <label className="flex items-center gap-1.5 text-xs text-muted">
-        {t("Período")}
-        <select
-          className={select}
-          value={current?.value ?? "custom"}
-          onChange={(e) => {
-            const p = periods.find((o) => o.value === e.target.value);
-            if (p) update({ from: p.from, to: p.to });
-          }}
-        >
-          {custom && <option value="custom">{custom.label}</option>}
-          {periods.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      {month && <PeriodRange recorte={recorte} month={month} />}
       {active && (
-        <button type="button" className="h-8 rounded-md px-2 text-xs text-muted underline hover:text-foreground" onClick={() => setRecorte({})}>
+        <button type="button" className="text-xs text-muted underline hover:text-foreground" onClick={() => setRecorte({})}>
           {t("Limpar recorte")}
         </button>
       )}

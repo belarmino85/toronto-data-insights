@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { getCatalogFor, type DatasetInfo } from "@/lib/catalog";
 import { QueryTimeoutError, runReadOnlyQuery } from "@/lib/db/connection";
 import { cachedQuery } from "@/lib/db/cache";
+import { resolveDbSource } from "@/lib/db/source";
 import { clientIp, jsonError, rateLimited, sameOrigin } from "@/lib/http/guard";
 import { csvField, fileName, type Cell } from "@/lib/notebook";
 import dicionario from "@/public/dicionario.json";
@@ -147,7 +148,10 @@ export async function POST(req: Request) {
     const q = buildTableQueries(spec, d);
     const page = await cachedQuery(q.page.sql, { params: q.page.params, maxRows: spec.limit });
     const count = await cachedQuery(q.count.sql, { params: q.count.params, maxRows: 1 });
+    // Versão do banco: a seleção salva guarda a versão em que foi contada (lib/study/selecao.ts).
+    const { version: dataVersion } = await resolveDbSource();
     return Response.json({
+      dataVersion,
       ok: true,
       fonte: datasetInfo(d),
       colunas: columnInfo(d),

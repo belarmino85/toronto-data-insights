@@ -94,7 +94,7 @@ export function StudyMap({ fichas, selected, recorte, wards }: { fichas: Ficha[]
   if (!selected.length) {
     return (
       <p className="p-4 text-sm leading-relaxed text-muted">
-        {t("Escolha as fontes do estudo no topo (+ Fonte). Cada fonte com localização vira uma camada deste mapa, contada por ward no período do recorte.")}
+        {t("Escolha as fontes do estudo na barra lateral (Adicionar fonte). Cada fonte com localização vira uma camada deste mapa, contada por ward no período do recorte.")}
       </p>
     );
   }

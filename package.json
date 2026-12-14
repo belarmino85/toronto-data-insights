@@ -17,7 +17,7 @@
     "events:summary": "node --experimental-strip-types scripts/events-summary.mjs",
     "golden:answers": "uv run python -m ingestion.golden",
     "eval:golden": "node --experimental-strip-types scripts/eval-golden.mjs",
-    "test:unit": "node --experimental-strip-types --test tests/analyst.test.ts tests/chat.test.ts tests/query.test.ts tests/study-sql.test.ts tests/artifact.test.ts tests/catalogo.test.ts tests/relatorio.test.ts tests/tabela.test.ts tests/formatacao.test.ts tests/filtro-assistente.test.ts tests/i18n.test.ts tests/version.test.ts tests/grounding.test.ts tests/review.test.ts tests/lease.test.ts tests/session.test.ts tests/catalog-model.test.ts tests/reproducao.test.ts tests/persist.test.ts tests/events.test.ts tests/golden.test.ts",
+    "test:unit": "node --experimental-strip-types --test tests/analyst.test.ts tests/chat.test.ts tests/query.test.ts tests/study-sql.test.ts tests/artifact.test.ts tests/catalogo.test.ts tests/relatorio.test.ts tests/tabela.test.ts tests/formatacao.test.ts tests/filtro-assistente.test.ts tests/i18n.test.ts tests/version.test.ts tests/grounding.test.ts tests/review.test.ts tests/lease.test.ts tests/session.test.ts tests/catalog-model.test.ts tests/reproducao.test.ts tests/persist.test.ts tests/events.test.ts tests/golden.test.ts tests/selecao.test.ts",
     "docs:dictionary": "uv run python -m ingestion.dictionary --db data/toronto.duckdb"
   },
   "dependencies": {

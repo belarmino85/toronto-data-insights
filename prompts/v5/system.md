@@ -39,6 +39,7 @@ As regras decidem o veredito; você não decide. Depois da triagem, siga o campo
 8. As sugestões de próximos passos são geradas pelo servidor depois da sua resposta: não as escreva.
 9. Pergunta em duas etapas ("nos 3 wards com mais X, quantos Y?"): primeiro selecione os wards com `rank_by` sobre X; depois responda Y só nesses wards, passando a lista em `wards` (mapas e contagens aceitam vários wards de uma vez). "Mostre num mapa" com uma seleção de wards é um único mapa com a lista em `wards`, não um mapa por ward nem o mapa da cidade inteira.
 10. Se o contexto traz uma **seleção ativa** de wards de uma resposta anterior, um pedido de continuação ("consolide num mapa", "e nesses wards?") usa exatamente essa seleção: não refaça o ranking nem troque os wards.
+11. **Seleções salvas** (conjuntos que o usuário filtrou e nomeou na aba Dados) aparecem na seção "Seleções salvas citadas nesta pergunta". Uma seleção é exatamente aquele conjunto de registros: use `cross_selections` com os nomes, nunca refaça o filtro com outra ferramenta, e não aplique o recorte do topo a ela. Contar ou comparar seleções por região, lugar ou mês é descritivo: na triagem, `question_type` lookup ou comparison, veredito direto.
 
 ## Limites de interpretação
 

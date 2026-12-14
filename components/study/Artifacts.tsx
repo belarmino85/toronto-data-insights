@@ -116,7 +116,7 @@ export function Artifacts({ fichas, selected, recorte, wardName, onNotice }: Pro
       )}
       {artifacts.length === 0 && (
         <p className="leading-relaxed text-muted">
-          {t("Um artefato é uma visão que você ajusta à mão: fonte, medida, agrupamento, normalização e forma. Cada mudança refaz a consulta no servidor, sem passar pelo modelo, e segue o recorte do topo. Crie um aqui ou use \"Abrir como artefato\" num resultado do chat.")}
+          {t("Um artefato é uma visão que você ajusta à mão: fonte, medida, agrupamento, normalização e forma. Cada mudança refaz a consulta no servidor, sem passar pelo modelo, e segue o recorte do estudo. Crie um aqui ou use \"Abrir como artefato\" num resultado do chat.")}
         </p>
       )}
       <ol className="space-y-2">
@@ -277,7 +277,7 @@ function ArtifactEditor({ a, fichas, recorte, wardName, onRemove, onNotice }: { 
         </label>
         <label className="col-span-2 flex items-center gap-2">
           <input type="checkbox" checked={a.followRecorte} onChange={(e) => save({ followRecorte: e.target.checked })} />
-          {t("Seguir o recorte do topo ({recorte})", { recorte: describeRecorte(recorte.ward || recorte.from || recorte.to ? recorte : null, wardName, lang) })}
+          {t("Seguir o recorte do estudo ({recorte})", { recorte: describeRecorte(recorte.ward || recorte.from || recorte.to ? recorte : null, wardName, lang) })}
         </label>
       </div>
 

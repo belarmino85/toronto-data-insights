@@ -45,3 +45,24 @@ body {
   background: var(--background);
   color: var(--foreground);
 }
+
+/* Controle de período com duas pontas: dois range sobrepostos; só os cursores recebem o ponteiro. */
+.range-dual { pointer-events: none; }
+.range-dual::-webkit-slider-runnable-track { background: transparent; height: 0; }
+.range-dual::-moz-range-track { background: transparent; height: 0; }
+.range-dual::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; pointer-events: auto; cursor: grab;
+  width: 16px; height: 16px; margin-top: -8px; border-radius: 9999px;
+  background: var(--background); border: 2px solid var(--accent);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+.range-dual::-moz-range-thumb {
+  pointer-events: auto; cursor: grab; width: 12px; height: 12px; border-radius: 9999px;
+  background: var(--background); border: 2px solid var(--accent);
+}
+.range-dual:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+.range-dual:focus-visible::-moz-range-thumb { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Barra de rolagem discreta nas colunas laterais. */
+.scroll-thin { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
+

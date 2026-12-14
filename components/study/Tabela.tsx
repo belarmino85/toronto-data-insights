@@ -7,6 +7,8 @@ import type { Recorte } from "@/lib/chat/recorte";
 import type { NotebookEntry } from "@/lib/notebook";
 import { CSV_ROWS, MAX_SORT, PAGE_SIZE, ROW_KEY, TEXT_CUT, countConds, descreveFiltro, type Group, type SortKey, type TableSpec } from "@/lib/queries/tabela";
 import { filtersFromTable, type Artifact } from "@/lib/study/artifact";
+import { MAX_FONTES } from "@/lib/chat/fontes";
+import { mesmoConjunto, specDaSelecao, type Selecao } from "@/lib/study/selecao";
 import { colunasComLimites, estilo, parseRegras, type Limites, type Regra } from "@/lib/study/formatacao";
 
 import { useI18n } from "../i18n";
@@ -14,7 +16,8 @@ import { ColunaInfo, type ColunaMeta } from "./ColunaInfo";
 import { FiltroAvancado, limpaGrupo, novaCondicao } from "./FiltroAvancado";
 import { FormatacaoPainel } from "./FormatacaoPainel";
 import { RegistroFicha } from "./RegistroFicha";
-import { pinEntry, recorteFromSearch, setPanel, setRecorte, upsertArtifact } from "./stores";
+import { ListaSelecoes, SelecaoStatus } from "./Selecoes";
+import { pinEntry, recorteFromSearch, saveSelecoes, setFontes, setPanel, setRecorte, upsertArtifact, useSelecoes } from "./stores";
 
 type Fonte = {
   name: string;
@@ -43,6 +46,7 @@ type Resposta = {
   ms: number;
   sql: string;
   params: (string | number)[];
+  dataVersion?: string;
 };
 
 /** Vista guardada por fonte: colunas, filtro, ordenação, formatação e se segue o recorte do topo. */
@@ -114,7 +118,10 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
   const [erro, setErro] = useState<string | null>(null);
   /** ficha da última resposta (com ou sem erro): carregando enquanto difere da ficha atual */
   const [doneKey, setDoneKey] = useState("");
-  const [painel, setPainel] = useState<"" | "filtro" | "colunas" | "sql" | "fonte" | "formato">("");
+  const [painel, setPainel] = useState<"" | "filtro" | "colunas" | "sql" | "fonte" | "formato" | "selecoes">("");
+  const selecoes = useSelecoes();
+  /** seleção salva aberta em modo leitura (a grade mostra os critérios dela, não os da vista) */
+  const [vendo, setVendo] = useState<string | null>(null);
   /** chave da linha com a ficha aberta */
   const [aberto, setAberto] = useState<string | null>(null);
   /** limites (perfil) das colunas com escala, barra ou divergente, por filtro */
@@ -136,15 +143,19 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
   }
 
   const temRecorte = Boolean(recorte.ward || recorte.from || recorte.to);
+  const vendoSel = vendo ? (selecoes.find((x) => x.id === vendo && x.dataset === ds) ?? null) : null;
   const spec: TableSpec | null = useMemo(() => {
     if (!ds) return null;
     const s: TableSpec = { dataset: ds, offset, limit: PAGE_SIZE };
     if (vista.columns?.length) s.columns = vista.columns;
-    if (vista.where?.items.length) s.where = vista.where;
     if (vista.sort?.length) s.sort = vista.sort;
+    // Seleção salva: os critérios dela, congelados (filtro, região e período de quando foi salva).
+    if (vendoSel) return { ...s, ...specDaSelecao({ ...vendoSel.spec, dataset: ds }) };
+    if (vista.where?.items.length) s.where = vista.where;
     if (vista.follow && temRecorte) Object.assign(s, recorte.ward ? { ward: recorte.ward } : {}, recorte.from ? { from: recorte.from } : {}, recorte.to ? { to: recorte.to } : {});
     return s;
-  }, [ds, offset, vista, recorte, temRecorte]);
+  }, [ds, offset, vista, recorte, temRecorte, vendoSel]);
+  const igual = spec && !vendoSel ? (selecoes.find((x) => x.dataset === ds && mesmoConjunto(x.spec, specDaSelecao(spec))) ?? null) : null;
   const specKey = JSON.stringify(spec);
   const carregando = Boolean(spec) && doneKey !== specKey;
   const regras = useMemo(() => vista.formatos ?? [], [vista.formatos]);
@@ -200,9 +211,61 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
       setVista(next);
       setOffset(0);
       writeView(ds, next);
+      // Mexer no filtro sai da seleção salva: ela continua como foi salva.
+      if ("where" in change || "follow" in change) setVendo(null);
     },
     [vista, ds],
   );
+
+  /** Guarda o conjunto atual (filtro, região, período) com um nome; o total é o da grade agora. */
+  const salvarSelecao = (nome: string) => {
+    if (!spec || !data) return;
+    const conj = specDaSelecao(spec);
+    const titulo = data.fonte.title;
+    const partes = [descreveFiltro(conj.where, lang) || t("sem filtro"), conj.ward ? `ward ${conj.ward}` : "", conj.from || conj.to ? t("{de} a {ate}", { de: conj.from ?? t("início"), ate: conj.to ?? t("hoje") }) : ""].filter(Boolean);
+    const s: Selecao = {
+      id: novoId("sel"),
+      nome,
+      dataset: ds,
+      fonte: titulo,
+      spec: conj,
+      total: data.total,
+      criterios: partes.join("; "),
+      dataVersion: data.dataVersion ?? null,
+      at: agora().toLocaleString(locale, { dateStyle: "short", timeStyle: "short" }),
+    };
+    onNotice(saveSelecoes([s, ...selecoes]) ? t("Seleção \"{nome}\" salva. Cite no prompt com @.", { nome }) : t("O navegador recusou guardar a seleção (espaço cheio)."));
+  };
+
+  /** Abre uma seleção salva na grade, em modo leitura; a fonte dela entra no estudo se faltar. */
+  const consultar = (s: Selecao) => {
+    if (!fichas.some((f) => f.name === s.dataset)) {
+      onNotice(t("A fonte desta seleção não está mais no catálogo."));
+      return;
+    }
+    if (!pool.some((f) => f.name === s.dataset)) {
+      if (selected.length >= MAX_FONTES) {
+        onNotice(t("O estudo já tem 5 fontes: tire uma para consultar esta seleção."));
+        return;
+      }
+      setFontes([...selected, s.dataset]);
+    }
+    setDataset(s.dataset);
+    setVendo(s.id);
+    setOffset(0);
+    setPainel("");
+  };
+
+  /** Copia os critérios da seleção para um filtro novo (a seleção não muda). */
+  const editarAPartir = (s: Selecao) => {
+    setVendo(null);
+    const where = s.spec.where ?? EMPTY;
+    setDraft(where);
+    const proprio = Boolean(s.spec.ward || s.spec.from || s.spec.to);
+    if (proprio) setRecorte({ ward: s.spec.ward, from: s.spec.from, to: s.spec.to });
+    update({ where: where.items.length ? where : undefined, follow: proprio || vista.follow });
+    setPainel("filtro");
+  };
 
   const colunas = data?.colunas ?? [];
   const visiveis = data ? data.visiveis.map((n) => colunas.find((c) => c.name === n)!).filter(Boolean) : [];
@@ -315,7 +378,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
   };
 
   if (!pool.length) {
-    return <p className="p-4 text-sm text-muted">{t("Escolha fontes na barra do topo para ver os registros.")}</p>;
+    return <p className="p-4 text-sm text-muted">{t("Escolha fontes na barra lateral para ver os registros.")}</p>;
   }
 
   const recorteTexto = [recorte.ward ? `ward ${recorte.ward}${wardName(recorte.ward) ? ` ${wardName(recorte.ward)}` : ""}` : "", recorte.from || recorte.to ? t("{de} a {ate}", { de: recorte.from ?? t("início"), ate: recorte.to ?? t("hoje") }) : ""].filter(Boolean).join(" · ");
@@ -327,7 +390,14 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <label className="flex items-center gap-1.5 text-xs text-muted">
           {t("Fonte")}
-          <select className="h-7 max-w-56 rounded border border-border bg-background px-1.5 text-xs text-foreground" value={ds} onChange={(e) => setDataset(e.target.value)}>
+          <select
+            className="h-7 max-w-56 rounded border border-border bg-background px-1.5 text-xs text-foreground"
+            value={ds}
+            onChange={(e) => {
+              setDataset(e.target.value);
+              setVendo(null);
+            }}
+          >
             {pool.map((f) => (
               <option key={f.name} value={f.name}>
                 {f.title}
@@ -337,6 +407,9 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
         </label>
         <button type="button" className={btn} aria-expanded={painel === "fonte"} onClick={() => setPainel(painel === "fonte" ? "" : "fonte")} title={t("Sobre a fonte")}>
           i
+        </button>
+        <button type="button" className={`${btn} ${selecoes.length ? "border-accent/60 text-foreground" : ""}`} aria-expanded={painel === "selecoes"} onClick={() => setPainel(painel === "selecoes" ? "" : "selecoes")}>
+          {t("Seleções salvas")} ({selecoes.length})
         </button>
         <button type="button" className={`${btn} ${nConds ? "border-accent text-foreground" : ""}`} aria-expanded={painel === "filtro"} onClick={() => setPainel(painel === "filtro" ? "" : "filtro")} disabled={!colunas.length}>
           {t("Filtro avançado")}{nConds ? ` (${nConds})` : ""}
@@ -359,10 +432,21 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
         {temRecorte && (
           <label className="flex items-center gap-1.5 text-xs text-muted" title={fonte && !fonte.axes ? t("Esta fonte não está nos eixos comuns") : undefined}>
             <input type="checkbox" checked={vista.follow} onChange={(e) => update({ follow: e.target.checked })} />
-            {t("Recorte do topo ({recorte})", { recorte: recorteTexto })}
+            {t("Recorte do estudo ({recorte})", { recorte: recorteTexto })}
           </label>
         )}
       </div>
+
+      <SelecaoStatus
+        vendo={vendoSel}
+        igual={igual}
+        total={data && !carregando ? data.total : null}
+        carregando={carregando}
+        onSalvar={salvarSelecao}
+        onSairDaSelecao={() => setVendo(null)}
+        onEditarAPartir={editarAPartir}
+      />
+      {painel === "selecoes" && <ListaSelecoes ativa={vendoSel?.id ?? null} onConsultar={consultar} />}
 
       {painel === "fonte" && fonte && (
         <div className="space-y-1.5 border-b border-border bg-panel/40 px-3 py-3 text-xs leading-relaxed">
@@ -558,7 +642,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
             </tbody>
           </table>
         )}
-        {data && data.total === 0 && <p className="p-4 text-xs text-muted">{vista.follow && temRecorte ? t("Nenhum registro atende ao filtro e ao recorte do topo.") : t("Nenhum registro atende ao filtro.")}</p>}
+        {data && data.total === 0 && <p className="p-4 text-xs text-muted">{vista.follow && temRecorte ? t("Nenhum registro atende ao filtro e ao recorte do estudo.") : t("Nenhum registro atende ao filtro.")}</p>}
       </div>
 
       {data && (

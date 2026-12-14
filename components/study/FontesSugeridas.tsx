@@ -53,7 +53,7 @@ export function FontesSugeridas({
       </ul>
       {room < sugestoes.length && (
         <p className="mt-2 text-xs text-muted">
-          {room > 0 ? t("O estudo tem {n} de {max} fontes: cabe mais {livre}.", { n: selected.length, max: MAX_FONTES, livre: room }) : t("O estudo tem {n} de {max} fontes: tire uma no topo para trocar.", { n: selected.length, max: MAX_FONTES })}
+          {room > 0 ? t("O estudo tem {n} de {max} fontes: cabe mais {livre}.", { n: selected.length, max: MAX_FONTES, livre: room }) : t("O estudo tem {n} de {max} fontes: tire uma na barra lateral para trocar.", { n: selected.length, max: MAX_FONTES })}
         </p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
