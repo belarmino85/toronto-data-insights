@@ -41,7 +41,7 @@ export default function PointMapView({ points, colors }: Props) {
       attributionControl: { compact: true },
     });
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
+    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8, className: "map-tip", maxWidth: "200px" });
 
     map.on("load", () => {
       map.addSource("points", { type: "geojson", data: geojson });

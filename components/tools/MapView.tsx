@@ -89,7 +89,7 @@ export default function MapView({ cells, breaks, format, onSelect, hint: hintPro
     });
     mapRef.current = map;
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8 });
+    const popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 8, className: "map-tip", maxWidth: "200px" });
 
     map.on("load", () => {
       map.addSource("cells", { type: "geojson", data: geojson });

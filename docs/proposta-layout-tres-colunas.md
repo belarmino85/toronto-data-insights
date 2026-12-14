@@ -70,3 +70,22 @@ O critério de correspondência entre fontes diferentes é o eixo comum, nunca o
 | Prompt v5 | Regras para seleções e para o modo |
 
 Nada muda no banco nem nos limites da sessão DuckDB: a ferramenta nova monta o SQL no servidor com os mesmos construtores da aba Dados, com parâmetros, em sessão somente leitura.
+
+## Revisão de UX do catálogo ("Adicionar fonte")
+
+Tarefa do usuário nesse ponto: escolher até 5 fontes prontas para o estudo. O catálogo tem 557
+datasets do portal e 71 prontos para cruzar; a janela servia à exploração, mas pedia três passos
+para adicionar (abrir, ler a ficha, clicar) e escondia metade dos filtros.
+
+| Problema | Decisão |
+| :--- | :--- |
+| Dois caminhos para a mesma tarefa (lista curta na barra e "Catálogo completo") | "Adicionar fonte" abre direto o catálogo; a lista curta saiu |
+| Adicionar exigia abrir a ficha | Botão "Adicionar" na própria linha quando o dataset tem um arquivo pronto; com vários, a ficha mostra cada um |
+| Sem retorno do que já está no estudo | Faixa "No estudo: n de 5" com as fontes escolhidas, removíveis ali; botão "Concluir" |
+| "Mais filtros" e "Avançado" fechados | Coluna fixa de filtros à esquerda, por grupo (disponibilidade, lentes, mais filtros, avançado); no celular, um "Filtros" recolhível |
+| Busca ambígua | Placeholder "Buscar por palavra-chave" e uma linha que diz onde procura e que todas as palavras precisam aparecer |
+| "Frequência" ambíguo | "Frequência de atualização" no filtro e na ficha |
+
+Os prontos para cruzar já vêm primeiro na lista sem busca, por isso a janela não abre filtrada:
+quem quer pedir um dataset ainda não ingerido não precisa desfazer nada. Fica para depois: foco
+preso dentro da janela ao navegar por Tab (hoje Esc fecha, mas o Tab pode sair para a página).

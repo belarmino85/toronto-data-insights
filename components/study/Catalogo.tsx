@@ -89,7 +89,7 @@ function guardaPedido(id: string) {
   window.dispatchEvent(new Event(PEDIDOS_EVENT));
 }
 
-const sel = "h-8 rounded-md border border-border bg-background px-1.5 text-xs text-foreground";
+const sel = "h-8 w-full rounded-md border border-border bg-background px-1.5 text-xs text-foreground";
 const chip = (on: boolean) =>
   `h-7 rounded-full border px-2.5 text-xs ${on ? "border-accent bg-accent/15 text-foreground" : "border-border text-muted hover:border-muted hover:text-foreground"}`;
 
@@ -147,11 +147,113 @@ export function CatalogoDialog({ fichas, selected, onClose }: { fichas: Ficha[];
   const orgaos = useMemo(() => [...new Set(itens.map((i) => i.o).filter(Boolean))].sort((a, b) => a.localeCompare(b)), [itens]);
   const n = (m: Map<string, number>, k: string) => m.get(k) ?? 0;
 
+  const chosen = selected.map((s) => fichas.find((x) => x.name === s)).filter((x): x is Ficha => Boolean(x));
+  const full = selected.length >= MAX_FONTES;
+  const label = "block space-y-1";
+  const grupo = "text-[11px] font-medium uppercase tracking-wide text-muted";
+  const filtros = (
+    <div className="space-y-4 text-xs">
+      <div className="space-y-1.5">
+        <p className={grupo}>{t("Disponibilidade")}</p>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" aria-pressed={f.pronto} className={chip(f.pronto)} onClick={() => set({ pronto: !f.pronto })}>
+            {t("Pronto para cruzar")} ({n(c.pronto, "true")})
+          </button>
+          <button type="button" aria-pressed={f.mapa} className={chip(f.mapa)} onClick={() => set({ mapa: !f.mapa })}>
+            {t("Tem mapa")} ({n(c.mapa, "true")})
+          </button>
+        </div>
+      </div>
+      <div className="space-y-1.5" role="group" aria-label={t("Lentes prontas")}>
+        <p className={grupo}>{t("Lentes prontas")}</p>
+        <div className="flex flex-wrap gap-1.5">
+          {LENTES.map((l) => (
+            <button key={l.id} type="button" aria-pressed={f.lente === l.id} className={chip(f.lente === l.id)} onClick={() => set({ lente: f.lente === l.id ? "" : l.id })}>
+              {t(l.label)} ({n(c.lente, l.id)})
+            </button>
+          ))}
+        </div>
+      </div>
+      <div className="space-y-2.5">
+        <p className={grupo}>{t("Mais filtros")}</p>
+        <label className={label}>
+          <span className="text-muted">{t("Tema")}</span>
+          <select className={sel} value={f.tema} onChange={(e) => set({ tema: e.target.value })}>
+            <option value="">{t("todos")}</option>
+            {Object.keys(TEMA_PT).map((k) => (
+              <option key={k} value={k} disabled={!n(c.tema, k) && f.tema !== k}>
+                {t(TEMA_PT[k])} ({n(c.tema, k)})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={label}>
+          <span className="text-muted">{t("Atualizado há até")}</span>
+          <select className={sel} value={f.atualizado} onChange={(e) => set({ atualizado: Number(e.target.value) })}>
+            {ATUALIZADO_OPCOES.map((o) => (
+              <option key={o.dias} value={o.dias}>
+                {t(o.label)} ({n(c.atualizado, String(o.dias))})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={label}>
+          <span className="text-muted">{t("Frequência de atualização")}</span>
+          <select className={sel} value={f.freq} onChange={(e) => set({ freq: e.target.value })}>
+            <option value="">{t("todas")}</option>
+            {Object.keys(FREQ_PT).map((k) => (
+              <option key={k} value={k} disabled={!n(c.freq, k) && f.freq !== k}>
+                {t(FREQ_PT[k])} ({n(c.freq, k)})
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={label} title={t("Só os datasets prontos para cruzar têm contagem de registros.")}>
+          <span className="text-muted">{t("Mínimo de registros")}</span>
+          <select className={sel} value={f.minReg} onChange={(e) => set({ minReg: Number(e.target.value) })}>
+            {MIN_REG_OPCOES.map((m) => (
+              <option key={m} value={m}>
+                {m ? t("{n} ({k}, só prontos)", { n: nf.format(m), k: n(c.minReg, String(m)) }) : t("qualquer ({k})", { k: n(c.minReg, "0") })}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={label}>
+          <span className="text-muted">{t("Órgão")}</span>
+          <select className={sel} value={f.orgao} onChange={(e) => set({ orgao: e.target.value })}>
+            <option value="">{t("todos")}</option>
+            {orgaos.map((o) => (
+              <option key={o} value={o} disabled={!n(c.orgao, o) && f.orgao !== o}>
+                {o} ({n(c.orgao, o)})
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="space-y-1.5">
+        <p className={grupo}>{t("Avançado")}</p>
+        <label className="flex items-start gap-1.5">
+          <input type="checkbox" className="mt-0.5" checked={f.docs} onChange={(e) => set({ docs: e.target.checked })} />
+          <span>
+            {t("Incluir documentos e sites")} ({n(c.docs, "true")})
+          </span>
+        </label>
+        <label className="flex items-start gap-1.5">
+          <input type="checkbox" className="mt-0.5" checked={f.aposentados} onChange={(e) => set({ aposentados: e.target.checked })} />
+          <span>
+            {t("Incluir aposentados")} ({n(c.aposentados, "true")})
+          </span>
+        </label>
+        <p className="leading-relaxed text-muted">{t("O perfil medido (registros, período e cobertura por ward) aparece na ficha dos datasets prontos.")}</p>
+      </div>
+    </div>
+  );
+
   return (
     <div className="fixed inset-0 z-40 flex items-stretch justify-center bg-black/50 p-0 sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div role="dialog" aria-modal="true" aria-labelledby="catalogo-titulo" className="flex w-full max-w-6xl flex-col overflow-hidden border border-border bg-background shadow-2xl sm:rounded-xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="catalogo-titulo" className="flex w-full max-w-7xl flex-col overflow-hidden border border-border bg-background shadow-2xl sm:rounded-xl">
         <header className="flex items-start justify-between gap-3 border-b border-border px-4 py-3">
-          <div>
+          <div className="min-w-0">
             <h2 id="catalogo-titulo" className="text-base font-semibold">
               {t("Catálogo de dados abertos de Toronto")}
             </h2>
@@ -163,113 +265,53 @@ export function CatalogoDialog({ fichas, selected, onClose }: { fichas: Ficha[];
                   : t("Carregando o catálogo...")}
             </p>
           </div>
-          <button type="button" aria-label={t("Fechar o catálogo")} className="h-8 w-8 shrink-0 rounded-md border border-border text-muted hover:text-foreground" onClick={onClose}>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true" className="mx-auto">
-              <path d="M6 6l12 12M18 6L6 18" />
-            </svg>
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button type="button" className="h-8 rounded-md bg-accent px-3 text-xs font-medium text-white hover:opacity-90" onClick={onClose}>
+              {t("Concluir")}
+            </button>
+            <button type="button" aria-label={t("Fechar o catálogo")} className="h-8 w-8 rounded-md border border-border text-muted hover:text-foreground" onClick={onClose}>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true" className="mx-auto">
+                <path d="M6 6l12 12M18 6L6 18" />
+              </svg>
+            </button>
+          </div>
         </header>
 
+        <div className="flex flex-wrap items-center gap-1.5 border-b border-border bg-panel/50 px-4 py-2 text-xs" aria-live="polite">
+          <span className="font-medium">{t("No estudo: {n} de {max}", { n: selected.length, max: MAX_FONTES })}</span>
+          {chosen.length === 0 && <span className="text-muted">{t("nenhuma fonte ainda. Os datasets \"pronto para cruzar\" aparecem primeiro e entram com um clique.")}</span>}
+          {chosen.map((x) => (
+            <span key={x.name} className="flex h-6 items-center rounded-full border border-border bg-background pl-2.5 text-[11px]">
+              {x.title}
+              <button type="button" aria-label={t("Tirar {fonte} do estudo", { fonte: x.title })} className="h-6 w-6 rounded-r-full text-muted hover:text-foreground" onClick={() => setFontes(selected.filter((s) => s !== x.name))}>
+                <svg width="8" height="8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" aria-hidden="true" className="mx-auto">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </span>
+          ))}
+        </div>
+
         <div className="space-y-2 border-b border-border px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" />
+            </svg>
             <input
               ref={searchRef}
               type="search"
               value={f.q}
               onChange={(e) => set({ q: e.target.value })}
-              placeholder={t("Buscar (ex.: incêndios, pontes, árvores, ônibus)")}
-              aria-label={t("Buscar no catálogo")}
-              className="h-8 min-w-48 flex-1 rounded-md border border-border bg-panel px-2 text-sm outline-none focus:border-accent"
+              placeholder={t("Buscar por palavra-chave (ex.: pontes, árvores, ônibus)")}
+              aria-label={t("Buscar no catálogo por palavra-chave")}
+              aria-describedby="catalogo-busca-ajuda"
+              className="h-9 w-full rounded-md border border-border bg-panel pl-8 pr-2 text-sm outline-none focus:border-accent"
             />
-            <button type="button" aria-pressed={f.mapa} className={chip(f.mapa)} onClick={() => set({ mapa: !f.mapa })}>
-              {t("Tem mapa")} ({n(c.mapa, "true")})
-            </button>
-            <button type="button" aria-pressed={f.pronto} className={chip(f.pronto)} onClick={() => set({ pronto: !f.pronto })}>
-              {t("Pronto para cruzar")} ({n(c.pronto, "true")})
-            </button>
-            <label className="flex items-center gap-1 text-xs text-muted">
-              {t("Atualizado há até")}
-              <select className={sel} value={f.atualizado} onChange={(e) => set({ atualizado: Number(e.target.value) })}>
-                {ATUALIZADO_OPCOES.map((o) => (
-                  <option key={o.dias} value={o.dias}>
-                    {t(o.label)} ({n(c.atualizado, String(o.dias))})
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-1 text-xs text-muted">
-              {t("Tema")}
-              <select className={sel} value={f.tema} onChange={(e) => set({ tema: e.target.value })}>
-                <option value="">{t("todos")}</option>
-                {Object.keys(TEMA_PT).map((k) => (
-                  <option key={k} value={k} disabled={!n(c.tema, k) && f.tema !== k}>
-                    {t(TEMA_PT[k])} ({n(c.tema, k)})
-                  </option>
-                ))}
-              </select>
-            </label>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("Lentes prontas")}>
-            <span className="text-xs text-muted">{t("Lentes:")}</span>
-            {LENTES.map((l) => (
-              <button key={l.id} type="button" aria-pressed={f.lente === l.id} className={chip(f.lente === l.id)} onClick={() => set({ lente: f.lente === l.id ? "" : l.id })}>
-                {t(l.label)} ({n(c.lente, l.id)})
-              </button>
-            ))}
-          </div>
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
-            <details className="text-xs">
-              <summary className="cursor-pointer select-none text-muted hover:text-foreground">{t("Mais filtros")}</summary>
-              <div className="mt-2 flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-1 text-muted">
-                  {t("Frequência")}
-                  <select className={sel} value={f.freq} onChange={(e) => set({ freq: e.target.value })}>
-                    <option value="">{t("todas")}</option>
-                    {Object.keys(FREQ_PT).map((k) => (
-                      <option key={k} value={k} disabled={!n(c.freq, k) && f.freq !== k}>
-                        {t(FREQ_PT[k])} ({n(c.freq, k)})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="flex items-center gap-1 text-muted" title={t("Só os datasets prontos para cruzar têm contagem de registros.")}>
-                  {t("Mínimo de registros")}
-                  <select className={sel} value={f.minReg} onChange={(e) => set({ minReg: Number(e.target.value) })}>
-                    {MIN_REG_OPCOES.map((m) => (
-                      <option key={m} value={m}>
-                        {m ? t("{n} ({k}, só prontos)", { n: nf.format(m), k: n(c.minReg, String(m)) }) : t("qualquer ({k})", { k: n(c.minReg, "0") })}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="flex items-center gap-1 text-muted">
-                  {t("Órgão")}
-                  <select className={`${sel} max-w-64`} value={f.orgao} onChange={(e) => set({ orgao: e.target.value })}>
-                    <option value="">{t("todos")}</option>
-                    {orgaos.map((o) => (
-                      <option key={o} value={o} disabled={!n(c.orgao, o) && f.orgao !== o}>
-                        {o} ({n(c.orgao, o)})
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-            </details>
-            <details className="text-xs">
-              <summary className="cursor-pointer select-none text-muted hover:text-foreground">{t("Avançado")}</summary>
-              <div className="mt-2 flex flex-wrap items-center gap-4 text-muted">
-                <label className="flex items-center gap-1.5">
-                  <input type="checkbox" checked={f.docs} onChange={(e) => set({ docs: e.target.checked })} />
-                  {t("Incluir documentos e sites")} ({n(c.docs, "true")})
-                </label>
-                <label className="flex items-center gap-1.5">
-                  <input type="checkbox" checked={f.aposentados} onChange={(e) => set({ aposentados: e.target.checked })} />
-                  {t("Incluir aposentados")} ({n(c.aposentados, "true")})
-                </label>
-                <span>{t("O perfil medido (registros, período e cobertura por ward) aparece na ficha dos datasets prontos.")}</span>
-              </div>
-            </details>
-          </div>
+          <p id="catalogo-busca-ajuda" className="text-[11px] text-muted">
+            {t("Procura cada palavra no título, na descrição, nas etiquetas e no órgão; com várias palavras, mostra os datasets que têm todas. Aceita português e inglês.")}
+          </p>
           {tags.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5" aria-label={t("Filtros ativos")}>
               {tags.map((tag) => (
@@ -287,9 +329,16 @@ export function CatalogoDialog({ fichas, selected, onClose }: { fichas: Ficha[];
               </button>
             </div>
           )}
+          <details className="text-xs md:hidden">
+            <summary className="cursor-pointer select-none text-muted">{t("Filtros")}</summary>
+            <div className="mt-3">{filtros}</div>
+          </details>
         </div>
 
-        <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid min-h-0 flex-1 md:grid-cols-[15rem_minmax(0,1fr)_minmax(0,1fr)]">
+          <aside aria-label={t("Filtros")} className="scroll-thin hidden min-h-0 overflow-y-auto border-r border-border p-4 md:block">
+            {filtros}
+          </aside>
           <section aria-label={t("Resultados")} className={`min-h-0 overflow-y-auto ${item ? "hidden md:block" : ""}`}>
             <p role="status" className="px-4 pt-3 text-xs text-muted">
               {cat === null ? "" : result.length === 1 ? t("1 dataset") : t("{n} datasets", { n: nf.format(result.length) })}
@@ -318,23 +367,40 @@ export function CatalogoDialog({ fichas, selected, onClose }: { fichas: Ficha[];
               </div>
             )}
             <ul className="divide-y divide-border">
-              {result.slice(0, limit).map((i) => (
-                <li key={i.id}>
-                  <button type="button" aria-current={open === i.id} className={`w-full px-4 py-2.5 text-left hover:bg-panel ${open === i.id ? "bg-panel" : ""}`} onClick={() => setOpen(i.id)}>
-                    <span className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-sm font-medium leading-snug">{i.t}</span>
-                      {i.s?.length ? <Badge strong>{t("pronto para cruzar")}</Badge> : null}
-                      {temMapa(i) && <Badge>{t("mapa")}</Badge>}
-                      {i.c !== "Table" && i.c !== "Map" && <Badge>{TIPO_PT[i.c] ? t(TIPO_PT[i.c]) : i.c}</Badge>}
-                      {i.ret && <Badge>{t("aposentado")}</Badge>}
-                    </span>
-                    <span className="mt-0.5 block text-xs text-muted">
-                      {i.o || t("órgão não informado")} · {FREQ_PT[i.f] ? t(FREQ_PT[i.f]) : i.f || t("frequência não informada")} · {t("atualizado em {data}", { data: dataBR(i.u) })}
-                      {pedidos[i.id] ? ` · ${pedidos[i.id] === 1 ? t("1 pedido de inclusão") : t("{n} pedidos de inclusão", { n: pedidos[i.id] })}` : ""}
-                    </span>
-                  </button>
-                </li>
-              ))}
+              {result.slice(0, limit).map((i) => {
+                // Um arquivo só na camada Study: entra direto da lista; com vários, a ficha mostra cada um.
+                const unico = i.s?.length === 1 ? fichas.find((x) => x.name === i.s![0].n) : undefined;
+                const noEstudo = unico ? selected.includes(unico.name) : false;
+                return (
+                  <li key={i.id} className={`flex items-start gap-2 pr-3 hover:bg-panel ${open === i.id ? "bg-panel" : ""}`}>
+                    <button type="button" aria-current={open === i.id} className="min-w-0 flex-1 px-4 py-2.5 text-left" onClick={() => setOpen(i.id)}>
+                      <span className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-sm font-medium leading-snug">{i.t}</span>
+                        {i.s?.length ? <Badge strong>{t("pronto para cruzar")}</Badge> : null}
+                        {temMapa(i) && <Badge>{t("mapa")}</Badge>}
+                        {i.c !== "Table" && i.c !== "Map" && <Badge>{TIPO_PT[i.c] ? t(TIPO_PT[i.c]) : i.c}</Badge>}
+                        {i.ret && <Badge>{t("aposentado")}</Badge>}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-muted">
+                        {i.o || t("órgão não informado")} · {FREQ_PT[i.f] ? t(FREQ_PT[i.f]) : i.f || t("frequência não informada")} · {t("atualizado em {data}", { data: dataBR(i.u) })}
+                        {pedidos[i.id] ? ` · ${pedidos[i.id] === 1 ? t("1 pedido de inclusão") : t("{n} pedidos de inclusão", { n: pedidos[i.id] })}` : ""}
+                      </span>
+                    </button>
+                    {unico && (
+                      <button
+                        type="button"
+                        disabled={noEstudo || full}
+                        aria-label={noEstudo ? t("{fonte} já está no estudo", { fonte: i.t }) : t("Adicionar {fonte} ao estudo", { fonte: i.t })}
+                        title={full && !noEstudo ? t("O estudo já tem 5 fontes: tire uma para trocar.") : undefined}
+                        className={`mt-2.5 flex h-7 shrink-0 items-center gap-1 rounded-md px-2 text-xs ${noEstudo ? "text-muted" : "border border-accent text-accent hover:bg-accent hover:text-white disabled:border-border disabled:text-muted disabled:hover:bg-transparent"}`}
+                        onClick={() => setFontes([...selected, unico.name])}
+                      >
+                        {noEstudo ? t("No estudo") : t("Adicionar")}
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
             {result.length > limit && (
               <div className="p-4">
@@ -407,7 +473,7 @@ function FichaCatalogo({ item, fichas, selected, pedidos, onBack, onPedido }: { 
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
         <dt className="text-muted">{t("Órgão")}</dt>
         <dd>{item.o || t("não informado")}</dd>
-        <dt className="text-muted">{t("Frequência")}</dt>
+        <dt className="text-muted">{t("Frequência de atualização")}</dt>
         <dd>{FREQ_PT[item.f] ? t(FREQ_PT[item.f]) : item.f || t("não informada")}</dd>
         <dt className="text-muted">{t("Atualizado em")}</dt>
         <dd>

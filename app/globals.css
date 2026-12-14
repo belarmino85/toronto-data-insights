@@ -66,3 +66,16 @@ body {
 /* Barra de rolagem discreta nas colunas laterais. */
 .scroll-thin { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 
+/* Texto do mapa ao passar o mouse: fundo e texto do tema, com contraste AA nos dois temas. */
+.maplibregl-popup.map-tip .maplibregl-popup-content {
+  background: var(--background); color: var(--foreground); border: 1px solid var(--border);
+  border-radius: 6px; padding: 6px 8px; font-size: 12px; line-height: 1.4; box-shadow: 0 4px 14px rgb(0 0 0 / 0.25);
+}
+.maplibregl-popup.map-tip.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.maplibregl-popup.map-tip.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.maplibregl-popup.map-tip.maplibregl-popup-anchor-top-right .maplibregl-popup-tip { border-bottom-color: var(--border); }
+.maplibregl-popup.map-tip.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.maplibregl-popup.map-tip.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.maplibregl-popup.map-tip.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip { border-top-color: var(--border); }
+.maplibregl-popup.map-tip.maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: var(--border); }
+.maplibregl-popup.map-tip.maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: var(--border); }

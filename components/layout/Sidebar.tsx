@@ -133,13 +133,13 @@ export function Sidebar(p: Props) {
         </div>
 
         <div className="scroll-thin min-h-0 flex-1 space-y-5 overflow-y-auto px-4 pb-4">
-          <section aria-labelledby="secao-fontes" className={`rounded-lg border p-3 ${n ? "border-border bg-background" : "border-[var(--series-4)] bg-background"}`}>
+          <section aria-labelledby="secao-fontes" className="rounded-lg border border-border bg-background p-3">
             <Heading
               n={1}
               id="secao-fontes"
               title={t("Fontes do estudo")}
               aside={
-                <span className={`rounded-full px-1.5 py-px text-[10px] font-medium ${n ? "bg-accent/15 text-accent" : "bg-[var(--series-4)]/20 text-foreground"}`}>
+                <span className={`rounded-full px-1.5 py-px text-[10px] font-medium ${n ? "bg-accent/15 text-accent" : "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300"}`}>
                   {n ? `${n}/${MAX_FONTES}` : t("Necessário")}
                 </span>
               }

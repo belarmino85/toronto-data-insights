@@ -575,7 +575,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
                 <th scope="col" className="sticky left-0 z-10 border-b border-border bg-background px-2 py-1.5 text-right font-normal text-muted">
                   #
                 </th>
-                {visiveis.map((c) => {
+                {visiveis.map((c, vi) => {
                   const si = (vista.sort ?? []).findIndex((s) => s.column === c.name);
                   const s = si >= 0 ? vista.sort![si] : null;
                   return (
@@ -601,7 +601,7 @@ export function Tabela({ fichas, selected, recorte, wardName, onNotice }: Props)
                         </button>
                       </span>
                       {info === c.name && spec && (
-                        <div className="absolute left-0 top-full z-20 mt-1 text-left font-normal">
+                        <div className={`absolute top-full z-20 mt-1 whitespace-normal text-left font-normal ${vi > 0 && vi >= visiveis.length - 2 ? "right-0" : "left-0"}`}>
                           <ColunaInfo col={c} spec={spec} onFilter={(v) => addFilter(c.name, v)} onCount={() => contar(c.name)} onClose={() => setInfo(null)} />
                         </div>
                       )}

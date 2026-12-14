@@ -69,7 +69,7 @@ export function ColunaInfo({ col, spec, onFilter, onCount, onClose }: { col: Col
   const maxBin = Math.max(1, ...(perfil?.histograma ?? []).map((b) => b.n));
 
   return (
-    <div role="dialog" aria-label={t("Sobre a coluna {coluna}", { coluna: col.name })} className="w-80 space-y-2 rounded-lg border border-border bg-background p-3 text-xs shadow-xl">
+    <div role="dialog" aria-label={t("Sobre a coluna {coluna}", { coluna: col.name })} className="w-80 max-w-[calc(100vw-2rem)] space-y-2 break-words rounded-lg border border-border bg-background p-3 text-xs shadow-xl">
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="font-mono text-sm font-medium text-foreground">{col.name}</p>

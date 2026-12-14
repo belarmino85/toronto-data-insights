@@ -68,65 +68,16 @@ export function FichaCard({ f, others, concepts }: { f: Ficha; others: Ficha[]; 
   );
 }
 
-const fold = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-/** Lista para escolher uma fonte: busca pelo título e grupos curadas / camada Study. */
-function FontePicker({ available, onPick }: { available: Ficha[]; onPick: (name: string) => void }) {
-  const { t, locale } = useI18n();
-  const [q, setQ] = useState("");
-  const terms = fold(q).split(/\s+/).filter(Boolean);
-  const hits = available.filter((f) => terms.every((w) => fold(`${f.title} ${f.name}`).includes(w)));
-  const groups = [
-    { label: t("Curadas: dicionário revisado e testes de dados"), items: hits.filter((f) => f.origin !== "study") },
-    { label: t("Camada Study do lakehouse: eixos automáticos, carregadas ao escolher"), items: hits.filter((f) => f.origin === "study") },
-  ].filter((g) => g.items.length > 0);
-  return (
-    <div>
-      {available.length > 8 && (
-        <input
-          type="search"
-          autoFocus
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder={t("Buscar entre {n} fontes", { n: available.length })}
-          aria-label={t("Buscar fonte")}
-          className="mb-2 h-8 w-full rounded-md border border-border bg-panel px-2 text-sm outline-none focus:border-accent"
-        />
-      )}
-      <div className="max-h-80 overflow-y-auto pr-1">
-        {groups.length === 0 && <p className="px-2 py-1.5 text-xs text-muted">{t("Nenhuma fonte com esse nome.")}</p>}
-        {groups.map((g) => (
-          <section key={g.label} className="mb-2 last:mb-0">
-            <h4 className="px-2 pb-1 text-[11px] uppercase tracking-wide text-muted">{g.label}</h4>
-            <ul className="space-y-0.5">
-              {g.items.map((f) => (
-                <li key={f.name}>
-                  <button type="button" className="w-full rounded-md px-2 py-1.5 text-left hover:bg-panel" onClick={() => onPick(f.name)}>
-                    <span className="block text-sm">{f.title}</span>
-                    <span className="block text-xs text-muted">
-                      {period(f, t)} · {t("{n} registros", { n: f.rowCount.toLocaleString(locale) })} · {location(f, t)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /**
  * Fontes do estudo, na barra lateral: até 5; os eixos de referência não ocupam vaga. A ficha de
- * cada fonte e a lista para adicionar abrem na própria barra, sem sobrepor o chat.
+ * cada fonte abre na própria barra; "Adicionar fonte" abre o catálogo completo, onde as prontas
+ * para cruzar vêm primeiro e entram com um clique.
  */
 export function FontesBar({ fichas, eixos, concepts, selected }: { fichas: Ficha[]; eixos: string[]; concepts: FichaConcept[]; selected: string[] }) {
   const { t } = useI18n();
   const [open, setOpen] = useState<string | null>(null);
   const [catalogo, setCatalogo] = useState(false);
   const chosen = selected.map((n) => fichas.find((f) => f.name === n)).filter((f): f is Ficha => Boolean(f));
-  const available = fichas.filter((f) => !selected.includes(f.name));
   const full = chosen.length >= MAX_FONTES;
   const closeCatalogo = useCallback(() => setCatalogo(false), []);
   const remove = (name: string) => {
@@ -137,7 +88,7 @@ export function FontesBar({ fichas, eixos, concepts, selected }: { fichas: Ficha
   return (
     <div className="space-y-2" role="group" aria-label={t("Fontes do estudo")}>
       {chosen.length === 0 && (
-        <p className="rounded-md border border-dashed border-[var(--series-4)] bg-[var(--series-4)]/10 px-2.5 py-2 text-[11px] leading-relaxed text-foreground">
+        <p className="rounded-md border border-dashed border-border bg-panel px-2.5 py-2 text-[11px] leading-relaxed text-muted">
           {t("Escolha ao menos uma fonte para usar Dados, Mapa e estudos. Sem fonte, o chat responde com as {n} fontes curadas.", { n: fichas.filter((f) => f.origin !== "study").length || "" })}
         </p>
       )}
@@ -171,37 +122,23 @@ export function FontesBar({ fichas, eixos, concepts, selected }: { fichas: Ficha
           ))}
         </ul>
       )}
-      {available.length > 0 && (
-        <button
-          type="button"
-          disabled={full}
-          aria-expanded={open === "+"}
-          title={full ? t("O estudo já tem 5 fontes: tire uma para trocar.") : undefined}
-          className={`flex h-8 w-full items-center justify-center gap-1.5 rounded-md border text-xs disabled:opacity-50 ${
-            chosen.length === 0 ? "border-accent bg-accent text-white hover:opacity-90" : "border-dashed border-border text-muted hover:border-muted hover:text-foreground"
-          }`}
-          onClick={() => setOpen(open === "+" ? null : "+")}
-        >
-          <span aria-hidden="true">+</span> {t("Adicionar fonte")}
-        </button>
+      <button
+        type="button"
+        disabled={full}
+        aria-haspopup="dialog"
+        title={full ? t("O estudo já tem 5 fontes: tire uma para trocar.") : undefined}
+        className={`flex h-8 w-full items-center justify-center gap-1.5 rounded-md border text-xs disabled:opacity-50 ${
+          chosen.length === 0 ? "border-accent bg-accent text-white hover:opacity-90" : "border-dashed border-border text-muted hover:border-muted hover:text-foreground"
+        }`}
+        onClick={() => setCatalogo(true)}
+      >
+        <span aria-hidden="true">+</span> {t("Adicionar fonte")}
+      </button>
+      {eixos.length > 0 && (
+        <p className="text-[11px] text-muted" title={t("Eixos fixos, fora da conta: {eixos}", { eixos: eixos.join(", ") })}>
+          {t("+ eixos de referência")}
+        </p>
       )}
-      {open === "+" && (
-        <div className="rounded-md border border-border bg-background p-2">
-          <FontePicker
-            available={available}
-            onPick={(name) => {
-              setFontes([...selected, name]);
-              setOpen(null);
-            }}
-          />
-        </div>
-      )}
-      <div className="flex items-center justify-between text-[11px] text-muted">
-        <button type="button" className="underline-offset-2 hover:text-foreground hover:underline" onClick={() => setCatalogo(true)}>
-          {t("Catálogo completo")}
-        </button>
-        {eixos.length > 0 && <span title={t("Eixos fixos, fora da conta: {eixos}", { eixos: eixos.join(", ") })}>{t("+ eixos de referência")}</span>}
-      </div>
       {catalogo && <CatalogoDialog fichas={fichas} selected={selected} onClose={closeCatalogo} />}
     </div>
   );
