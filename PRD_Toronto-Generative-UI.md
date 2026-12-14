@@ -1,11 +1,12 @@
+**Português** | [English](PRD_Toronto-Generative-UI.en.md) | [Français](PRD_Toronto-Generative-UI.fr.md)
+
 # PRD — Toronto Generative UI
 
 **Produto:** Plataforma de cruzamento de fontes múltiplas sobre dados abertos de Toronto, com IA analista
-**Repositório:** `belarmino85/toronto-data-insights` (privado)
+**Repositório:** `belarmino85/toronto-data-insights`
 **Fonte de dados:** `belarminodrive/toronto-infrastructure-lakehouse` (Hugging Face, público), publicado pelo repositório `toronto-infrastructure-lakehouse`
 **Status:** v3.0 — plataforma extensível de cruzamento e módulo Analista
 **Data:** 11 de dezembro de 2026
-**Autor:** Renato (Mentor de Transição para Data Science)
 
 ---
 
@@ -31,7 +32,7 @@ Três ideias sustentam o produto:
 2. **A IA não confia na pergunta.** Um módulo Analista faz triagem técnica, recusa ou reformula perguntas mal formuladas, rebaixa afirmações causais para associação e exige evidência estatística antes de apresentar uma "descoberta".
 3. **A plataforma também procura sozinha.** A cada atualização dos dados, um job busca coocorrências, defasagens e anomalias entre os sinais e publica as mais fortes, já revisadas, num feed de descobertas.
 
-Os datasets vêm do lakehouse de Toronto publicado no Hugging Face (camadas silver e gold, atualizadas até 3 vezes por dia). Este projeto é o **Bloco 4** da suíte de Toronto e serve como vitrine de portfólio para posicionamento de Engenheiro Civil Sênior em transição para Data Science / Domain-Expert Data Scientist.
+Os datasets vêm do lakehouse de Toronto publicado no Hugging Face (camadas silver e gold, atualizadas até 3 vezes por dia). Este projeto é o **Bloco 4** da suíte de Toronto, depois da extração do portal e do lakehouse.
 
 ---
 
@@ -46,13 +47,13 @@ Os datasets vêm do lakehouse de Toronto publicado no Hugging Face (camadas silv
 | Respostas rápidas | Perguntas de consulta direta (caminho rápido) respondem em < 10 s no p50 |
 | Exploração sem custo de IA | Drill-down e ficha do território respondem em < 500 ms, sem chamada à LLM |
 | Atualização automática | Base atualizada em até 2 h após cada publicação do lakehouse; 7 dias seguidos sem falha |
-| Custo zero | Vercel Hobby + DuckDB/MotherDuck Lite + Hugging Face + OpenRouter (modelos `:free`) |
+| Custo zero | Vercel Hobby + DuckDB + Hugging Face + GitHub Actions + OpenRouter (modelos `:free`) |
 
 ---
 
 ## 3. Público-alvo
 
-- Recrutadores e avaliadores técnicos de Data Science / Engenharia de Dados (o rigor do Analista é parte da vitrine)
+- Analistas e cientistas de dados que precisam cruzar fontes municipais com rigor estatístico
 - Profissionais de infraestrutura urbana, planejamento e concessionárias
 - Usuários leigos, que farão perguntas vagas ou mal formuladas e precisam ser conduzidos
 
@@ -64,7 +65,7 @@ Os datasets vêm do lakehouse de Toronto publicado no Hugging Face (camadas silv
 
 - Núcleo de dados com eixos comuns, catálogo de manifestos, tabelas de eventos e sinais (seção 6)
 - Os 5 datasets principais + tabelas de georreferência + 1 dataset adicional entrando só por manifesto, como prova de extensibilidade
-- Chat (Next.js, assistant-ui, AI SDK, OpenRouter) com caminho rápido (consultas prontas) e caminho de estudo (Analista)
+- Chat (Next.js, AI SDK, OpenRouter) com caminho rápido (consultas prontas) e caminho de estudo (Analista)
 - Módulo Analista: triagem, plano, prévia em amostra, aprovação, execução, revisão crítica e escolha da forma de apresentação
 - Ferramentas analíticas: `co_occurrence`, `lead_lag`, `correlate`, `anomalies`
 - Feed de descobertas gerado a cada ingestão
@@ -78,7 +79,7 @@ Os datasets vêm do lakehouse de Toronto publicado no Hugging Face (camadas silv
 - Previsões (`forecast`) e explicação de variações (`explain_change`): v1.1
 - Módulos Permit Audit e Bridge Preservation: v1.1 (o núcleo já os suporta)
 - Autenticação, alertas por e-mail, escrita no banco ou no Hugging Face
-- Multi-idioma e voz
+- Voz (a interface em português, inglês e francês foi incorporada depois; ver Roadmap, L1 e L2)
 - Modelos de Machine Learning treinados
 
 ---
@@ -109,7 +110,7 @@ Hugging Face (lakehouse: silver/gold Parquet)
           │                                                              │
           └──────────── ferramentas analíticas sobre eventos/sinais ◄────┘
                                             ▼
-              assistant-ui: resultado de cada ferramenta ─► componente React de mesmo nome
+     registro de componentes: resultado de cada ferramenta ─► componente React de mesmo nome
 ```
 
 ---
@@ -408,12 +409,14 @@ Cada cartão: título em linguagem simples, nível de confiança, gráfico, mét
 
 Critério de troca de A para B: pacote acima de 250 MB ou cold start acima de 3 s.
 
+**Estado atual:** adotada a variante A3 de A: o arquivo não vai no pacote da função; é publicado pela ingestão num dataset público do Hugging Face e baixado no cold start (cerca de 1,4 s para 105 MB), com troca de versão sem deploy. A variante A2 (Blob privado da Vercel) foi abandonada em 13/12/2026, quando a cota de transferência do plano gratuito foi esgotada. Detalhes em [ADR-001](docs/adr/001-banco-analitico.md).
+
 ### 10.2 Stack
 
 | Camada | Tecnologia |
 | :--- | :--- |
 | Ingestão | GitHub Actions; DuckDB (extensões `spatial`, `h3`, `httpfs`) |
-| Banco | DuckDB arquivo ou MotherDuck (ADR-001) |
+| Banco | Arquivo DuckDB versionado, publicado num dataset público do Hugging Face e baixado no cold start (ADR-001, A3) |
 | Frontend | Next.js (App Router), TypeScript, Tailwind; chat com `useChat` do AI SDK e registro próprio de componentes por ferramenta (assistant-ui avaliado e adiado na Fase 3: menos dependências e controle total dos estados das ferramentas) |
 | IA | Vercel AI SDK + OpenRouter (modelos `:free` com fallback) |
 | Visualização | Recharts, MapLibre com mapa base OpenFreeMap (sem chave) e células H3 desenhadas com h3-js |
@@ -455,7 +458,7 @@ O banco impõe os limites, não o prompt.
 | Pular sem mudança | Cada execução | Compara o `status.json` do HF com a última ingestão |
 | Testes de dados | Cada execução | Contrato de colunas, cobertura espacial e temporal mínima declarada no manifesto, sinais não vazios |
 | Descobertas | Após testes, se houve mudança | Job da seção 9 |
-| Publicação | Após testes | A2 (ADR-001): nova versão do arquivo no Blob privado da Vercel e troca do ponteiro `db/current.json`, sem deploy; B: troca atômica no MotherDuck |
+| Publicação | Após testes | A3 (ADR-001): arquivo versionado e ponteiro `db/current.json` num único commit no dataset público do Hugging Face, sem deploy; as instâncias trocam de versão em até 15 minutos |
 | Falha | Cada execução | Issue automática "Ingestão falhou" |
 
 O envio do `repository_dispatch` exige um passo novo no `daily_pipeline.yml` do repositório `toronto-infrastructure-lakehouse`.

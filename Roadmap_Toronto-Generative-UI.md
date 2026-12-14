@@ -1,7 +1,9 @@
+**Português** | [English](Roadmap_Toronto-Generative-UI.en.md) | [Français](Roadmap_Toronto-Generative-UI.fr.md)
+
 # Roadmap — Toronto Generative UI
 
 **Produto:** Plataforma de cruzamento de fontes múltiplas sobre dados abertos de Toronto, com IA analista
-**Repositório:** `belarmino85/toronto-data-insights` (privado)
+**Repositório:** `belarmino85/toronto-data-insights`
 **Duração total:** 10 semanas (part-time, ~6–10 h/semana)
 **Versão:** 3.0 — alinhado ao PRD v3.0
 **Data:** 11 de dezembro de 2026
@@ -31,7 +33,7 @@
 | **Fase 7** | 7 | Descobertas, território e extensibilidade | Feed de descobertas; ficha do território; módulo Dig-Once; 6º dataset só por manifesto |
 | **Fase 8** | 8 | Qualidade da IA, segurança e desempenho | `eval` ≥ 90%; `qa`; guardrails testados; metas de latência |
 | **Fase 9** | 9 | Automação ponta a ponta e documentação | Disparo pelo lakehouse; 7 dias sem falha; README, ADRs, guia "como adicionar um dataset" |
-| **Fase 10** | 10 | Demo e portfólio | Vídeo; vínculo com portfólio e LinkedIn |
+| **Fase 10** | 10 | Demo e lançamento público | Vídeo de demonstração; repositório público |
 
 ---
 
@@ -44,7 +46,7 @@
 **Tarefas:**
 - Estrutura do repositório: `app/`, `components/tools/`, `lib/tools/`, `lib/analyst/`, `lib/queries/`, `catalog/datasets/`, `catalog/maps/`, `db/`, `ingestion/`, `eval/`, `docs/adr/`, `tests/`
 - `AGENTS.md`/`CLAUDE.md` com objetivo, comandos e regras ("o banco impõe os limites"; "nenhum estudo sem triagem e prévia")
-- Next.js + TypeScript + Tailwind + shadcn/ui + assistant-ui + AI SDK; `.env.example` validado na inicialização
+- Next.js + TypeScript + Tailwind + AI SDK (shadcn/ui e assistant-ui avaliados e dispensados); `.env.example` validado na inicialização
 - **Esquema do manifesto** (`catalog/schema.json`) com validação: `space.strategy`, `time`, `dimensions`, `metrics`, `drop_columns`, `coverage_notes`
 - **Prova de conceito do ADR-001:** gerar arquivo DuckDB com as tabelas de origem + extensões `spatial` e `h3`; medir tamanho do pacote e cold start numa rota da Vercel; se falhar nos limites, medir MotherDuck Lite
 - `docs/adr/001-banco-analitico.md` com as medições
@@ -191,17 +193,16 @@ Uma rodada de 32 perguntas gasta a janela do limite por IP (30 em 10 minutos): a
 
 ---
 
-### Fase 10 — Semana 10: Demo e Portfólio
+### Fase 10 — Semana 10: Demo e Lançamento Público
 
-**Objetivo:** Projeto pronto para entrevistas e LinkedIn.
+**Objetivo:** Projeto pronto para uso e leitura pública.
 
 **Tarefas:**
 - Vídeo de 3 min mostrando: uma pergunta ruim sendo reformulada; um estudo com plano, prévia, aprovação e resultado revisado; uma descoberta do feed; a ficha de uma rua; o 6º dataset entrando por manifesto
 - GIF da demo no README
-- Projeto no `transicao-carreira-data-science/README.md` e no LinkedIn
-- Decidir a visibilidade do repositório
+- Repositório público, com README e README_HOW_IT_WORKS revisados
 
-**Critério de saída:** Projeto finalizado, documentado e vinculado ao portfólio.
+**Critério de saída:** Projeto finalizado, documentado e público.
 
 ---
 
@@ -227,7 +228,7 @@ Proposta completa em [`docs/proposta-mesa-de-estudo.md`](docs/proposta-mesa-de-e
 
 **Acesso híbrido aos dados (decidido em 12/12/2026).** O app não consulta o catálogo da prefeitura a cada pergunta: cruzamentos, normalização, agregações e o Analista continuam no banco travado, gerado do lakehouse no Hugging Face. Do catálogo direto (API pública do CKAN) vêm só (1) os metadados dos 557 datasets, lidos uma vez por dia por uma rotina do GitHub Actions e gravados num JSON estático (fase M4), e (2) leituras descritivas dos datasets ainda não ingeridos (contagem, amostra para a ficha), feitas em código fora do banco, com cache e limite de linhas. Motivos: a API não cruza fontes nem calcula os eixos comuns, não garante a remoção de dados pessoais, depende da disponibilidade do site e deixaria o resultado irreprodutível; o banco local responde em milissegundos e o custo continua zero.
 
-**Dados de estudo no lakehouse, carregados sob demanda (decidido e implantado em 12/12/2026, lakehouse e app).** Todos os dados de estudo ficam no lakehouse do Hugging Face. O app mantém o banco curado no Blob (5 fontes, dicionário revisado, testes de dados) e carrega sob demanda as fontes da camada Study escolhidas no estudo, como views sobre os arquivos baixados para o disco da função, travadas antes de qualquer SQL da IA ([ADR-002](docs/adr/002-fontes-study-sob-demanda.md)). Medição na Vercel (iad1): 5 arquivos de 344 MB em 2,6 s com cerca de 200 MB de memória; tabelas em memória ou arquivo em `/tmp` não cabem no pior caso. Estado do lakehouse (`toronto-infrastructure-lakehouse`, PRs 1 a 12, conferido em 12/12/2026):
+**Dados de estudo no lakehouse, carregados sob demanda (decidido e implantado em 12/12/2026, lakehouse e app).** Todos os dados de estudo ficam no lakehouse do Hugging Face. O app mantém o banco curado num arquivo DuckDB versionado (hoje num dataset público do Hugging Face; ver ADR-001, A3) (5 fontes, dicionário revisado, testes de dados) e carrega sob demanda as fontes da camada Study escolhidas no estudo, como views sobre os arquivos baixados para o disco da função, travadas antes de qualquer SQL da IA ([ADR-002](docs/adr/002-fontes-study-sob-demanda.md)). Medição na Vercel (iad1): 5 arquivos de 344 MB em 2,6 s com cerca de 200 MB de memória; tabelas em memória ou arquivo em `/tmp` não cabem no pior caso. Estado do lakehouse (`toronto-infrastructure-lakehouse`, PRs 1 a 12, conferido em 12/12/2026):
 
 - **Catálogo:** de 57 para 127 entradas (70 novas, entre datasets e arquivos por período ou camada), escolhidas por estarem ativas, terem pelo menos 1.000 linhas e um eixo de cruzamento verificado coluna a coluna. Inclui água, redes viária, cicloviária e de pedestres, segurança viária, mobiliário urbano, atrasos da TTC, equipamentos, segurança pública, inspeções, SolarTO, limites de lotes, zoneamento (10 camadas), perfis de bairro (4 censos), fiscalização municipal e incidentes dos bombeiros (12 períodos). Tamanho publicado: Silver 738 MB (127 arquivos), snapshots e Gold 51 MB, camada Study 841 MB (128 arquivos).
 - **Atualização:** o pipeline existente roda três vezes por dia (03:47, 12:47 e 21:17 UTC) e só reprocessa o que mudou na fonte (hash); cada dataset tem intervalo de verificação pela frequência declarada. Uso de Actions: cerca de 3 minutos por execução completa, bem dentro dos 2.000 minutos mensais gratuitos.
@@ -305,4 +306,4 @@ Código novo deve passar todo texto de interface pelo dicionário e todo número
 4. O feed de descobertas, a ficha do território e o módulo Dig-Once funcionam.
 5. Os guardrails de segurança e de aprovação estão cobertos por testes.
 6. O app está na Vercel; a documentação explica como adicionar um dataset.
-7. O projeto está vinculado ao portfólio `transicao-carreira-data-science`.
+7. O repositório está público, com a documentação de funcionamento.
