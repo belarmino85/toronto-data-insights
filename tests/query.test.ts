@@ -7,7 +7,7 @@ import { specFromTool, suggestNext } from "../lib/chat/suggest.ts";
 import { categoryColorTokens, choosePresentation, inferRoles, mainMeasure } from "../lib/presentation.ts";
 import { adjustments } from "../lib/queries/adjust.ts";
 import { entryFromTool, fileName, recorteOfOutput, toCsv, toMarkdown } from "../lib/notebook.ts";
-import { pointsSql, POINTS_MAX } from "../lib/queries/builders.ts";
+import { mapCellsSql, pointsSql, POINTS_MAX, rankBySql } from "../lib/queries/builders.ts";
 import { buildSpecQuery, crossHealthFromRow, SpecError } from "../lib/queries/spec.ts";
 
 const permits = {
@@ -328,5 +328,24 @@ describe("idiomas: consulta estruturada e sugestões", () => {
     assert.ok(en.some((s) => s.label === "By ward"));
     const fr = suggestNext({ spec: { dataset: "permits", measures: [{ op: "count" }], cross: { dataset: "cuts", by: "endereco" } } }, catalog, "fr");
     assert.equal(fr[0].label, "Est-ce au-delà du hasard?");
+  });
+});
+
+describe("seleção de wards num resultado só", () => {
+  const ph = (sql: string) => (sql.match(/\?/g) ?? []).length;
+  it("mapa de células, pontos e ranking filtram pela lista, sem repetir", () => {
+    const m = mapCellsSql({ dataset: "permits", metric: "permits", wards: ["10", "01", "02", "10"] });
+    assert.match(m.sql, /n\.ward IN \(\?, \?, \?\)/);
+    assert.equal(ph(m.sql), m.params.length);
+    assert.deepEqual(m.params.slice(2, 5), ["10", "01", "02"]);
+    const p = pointsSql({ dataset: "permits", idColumn: "id", wards: ["10", "01"] });
+    assert.match(p.sql, /e\.ward IN \(\?, \?\)/);
+    assert.equal(ph(p.sql), p.params.length);
+    const r = rankBySql({ dataset: "permits", metric: "permits", by: "ward", wards: ["10", "01", "02"] });
+    assert.match(r.sql, /s\.ward IN \(\?, \?, \?\)/);
+    assert.equal(ph(r.sql), r.params.length);
+    // por dimensão com seleção: sinais no nível de ward
+    const d = rankBySql({ dataset: "permits", metric: "permits", by: "dimension", dimension: "work", wards: ["10"] });
+    assert.ok(d.params.includes("ward"));
   });
 });

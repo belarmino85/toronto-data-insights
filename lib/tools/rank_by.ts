@@ -17,6 +17,7 @@ import {
   periodValue,
   wardEnum,
   wardName,
+  wardsSchema,
 } from "./shared.ts";
 
 export type RankByOutput = {
@@ -27,6 +28,7 @@ export type RankByOutput = {
   dimension?: string;
   filter?: { dimension: string; value: string };
   ward?: string;
+  wards?: string[];
   from?: string;
   to?: string;
   normalize: string;
@@ -38,7 +40,7 @@ export function makeRankBy(catalog: Catalog, lang: Lang = "pt") {
   return tool({
     description:
       "Ranking de wards, células H3 ou valores de uma dimensão por uma métrica, num período. " +
-      "Para comparar áreas use normalize. Mostra uma tabela com barras.",
+      "Contagem bruta por padrão; normalize só quando a pergunta pede densidade ou proporção. Mostra uma tabela com barras.",
     inputSchema: z.object({
       dataset: datasetEnum(catalog),
       metric: z.string().describe("Métrica do dataset (ver a descrição de dataset)."),
@@ -49,6 +51,7 @@ export function makeRankBy(catalog: Catalog, lang: Lang = "pt") {
         .optional()
         .describe("Filtro por valor de dimensão (só com by = ward). Ex: client_group = Enbridge Gas."),
       ward: wardEnum(catalog).optional().describe("Restringe a um ward."),
+      wards: wardsSchema(catalog),
       from: periodValue.optional(),
       to: periodValue.optional(),
       normalize: normalizeSchema.optional(),
@@ -76,6 +79,7 @@ export function makeRankBy(catalog: Catalog, lang: Lang = "pt") {
         dimension: input.dimension,
         filter: input.filter,
         ward: input.ward,
+        wards: input.wards,
         from: input.from,
         to: input.to,
         normalize: input.normalize ?? "none",

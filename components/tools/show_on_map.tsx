@@ -32,12 +32,22 @@ export function ShowOnMap({ output }: { output: ShowOnMapOutput }) {
   return (
     <ToolCard
       title={`${output.datasetTitle}: ${output.metric} ${t("por célula H3")}`}
-      subtitle={`${rangeLabel(lang, output.from, output.to)}${output.ward ? ` · ward ${output.ward}` : ""} · ${t("{n} células", { n: output.cells.length })}${output.truncated ? ` ${t("(limite)")}` : ""}`}
+      subtitle={`${rangeLabel(lang, output.from, output.to)}${output.ward ? ` · ward ${output.ward}` : ""}${output.wards?.length ? ` · ${t("wards {lista}", { lista: output.wards.join(", ") })}` : ""} · ${t("{n} células", { n: output.cells.length })}${output.truncated ? ` ${t("(limite)")}` : ""}`}
     >
       {output.cells.length === 0 ? (
         <p className="text-xs text-muted">{t("Sem dados no período.")}</p>
       ) : (
         <>
+          {output.wardTotals && (
+            <ul className="mb-2 flex flex-wrap gap-1.5 text-xs" aria-label={t("Total por ward")}>
+              {output.wardTotals.map((w) => (
+                <li key={w.ward} className="rounded border border-border px-2 py-0.5">
+                  <span className="text-muted">{t("Ward {ward}", { ward: w.ward })}{w.name ? ` ${w.name}` : ""}:</span>{" "}
+                  <span className="font-semibold tabular-nums">{formatValue(lang, w.value, output.metric)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           <MapView cells={output.cells} breaks={breaks} format={format} onSelect={onSelect} />
           <div className="mt-2 flex flex-wrap items-center gap-1 text-[11px] text-muted" aria-label={t("Legenda")}>
             <span>{t("menos")}</span>

@@ -1103,5 +1103,12 @@ const en: Record<string, string> = {
   "Teste de conteúdo: {pct} das datas estão mais de um ano no futuro; a fonte fica fora de coocorrência, defasagem e anomalias.": "Content test: {pct} of the dates are more than a year in the future; the source is left out of co-occurrence, lag and anomalies.",
   "Teste de conteúdo: {pct} dos registros com ward têm um valor fora de 01 a 25.": "Content test: {pct} of the records with a ward have a value outside 01 to 25.",
   "Teste de conteúdo: {pct} das coordenadas caem fora de Toronto.": "Content test: {pct} of the coordinates fall outside Toronto.",
+  "A pergunta pede taxa: comparar {como}.": "The question asks for a rate: compare {como}.",
+  "A pergunta pede contagem: áreas maiores tendem a ter mais, o que vale uma frase de aviso; a versão {como} fica como sugestão.": "The question asks for a count: larger areas tend to have more, which deserves a one-sentence warning; the version {como} is offered as a suggestion.",
+  "Responder em contagem bruta, sem normalizar, e avisar em uma frase que áreas maiores tendem a ter mais.": "Answer with the raw count, without normalizing, and warn in one sentence that larger areas tend to have more.",
+  "Refaça {alvo} por km², para comparar wards de tamanhos diferentes.": "Redo {alvo} per km², to compare wards of different sizes.",
+  "wards {lista}": "wards {lista}",
+  "Total por ward": "Total by ward",
+  "Ward {ward}": "Ward {ward}",
 };
 export default en;

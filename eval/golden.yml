@@ -92,3 +92,12 @@
     WHERE dataset = 'building_permits_active' AND metric = 'permits' AND unit_type = 'city' AND dimension = '_total'
       AND period BETWEEN DATE '2024-01-01' AND DATE '2024-03-31'
     GROUP BY period ORDER BY period
+- id: r05
+  tipo: ranking
+  pergunta: Quais os 3 wards que mais possuem pontes em bom estado?
+  tolerancia: 0
+  sql: >-
+    SELECT sum(value) AS valor FROM signals
+    WHERE dataset = 'bridge_structures' AND metric = 'structures' AND unit_type = 'ward'
+      AND dimension = 'condition_class' AND dim_value = 'Good'
+    GROUP BY ward ORDER BY valor DESC, ward LIMIT 3

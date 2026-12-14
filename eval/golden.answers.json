@@ -102,6 +102,17 @@
         899.0,
         815.0
       ]
+    },
+    {
+      "id": "r05",
+      "tipo": "ranking",
+      "pergunta": "Quais os 3 wards que mais possuem pontes em bom estado?",
+      "tolerancia": 0.0,
+      "valores": [
+        349.0,
+        91.0,
+        72.0
+      ]
     }
   ]
 }

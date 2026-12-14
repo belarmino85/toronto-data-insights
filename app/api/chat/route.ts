@@ -167,6 +167,7 @@ export async function POST(req: Request) {
                   {
                     spec: recorder.lastQuery && specFromTool(recorder.lastQuery.tool, recorder.lastQuery.input, catalog.datasets),
                     datasets: summary.brief?.datasets,
+                    rawWardCount: recorder.rawWardCount,
                   },
                   catalog,
                   lang,

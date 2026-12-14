@@ -45,12 +45,18 @@ export type TriageInput = {
   time_grain: Grain;
   crossing: Crossing;
   compares_areas: boolean;
+  /**
+   * O que a pergunta mede ao comparar áreas: "contagem" (quantos, mais possuem, maior número),
+   * "taxa" (por km², por km de via, densidade, proporcionalmente) ou "indefinido". Ausente = indefinido.
+   */
+  measure?: Measure;
   mechanism: string | null;
   assigns_blame: boolean;
   alternatives: string[];
 };
 
 export type CheckStatus = "ok" | "aviso" | "falha";
+export type Measure = "contagem" | "taxa" | "indefinido";
 
 export type TriageCheck = {
   id: CriterionId;
@@ -498,12 +504,22 @@ export function evaluateTriage(
     add({ id: "amostra", status: "ok", detail: t("Pelo menos {n} registros em cada grupo filtrado.", { n: MIN_SAMPLE }) });
   }
 
-  // 9. Confundidores
+  // 9. Confundidores. Nos estudos espaciais a normalização é obrigatória (a revisão crítica
+  // compara áreas). Na consulta direta vale o que a pergunta pede: quem pergunta "quais wards
+  // mais possuem" quer a contagem; normalizar só quando a pergunta pede densidade ou proporção.
   if (input.compares_areas || (isStudy && spatial)) {
     const roads = infos.some((d) => d.strategy === "line" || d.name === "utility_cut_permits");
     const how = roads ? t("por km de via") : t("por km² ou por ponto de endereço");
-    add({ id: "confundidores", status: "aviso", detail: t("Áreas maiores têm mais de tudo: comparar {como}, não em contagem bruta.", { como: how }) });
-    requirements.push(t("Normalizar {como}.", { como: how }));
+    if (isStudy && spatial) {
+      add({ id: "confundidores", status: "aviso", detail: t("Áreas maiores têm mais de tudo: comparar {como}, não em contagem bruta.", { como: how }) });
+      requirements.push(t("Normalizar {como}.", { como: how }));
+    } else if (input.measure === "taxa") {
+      add({ id: "confundidores", status: "ok", detail: t("A pergunta pede taxa: comparar {como}.", { como: how }) });
+      requirements.push(t("Normalizar {como}.", { como: how }));
+    } else {
+      add({ id: "confundidores", status: "aviso", detail: t("A pergunta pede contagem: áreas maiores tendem a ter mais, o que vale uma frase de aviso; a versão {como} fica como sugestão.", { como: how }) });
+      requirements.push(t("Responder em contagem bruta, sem normalizar, e avisar em uma frase que áreas maiores tendem a ter mais."));
+    }
   }
 
   // 10. Ética e escopo

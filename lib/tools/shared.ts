@@ -31,6 +31,19 @@ export function datasetEnum(catalog: Catalog) {
   );
 }
 
+/** Seleção de wards (até 25) para um mapa ou ranking só com eles. */
+export function wardsSchema(catalog: Catalog) {
+  return z
+    .array(wardEnum(catalog))
+    .min(1)
+    .max(25)
+    .optional()
+    .describe(
+      "Seleção de wards, num único resultado (um mapa só, um ranking só). Ex.: os 3 wards escolhidos numa consulta anterior. " +
+        "Para um ward só, use `ward`.",
+    );
+}
+
 export function wardEnum(catalog: Catalog) {
   const codes = catalog.wards.map((w) => w.ward) as [string, ...string[]];
   return z

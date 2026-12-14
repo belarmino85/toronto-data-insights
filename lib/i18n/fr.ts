@@ -1103,5 +1103,12 @@ const fr: Record<string, string> = {
   "Teste de conteúdo: {pct} das datas estão mais de um ano no futuro; a fonte fica fora de coocorrência, defasagem e anomalias.": "Test de contenu : {pct} des dates sont à plus d'un an dans le futur ; la source est exclue de la cooccurrence, du décalage et des anomalies.",
   "Teste de conteúdo: {pct} dos registros com ward têm um valor fora de 01 a 25.": "Test de contenu : {pct} des enregistrements avec un quartier ont une valeur hors de 01 à 25.",
   "Teste de conteúdo: {pct} das coordenadas caem fora de Toronto.": "Test de contenu : {pct} des coordonnées tombent hors de Toronto.",
+  "A pergunta pede taxa: comparar {como}.": "La question demande un taux : comparer {como}.",
+  "A pergunta pede contagem: áreas maiores tendem a ter mais, o que vale uma frase de aviso; a versão {como} fica como sugestão.": "La question demande un nombre : les zones plus grandes ont tendance à en avoir plus, ce qui mérite une phrase d'avertissement ; la version {como} est proposée en suggestion.",
+  "Responder em contagem bruta, sem normalizar, e avisar em uma frase que áreas maiores tendem a ter mais.": "Répondre avec le nombre brut, sans normaliser, et avertir en une phrase que les zones plus grandes ont tendance à en avoir plus.",
+  "Refaça {alvo} por km², para comparar wards de tamanhos diferentes.": "Refaites {alvo} par km², pour comparer des quartiers de tailles différentes.",
+  "wards {lista}": "quartiers {lista}",
+  "Total por ward": "Total par quartier",
+  "Ward {ward}": "Quartier {ward}",
 };
 export default fr;

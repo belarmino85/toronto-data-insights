@@ -41,7 +41,7 @@ export function ShowPoints({ output }: { output: ShowPointsOutput }) {
   return (
     <ToolCard
       title={`${output.datasetTitle}${output.colorBy ? ` ${t("por {grupo}", { grupo: output.colorBy.replace(/_/g, " ") })}` : ""}`}
-      subtitle={`${rangeLabel(lang, output.from, output.to)}${output.ward ? ` · ward ${output.ward}` : ""}${filter} · ${t("{n} de {total} registros no mapa", { n: formatValue(lang, output.points.length), total: formatValue(lang, output.total) })}`}
+      subtitle={`${rangeLabel(lang, output.from, output.to)}${output.ward ? ` · ward ${output.ward}` : ""}${output.wards?.length ? ` · ${t("wards {lista}", { lista: output.wards.join(", ") })}` : ""}${filter} · ${t("{n} de {total} registros no mapa", { n: formatValue(lang, output.points.length), total: formatValue(lang, output.total) })}`}
     >
       {output.points.length === 0 ? (
         <p className="text-xs text-muted">{t("Nenhum registro com localização nesses critérios.")}</p>

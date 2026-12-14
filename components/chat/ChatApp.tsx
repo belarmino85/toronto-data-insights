@@ -230,6 +230,8 @@ export function ChatApp({ models }: { models: string[] }) {
     return estudo.fichas.length ? names.filter((n) => estudo.fichas.some((f) => f.name === n)) : names;
   }, [search, estudo.fichas]);
   const [pending, setPending] = useState<{ text: string; sugestoes: FonteSugerida[] } | null>(null);
+  /** fontes sugeridas que o usuário dispensou ("Seguir sem") nesta conversa */
+  const dismissed = useRef({ names: new Set<string>(), terms: new Set<string>() });
   const wardName = useCallback((w: string) => wards.find((x) => x.ward === w)?.name ?? null, [wards]);
   const endRef = useRef<HTMLDivElement>(null);
 
@@ -244,6 +246,10 @@ export function ChatApp({ models }: { models: string[] }) {
       }),
   );
   const { messages, sendMessage, status, stop, error, setMessages } = useChat<ChatMessage>({ transport });
+  const newConversation = () => {
+    dismissed.current = { names: new Set(), terms: new Set() };
+    setMessages([]);
+  };
   const busy = status === "submitted" || status === "streaming";
 
   // Conversa guardada no navegador (P1-07): restaura ao abrir e grava quando a resposta termina.
@@ -298,7 +304,7 @@ export function ChatApp({ models }: { models: string[] }) {
     const fontes = opts.fontes ?? selected;
     // Com fontes escolhidas, uma pergunta que parece usar outra fonte passa antes pelo cartão.
     if (!opts.skipCheck && fontes.length) {
-      const sugestoes = suggestFontes(text, byOrigin(estudo.fichas), fontes);
+      const sugestoes = suggestFontes(text, byOrigin(estudo.fichas), fontes, 3, dismissed.current);
       if (sugestoes.length) {
         setPending({ text: text.trim(), sugestoes });
         setInput("");
@@ -367,7 +373,7 @@ export function ChatApp({ models }: { models: string[] }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {messages.length > 0 && (
-            <button type="button" className="text-xs text-muted hover:text-foreground" onClick={() => setMessages([])} disabled={busy}>
+            <button type="button" className="text-xs text-muted hover:text-foreground" onClick={newConversation} disabled={busy}>
               {t("Nova conversa")}
             </button>
           )}
@@ -441,7 +447,7 @@ export function ChatApp({ models }: { models: string[] }) {
         {error && (
           <p role="alert" className="my-2 text-xs text-red-600">
             {t("Erro:")} {errorText(error.message)}{" "}
-            <button type="button" className="underline" onClick={() => setMessages([])}>
+            <button type="button" className="underline" onClick={newConversation}>
               {t("Começar nova conversa")}
             </button>
           </p>
@@ -457,7 +463,14 @@ export function ChatApp({ models }: { models: string[] }) {
               setFontes(next);
               ask(pending.text, { fontes: next, skipCheck: true });
             }}
-            onSkip={() => ask(pending.text, { skipCheck: true })}
+            onSkip={() => {
+              // "Seguir sem": essas fontes não voltam a ser sugeridas nesta conversa.
+              for (const s of pending.sugestoes) {
+                dismissed.current.names.add(s.name);
+                dismissed.current.terms.add(s.hit);
+              }
+              ask(pending.text, { skipCheck: true });
+            }}
             onCancel={() => {
               setInput(pending.text);
               setPending(null);

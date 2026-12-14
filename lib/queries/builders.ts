@@ -34,6 +34,22 @@ export function quoteIdent(name: string): string {
 
 const CELL = "lower(hex(s.h3_9))";
 
+/**
+ * Filtro por ward: um (`ward`) ou uma seleção (`wards`, ex.: os 3 wards de um ranking anterior).
+ * Com os dois, vale a interseção. Códigos de 2 dígitos, validados pelo esquema da ferramenta.
+ */
+function wardClauses(column: string, i: { ward?: string; wards?: string[] }, where: string[], params: Query["params"]) {
+  if (i.ward) {
+    where.push(`${column} = ?`);
+    params.push(i.ward);
+  }
+  const list = [...new Set(i.wards ?? [])];
+  if (list.length) {
+    where.push(`${column} IN (${list.map(() => "?").join(", ")})`);
+    params.push(...list);
+  }
+}
+
 function periodClauses(alias: string, p: PeriodFilter, where: string[], params: Query["params"]) {
   if (p.from) {
     where.push(`${alias}.period >= CAST(? AS DATE)`);
@@ -55,6 +71,8 @@ export type RankByInput = PeriodFilter & {
   ward?: string;
   normalize?: Normalizer;
   limit?: number;
+  /** seleção de wards: o ranking fica só com eles */
+  wards?: string[];
 };
 
 export function rankBySql(i: RankByInput): Query {
@@ -67,7 +85,7 @@ export function rankBySql(i: RankByInput): Query {
 
   if (i.by === "dimension") {
     if (!i.dimension) throw new Error("Informe a dimensão para ordenar por dimensão.");
-    unit = i.ward ? "ward" : "city";
+    unit = i.ward || i.wards?.length ? "ward" : "city";
     key = "s.dim_value";
     where.push("s.dimension = ?");
     params.push(i.dimension);
@@ -91,11 +109,7 @@ export function rankBySql(i: RankByInput): Query {
   }
   where.push("s.unit_type = ?");
   params.push(unit);
-  if (i.ward) {
-    if (i.by === "h3_9") where.push("n.ward = ?");
-    else where.push("s.ward = ?");
-    params.push(i.ward);
-  }
+  wardClauses(i.by === "h3_9" ? "n.ward" : "s.ward", i, where, params);
   periodClauses("s", i, where, params);
 
   const rate =
@@ -167,6 +181,8 @@ export type MapInput = PeriodFilter & {
   dataset: string;
   metric: string;
   ward?: string;
+  /** seleção de wards num mapa só */
+  wards?: string[];
   normalize?: Normalizer;
 };
 
@@ -175,10 +191,7 @@ export const MAP_MAX_CELLS = 6000;
 export function mapCellsSql(i: MapInput): Query {
   const params: Query["params"] = [i.dataset, i.metric];
   const where = ["s.dataset = ?", "s.metric = ?", "s.unit_type = 'h3_9'", "s.dimension = '_total'"];
-  if (i.ward) {
-    where.push("n.ward = ?");
-    params.push(i.ward);
-  }
+  wardClauses("n.ward", i, where, params);
   periodClauses("s", i, where, params);
   const normalize = i.normalize ?? "none";
   const value =
@@ -250,6 +263,7 @@ export type PointsInput = {
   colorColumn?: string;
   filter?: { column: string; value: string };
   ward?: string;
+  wards?: string[];
   from?: string;
   to?: string;
   limit?: number;
@@ -261,10 +275,7 @@ export const POINTS_MAX = 5000;
 export function pointsSql(i: PointsInput): Query {
   const params: Query["params"] = [i.dataset];
   const where = ["e.dataset = ?", "e.lat IS NOT NULL", "e.lon IS NOT NULL"];
-  if (i.ward) {
-    where.push("e.ward = ?");
-    params.push(i.ward);
-  }
+  wardClauses("e.ward", i, where, params);
   if (i.from) {
     where.push("e.t_start >= CAST(? AS DATE)");
     params.push(periodStart(i.from));

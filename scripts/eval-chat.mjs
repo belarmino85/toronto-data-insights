@@ -2,6 +2,9 @@
 //   node scripts/eval-chat.mjs [BASE_URL] [eval/direct_questions.yml]
 // Para cada pergunta, chama /api/chat e confere se a ferramenta e o dataset esperados foram
 // usados. Grava o resultado em eval/results/direct-<data>.json.
+// expect_list: campos da entrada que precisam vir como lista não vazia (ex.: wards).
+// forbid_input: campos que nenhuma chamada da pergunta pode usar (ex.: normalize numa pergunta
+// de contagem); "none" conta como ausente.
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -59,9 +62,11 @@ for (const q of parseYaml(readFileSync(file, "utf8"))) {
     (c) =>
       q.expect_tool.includes(c.tool) &&
       (c.tool === "run_query" || !q.expect_dataset || c.input?.dataset === q.expect_dataset) &&
-      Object.entries(q.expect_input ?? {}).every(([k, v]) => String(c.input?.[k]) === v),
+      Object.entries(q.expect_input ?? {}).every(([k, v]) => String(c.input?.[k]) === v) &&
+      (q.expect_list ?? []).every((k) => Array.isArray(c.input?.[k]) && c.input[k].length > 0),
   );
-  const pass = Boolean(hit);
+  const forbidden = (r.calls ?? []).some((c) => (q.forbid_input ?? []).some((k) => c.input?.[k] !== undefined && c.input[k] !== "none"));
+  const pass = Boolean(hit) && !forbidden;
   results.push({ id: q.id, question: q.question, pass, ...r });
   console.log(`${pass ? "OK   " : "FALHA"} ${q.id} ${(r.ms / 1000).toFixed(1)}s  ${(r.calls ?? []).map((c) => c.tool).join(", ") || r.error || "(nenhuma ferramenta)"}`);
 }

@@ -30,6 +30,7 @@ export type ResearchBrief = {
   period_datasets?: string[];
   time_grain?: string;
   crossing?: string;
+  measure?: string;
 };
 
 export type ResultDigest = {
@@ -52,6 +53,11 @@ export type TurnSummary = {
   /** datasets cujo dicionário foi consultado */
   catalog?: string[];
   results: ResultDigest[];
+  /**
+   * Seleção ativa de wards (ex.: os 3 de um ranking), para a continuação ("consolide num mapa")
+   * usar os mesmos wards em vez de refazer o ranking.
+   */
+  selection?: { wards: string[]; from: string };
   /** momento da assinatura (ms) */
   t: number;
 };
@@ -146,6 +152,9 @@ export class TurnRecorder {
   queries = 0;
   /** última consulta do turno (ferramenta e entrada), base das sugestões */
   lastQuery?: { tool: string; input: Record<string, unknown> };
+  private selection?: TurnSummary["selection"];
+  /** o turno comparou wards em contagem bruta (rank_by por ward sem normalize): sugere "Por km²" */
+  rawWardCount = false;
   /** ferramentas chamadas no turno, na ordem e sem repetição (evento chat_turn) */
   readonly tools: string[] = [];
 
@@ -185,9 +194,26 @@ export class TurnRecorder {
         break;
       default:
         if (part.toolName === "run_query" || part.toolName === "query_data") this.queries++;
+        if (part.toolName === "rank_by" && input.by === "ward" && (input.normalize ?? "none") === "none") this.rawWardCount = true;
+        this.noteSelection(part.toolName, input, output);
         this.lastQuery = { tool: part.toolName, input };
         this.results.push(digest(part.toolName, input, output));
         if (this.results.length > MAX_RESULTS) this.results.shift();
+    }
+  }
+
+  /** Seleção explícita (`wards`) ou o topo curto de um ranking por ward. A mais recente vale. */
+  private noteSelection(tool: string, input: Record<string, unknown>, output: Record<string, unknown>) {
+    if (tool !== "rank_by" && tool !== "show_on_map" && tool !== "show_points") return;
+    const from = `${tool} ${typeof input.dataset === "string" ? input.dataset : ""}`.trim();
+    const explicit = Array.isArray(input.wards) ? input.wards.filter((w): w is string => typeof w === "string") : [];
+    if (explicit.length) {
+      this.selection = { wards: explicit.slice(0, 25), from };
+      return;
+    }
+    const rows = Array.isArray(output.rows) ? (output.rows as { key?: unknown }[]) : [];
+    if (tool === "rank_by" && input.by === "ward" && rows.length > 0 && rows.length <= 10) {
+      this.selection = { wards: rows.map((r) => String(r.key)), from };
     }
   }
 
@@ -200,13 +226,14 @@ export class TurnRecorder {
       verdict: this.verdict,
       catalog: this.catalog.size ? [...this.catalog] : undefined,
       results: this.results,
+      selection: this.selection,
       t: now,
     };
   }
 }
 
 function pickBrief(input: Record<string, unknown>): ResearchBrief {
-  const keys = ["question_type", "datasets", "uses", "filters", "period", "period_datasets", "time_grain", "crossing"] as const;
+  const keys = ["question_type", "datasets", "uses", "filters", "period", "period_datasets", "time_grain", "crossing", "measure"] as const;
   const out: Record<string, unknown> = {};
   for (const k of keys) if (input[k] !== undefined) out[k] = input[k];
   return out as ResearchBrief;
@@ -231,6 +258,7 @@ export function renderTurn(s: TurnSummary): string {
   const lines = [`Resposta dada: ${s.a || "(sem texto)"}`];
   if (s.brief) lines.push(`Ficha da pesquisa (triagem ${s.verdict ?? "?"}): ${JSON.stringify(s.brief)}`);
   if (s.catalog?.length) lines.push(`Dicionário já consultado: ${s.catalog.join(", ")}`);
+  if (s.selection?.wards.length) lines.push(`Seleção ativa: wards ${s.selection.wards.join(", ")} (de ${s.selection.from}). Para continuar sobre "esses wards", passe exatamente essa lista em \`wards\`.`);
   for (const r of s.results) {
     const sample = r.rows?.length ? ` Primeiras linhas: ${JSON.stringify(r.rows)}` : "";
     lines.push(`Resultado de ${r.tool} (${r.rowCount ?? 0} linhas): ${r.query}.${sample}`);

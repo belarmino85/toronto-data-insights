@@ -52,7 +52,7 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 const short = (title: string) => title.replace(/\s*\(.*\)\s*$/, "");
 
 export function suggestNext(
-  input: { spec?: QuerySpec; datasets?: string[] },
+  input: { spec?: QuerySpec; datasets?: string[]; /** a resposta comparou wards em contagem bruta */ rawWardCount?: boolean },
   catalog: { datasets: Ds[]; concepts: Pick<Concept, "name" | "columns">[] },
   lang: Lang = "pt",
 ): Suggestion[] {
@@ -68,6 +68,11 @@ export function suggestNext(
     if (out.length < MAX && !out.some((s) => s.label === label)) out.push({ label: clip(label, 60), prompt: clip(prompt, 300) });
   };
   const located = ds.idColumn !== null && ds.strategy !== "none";
+
+  // Contagem bruta por ward (o que a pergunta pediu): a versão por km² fica a um clique.
+  if (input.rawWardCount) {
+    add(t("Por km²"), t("Refaça {alvo} por km², para comparar wards de tamanhos diferentes.", { alvo: spec ? t("a última consulta") : short(ds.title).toLowerCase() }));
+  }
 
   // Cruzamento feito: o passo seguinte é perguntar se a coincidência passa do acaso (estudo).
   const other = spec?.cross && catalog.datasets.find((d) => d.name === spec.cross!.dataset);

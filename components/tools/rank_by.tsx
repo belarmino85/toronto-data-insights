@@ -22,7 +22,7 @@ export function RankBy({ output }: { output: RankByOutput }) {
   return (
     <ToolCard
       title={`${output.datasetTitle}: ${output.metric} ${t("por {grupo}", { grupo: byLabel })}`}
-      subtitle={`${rangeLabel(lang, output.from, output.to)}${output.ward ? ` · ward ${output.ward}` : ""}${filter}${useRate ? ` · ${t("normalizado")}` : ""}`}
+      subtitle={`${rangeLabel(lang, output.from, output.to)}${output.ward ? ` · ward ${output.ward}` : ""}${output.wards?.length ? ` · ${t("wards {lista}", { lista: output.wards.join(", ") })}` : ""}${filter}${useRate ? ` · ${t("normalizado")}` : ""}`}
     >
       <ol className="space-y-1">
         {output.rows.map((r, i) => {

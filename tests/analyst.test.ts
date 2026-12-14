@@ -69,6 +69,20 @@ function q(p: Partial<TriageInput> & { question: string }): TriageInput {
 }
 
 describe("triagem", () => {
+  it("comparar áreas: contagem pedida responde em contagem; taxa pedida normaliza; estudo sempre normaliza", () => {
+    const base = { question: "Quais os 3 wards que mais possuem cortes?", datasets: ["cuts"], compares_areas: true };
+    const count = evaluateTriage(catalog, q({ ...base, measure: "contagem" }));
+    assert.equal(count.verdict, "direto");
+    assert.ok(count.requirements.some((r) => /contagem bruta, sem normalizar/.test(r)));
+    assert.ok(!count.requirements.some((r) => /^Normalizar/.test(r)));
+    const unsaid = evaluateTriage(catalog, q(base));
+    assert.ok(!unsaid.requirements.some((r) => /^Normalizar/.test(r)), "sem dizer, vale a leitura literal");
+    const rate = evaluateTriage(catalog, q({ ...base, question: "Quais wards têm mais cortes por km de via?", measure: "taxa" }));
+    assert.ok(rate.requirements.some((r) => /^Normalizar por km²/.test(r)));
+    const study = evaluateTriage(catalog, q({ question: "Cortes coincidem com recapeamento?", question_type: "association", datasets: ["cuts", "resurfacing"], crossing: "spatial", mechanism: "m", measure: "contagem" }));
+    assert.ok(study.requirements.some((r) => /^Normalizar/.test(r)), "estudo espacial normaliza mesmo com contagem");
+  });
+
   it("consulta direta passa direto", () => {
     const r = evaluateTriage(catalog, q({ question: "Quantos cortes da Enbridge no ward 10 em 2026?", datasets: ["cuts"], filters: [{ dataset: "cuts", dimension: "client_group", value: "Enbridge Gas" }], period: { from: "2026", to: "2026" } }), { [filterKey({ dataset: "cuts", dimension: "client_group", value: "Enbridge Gas" })]: 900 });
     assert.equal(r.verdict, "direto");
@@ -645,6 +659,26 @@ describe("fontes do estudo", () => {
     assert.deepEqual(suggestFontes("ocorrências dos bombeiros", fire, []).map((s) => s.name), ["fire_incidents", "fire_2012"]);
     // "bell" não casa no meio de "rebelde"; "vala" casa em "valas"
     assert.deepEqual(suggestFontes("um bairro rebelde com valas", fs, []).map((s) => s.name), ["cuts"]);
+  });
+
+  it("palavra já coberta pelo estudo não sugere outra fonte, mesmo com termo diferente; recusa vale na conversa", () => {
+    const fs = [
+      { name: "bridge_structures", title: "Pontes", keywords: ["ponte", "viaduto"] },
+      { name: "building_permits_active", title: "Alvarás ativos", keywords: ["alvara", "licenca de construcao", "construcao"] },
+      { name: "pontes_2024", title: "Inventario de pontes, versao congelada", keywords: ["inventario", "pontes", "versao", "congelada"] },
+      { name: "alvaras_enc", title: "Alvaras encerrados desde 2017", keywords: ["alvaras", "encerrados"] },
+    ];
+    const q = "nos 3 wards que mais possuem pontes em bom estados, quantos alvarás de construção ativos existem? mostre apenas estes dados num mapa";
+    assert.deepEqual(suggestFontes(q, fs, ["bridge_structures", "building_permits_active"]), []);
+    // sem as fontes no estudo, sugere; recusadas, não voltam
+    assert.deepEqual(suggestFontes("alvarás encerrados", fs, ["bridge_structures"]).map((s) => s.name), ["building_permits_active", "alvaras_enc"]);
+    const none = { names: new Set<string>(), terms: new Set<string>() };
+    assert.deepEqual(suggestFontes("alvarás encerrados", fs, ["bridge_structures"], 3, { ...none, names: new Set(["alvaras_enc"]) }).map((s) => s.name), ["building_permits_active"]);
+    // termo dispensado não traz outra fonte pelo mesmo termo
+    const more = [...fs, { name: "pontes_2019", title: "Pontes 2019", keywords: ["pontes"] }];
+    assert.deepEqual(suggestFontes("pontes", more, [], 3, { names: new Set(["pontes_2024"]), terms: new Set(["pontes"]) }).map((s) => s.name), ["bridge_structures"]);
+    // palavra nova ("encerrados") ainda motiva a sugestão mesmo com alvarás ativos no estudo
+    assert.deepEqual(suggestFontes("alvarás encerrados", fs, ["building_permits_active"]).map((s) => [s.name, s.hit]), [["alvaras_enc", "encerrados"]]);
   });
 
   it("explica como duas fontes cruzam", () => {

@@ -162,6 +162,13 @@ export function makeTriageVerdict(catalog: Catalog, lang: Lang = "pt") {
         .enum(["none", "spatial", "temporal", "spatiotemporal"])
         .describe("Como as fontes se relacionam na pergunta: no mesmo lugar, no mesmo período, ou os dois."),
       compares_areas: z.boolean().describe("A pergunta compara wards, células ou trechos entre si?"),
+      measure: z
+        .enum(["contagem", "taxa", "indefinido"])
+        .optional()
+        .describe(
+          "Ao comparar áreas, o que a pergunta mede, ao pé da letra. contagem: quantidade (\"quantos\", \"mais possuem\", \"maior número\", \"têm mais\"). " +
+            "taxa: só quando a pergunta pede densidade ou proporção (\"por km²\", \"por km de via\", \"proporcionalmente\", \"densidade\", \"relativo ao tamanho\"). indefinido: não compara áreas.",
+        ),
       mechanism: z
         .string()
         .nullable()

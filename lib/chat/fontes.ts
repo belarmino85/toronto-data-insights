@@ -57,19 +57,41 @@ const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export type FonteSugerida = { name: string; title: string; reason: string; hit: string };
 type Matchable = Pick<DatasetInfo, "name" | "title" | "keywords">;
 
+/** Onde cada termo da fonte casa na pergunta: posição do começo da palavra e o termo. */
+function matchesIn(q: string, d: Matchable): { at: number; term: string }[] {
+  const out: { at: number; term: string }[] = [];
+  for (const k of d.keywords) {
+    const re = new RegExp(`(^|[^a-z0-9])${escape(k)}`, "g");
+    for (let m = re.exec(q); m; m = re.exec(q)) {
+      out.push({ at: m.index + m[1].length, term: k });
+      if (m[0].length === 0) re.lastIndex++;
+    }
+  }
+  return out;
+}
+
 /**
  * Fontes que a pergunta parece usar e que ainda não estão no estudo, com o termo que motivou
  * cada uma. Um termo casa com o começo de uma palavra da pergunta ("alvara" casa "alvarás").
+ * A cobertura vale pela palavra da pergunta, não pelo termo: com Pontes no estudo ("ponte"),
+ * outra fonte que casa a mesma palavra como "pontes" não é sugerida. O que o usuário dispensou
+ * nesta conversa ("Seguir sem") não volta: nem as fontes (`dismissed.names`) nem outras fontes
+ * pelo mesmo termo (`dismissed.terms`).
  */
-export function suggestFontes(question: string, facts: readonly Matchable[], selected: readonly string[], max = 3): FonteSugerida[] {
+export function suggestFontes(
+  question: string,
+  facts: readonly Matchable[],
+  selected: readonly string[],
+  max = 3,
+  dismissed: { names: ReadonlySet<string>; terms: ReadonlySet<string> } = { names: new Set(), terms: new Set() },
+): FonteSugerida[] {
   const q = strip(question);
-  const hits = (d: Matchable) => d.keywords.filter((k) => new RegExp(`(^|[^a-z0-9])${escape(k)}`).test(q));
-  // Termos que uma fonte do estudo já cobre não motivam sugestão ("bombeiros" com Incêndios já escolhida).
-  const covered = new Set(facts.filter((d) => selected.includes(d.name)).flatMap(hits));
+  // Palavras que uma fonte do estudo já cobre não motivam sugestão ("bombeiros" com Incêndios já escolhida).
+  const covered = new Set(facts.filter((d) => selected.includes(d.name)).flatMap((d) => matchesIn(q, d).map((x) => x.at)));
   const out: FonteSugerida[] = [];
   for (const d of facts) {
-    if (selected.includes(d.name)) continue;
-    const hit = hits(d).find((k) => !covered.has(k));
+    if (selected.includes(d.name) || dismissed.names.has(d.name)) continue;
+    const hit = matchesIn(q, d).find((x) => !covered.has(x.at) && !dismissed.terms.has(x.term))?.term;
     if (hit) out.push({ name: d.name, title: d.title, reason: `a pergunta fala em "${hit}"`, hit });
     if (out.length === max) break;
   }

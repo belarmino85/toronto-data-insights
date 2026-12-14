@@ -7,6 +7,7 @@ import {
   MAX_QUESTION_CHARS,
   modelHistory,
   normalizeText,
+  renderTurn,
   sanitizeInput,
   signContext,
   TurnRecorder,
@@ -171,5 +172,22 @@ describe("recorte do estudo", () => {
     assert.equal(describeRecorte(null), "Toda a cidade · todo o período");
     assert.equal(recorteInstruction(null), "");
     assert.match(recorteInstruction({ from: "2024", to: "2025" }), /2024 a 2025/);
+  });
+});
+
+describe("seleção ativa entre turnos", () => {
+  it("topo curto de ranking por ward vira seleção; lista explícita prevalece; vai para o modelo", () => {
+    const r = new TurnRecorder("Nos 3 wards com mais pontes em bom estado, quantos alvarás ativos?");
+    r.observe({ type: "tool-result", toolName: "rank_by", input: { dataset: "bridge_structures", by: "ward", limit: 3 }, output: { rows: [{ key: "10" }, { key: "01" }, { key: "02" }] } });
+    assert.deepEqual(r.summary().selection, { wards: ["10", "01", "02"], from: "rank_by bridge_structures" });
+    assert.equal(r.rawWardCount, true);
+    r.observe({ type: "tool-result", toolName: "show_on_map", input: { dataset: "building_permits_active", wards: ["10", "01", "02"] }, output: { cells: [] } });
+    const s = r.summary();
+    assert.deepEqual(s.selection, { wards: ["10", "01", "02"], from: "show_on_map building_permits_active" });
+    assert.match(renderTurn(s), /Seleção ativa: wards 10, 01, 02/);
+    // ranking longo (25 wards) não é seleção
+    const all = new TurnRecorder("Ranking de alvarás por ward");
+    all.observe({ type: "tool-result", toolName: "rank_by", input: { dataset: "x", by: "ward", limit: 25 }, output: { rows: Array.from({ length: 25 }, (_, i) => ({ key: String(i + 1) })) } });
+    assert.equal(all.summary().selection, undefined);
   });
 });

@@ -8,7 +8,7 @@ import { z } from "zod";
 import { resolveFact, type Catalog } from "../catalog.ts";
 import { cachedQuery } from "../db/cache.ts";
 import { POINTS_MAX, pointsSql } from "../queries/builders.ts";
-import { caveats, datasetEnum, num, periodValue, wardEnum } from "./shared.ts";
+import { caveats, datasetEnum, num, periodValue, wardEnum, wardsSchema } from "./shared.ts";
 
 export type ShowPointsOutput = {
   dataset: string;
@@ -16,6 +16,7 @@ export type ShowPointsOutput = {
   colorBy?: string;
   filter?: { dimension: string; value: string };
   ward?: string;
+  wards?: string[];
   from?: string;
   to?: string;
   points: { id: string; lat: number; lon: number; ward: string | null; category: string }[];
@@ -42,6 +43,7 @@ export function makeShowPoints(catalog: Catalog, lang: Lang = "pt") {
       color_by: z.string().optional().describe("Dimensão do dataset que colore os pontos."),
       filter: z.object({ dimension: z.string(), value: z.string() }).optional().describe("Mostra só um valor de dimensão."),
       ward: wardEnum(catalog).optional(),
+      wards: wardsSchema(catalog),
       from: periodValue.optional(),
       to: periodValue.optional(),
     }),
@@ -55,6 +57,7 @@ export function makeShowPoints(catalog: Catalog, lang: Lang = "pt") {
         colorColumn: input.color_by ? info.dimensions[input.color_by] : undefined,
         filter: input.filter ? { column: info.dimensions[input.filter.dimension], value: input.filter.value } : undefined,
         ward: input.ward,
+        wards: input.wards,
         from: input.from,
         to: input.to,
       });
@@ -75,6 +78,7 @@ export function makeShowPoints(catalog: Catalog, lang: Lang = "pt") {
         colorBy: input.color_by,
         filter: input.filter,
         ward: input.ward,
+        wards: input.wards,
         from: input.from,
         to: input.to,
         points: rows.map((r) => ({

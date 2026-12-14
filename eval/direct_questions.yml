@@ -50,3 +50,16 @@
   question: Qual o total de unidades habitacionais criadas pelos alvarás de 2025 na cidade?
   expect_tool: [kpi_summary]
   expect_dataset: building_permits_active
+# Pergunta em duas etapas com contagem pedida ao pé da letra: seleciona os wards em contagem
+# bruta (sem normalize) e mostra os alvarás desses wards num mapa só (wards em lista).
+- id: d13
+  question: Nos 3 wards que mais possuem pontes em bom estado, quantos alvarás de construção ativos existem? Mostre apenas estes dados num mapa.
+  expect_tool: [show_on_map, show_points]
+  expect_dataset: building_permits_active
+  expect_list: [wards]
+  forbid_input: [normalize]
+- id: d14
+  question: Quais os 3 wards que mais possuem pontes em bom estado?
+  expect_tool: [rank_by]
+  expect_dataset: bridge_structures
+  forbid_input: [normalize]
