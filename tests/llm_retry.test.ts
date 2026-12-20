@@ -57,10 +57,33 @@ describe("ferramenta obrigatória", () => {
     assert.equal(meetsToolChoice(triage, ["triage_verdict"]), true);
   });
 
-  it("ordem: o primeiro grupo duas vezes e depois os seguintes, até 3", () => {
-    assert.deepEqual(attemptOrder(["a", "b", "c"]), ["a", "a", "b"]);
+  it("ordem: o primeiro grupo duas vezes e depois todos os seguintes", () => {
+    assert.deepEqual(attemptOrder(["a", "b", "c"]), ["a", "a", "b", "c"]);
     assert.deepEqual(attemptOrder(["a"]), ["a", "a"]);
     assert.deepEqual(attemptOrder([]), []);
+  });
+
+  it("erros não gastam tentativas: modelo fora do catálogo e pago sem crédito chegam aos gratuitos", async () => {
+    const { list, calls } = attempts([
+      { key: "removido:free", error: "This model is unavailable for free" },
+      { key: "removido:free", parts: toolCall("triage_verdict") },
+      { key: "pago", error: "This request requires more credits" },
+      { key: "gratuitos", parts: toolCall("triage_verdict") },
+    ]);
+    const r = await streamWithToolCheck(list, triage);
+    assert.deepEqual(calls, ["removido:free", "pago", "gratuitos"]);
+    assert.equal((await read(r.stream))[0].type, "tool-call");
+  });
+
+  it("o teto vale para respostas sem a ferramenta, não para grupos", async () => {
+    const { list, calls } = attempts([
+      { key: "a", parts: textOnly },
+      { key: "a", parts: textOnly },
+      { key: "b", parts: textOnly },
+      { key: "c", parts: toolCall("triage_verdict") },
+    ]);
+    await streamWithToolCheck(list, triage);
+    assert.deepEqual(calls, ["a", "a", "b"]);
   });
 
   it("resposta com a ferramenta segue na primeira tentativa, com as mesmas partes", async () => {

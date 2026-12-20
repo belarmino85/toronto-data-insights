@@ -576,6 +576,16 @@ describe("grupos de modelos", () => {
     assert.deepEqual(roleOrder("rapido", ["p1", "p2"], []), ["p1", "p2"], "sem lista própria, usa a principal");
     assert.deepEqual(roleOrder("rapido", ["p1", "p2"], ["r1", "p2"]), ["r1", "p2", "p1"], "a principal fica como reserva");
     assert.deepEqual(roleOrder("principal", ["p1"], ["r1"]), ["p1"]);
+    assert.deepEqual(modelGroups(["a:free", "openrouter/free", "b/pago"]), [["a:free", "openrouter/free"], ["b/pago"]], "o roteador gratuito é gratuito");
+  });
+  it("modelos de janela menor saem quando o pedido não cabe", async () => {
+    const { fitsContext, estimateTokens, isFreeModelId } = await import("../lib/llm_groups.ts");
+    assert.equal(isFreeModelId("openrouter/free"), true);
+    assert.equal(isFreeModelId("meta/muse-ember"), false);
+    assert.equal(estimateTokens(300), 100);
+    assert.equal(fitsContext("openrouter/free", 150_000), true);
+    assert.equal(fitsContext("openrouter/free", 190_000), false, "10% de folga sobre 200K");
+    assert.equal(fitsContext("nvidia/nemotron-3.5-super-vl:free", 900_000), true, "sem limite conhecido, cabe");
   });
 });
 

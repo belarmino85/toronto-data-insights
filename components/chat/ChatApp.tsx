@@ -30,9 +30,11 @@ import {
   onPromptInsert,
   pinEntry,
   recorteFromSearch,
+  resetStudy,
   setFontes,
   setPanel,
   upsertArtifact,
+  useArtifacts,
   useLayout,
   useNotebook,
   usePersona,
@@ -330,12 +332,22 @@ export function ChatApp({ models }: { models: string[] }) {
         prepareSendMessagesRequest: ({ messages, body }) => ({ body: { ...body, messages: trimHistory(messages) } }),
       }),
   );
-  const { messages, sendMessage, status, stop, error, setMessages } = useChat<ChatMessage>({ transport });
+  const { messages, sendMessage, status, stop, error, setMessages, clearError } = useChat<ChatMessage>({ transport });
+  const artifacts = useArtifacts();
+  const busy = status === "submitted" || status === "streaming";
+  // Nova conversa começa do zero: mensagens, erro, rascunho, fontes, recorte, artefatos e painel.
+  // A conversa guardada no navegador sai pelo efeito de gravação abaixo (lista vazia).
   const newConversation = () => {
+    if (busy) void stop();
     dismissed.current = { names: new Set(), terms: new Set() };
     setMessages([]);
+    clearError();
+    setPending(null);
+    setInput("");
+    setMention(null);
+    setNotice(null);
+    resetStudy();
   };
-  const busy = status === "submitted" || status === "streaming";
 
   // Conversa guardada no navegador (P1-07): restaura ao abrir e grava quando a resposta termina.
   // A gravação ignora a lista vazia do primeiro render: senão apagaria a conversa guardada antes
@@ -515,7 +527,7 @@ export function ChatApp({ models }: { models: string[] }) {
         wards={wards}
         onWards={setWards}
         recorte={recorte}
-        canReset={messages.length > 0 && !busy}
+        canReset={messages.length > 0 || selected.length > 0 || recorteOn || artifacts.length > 0 || pending !== null || error !== undefined}
         onNewConversation={newConversation}
       />
 

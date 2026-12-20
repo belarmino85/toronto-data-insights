@@ -2,159 +2,124 @@
 
 # Toronto Data Insights
 
-**Multi-source analysis of Toronto open data, with an AI analyst that assesses each question before answering it.**
+**An AI analyst over 26 million records of Toronto open data: it crosses any source with any other through space and time, and assesses the question before answering it.**
+
+[Open the app](https://toronto-data-insights.vercel.app) · [How it works](README_HOW_IT_WORKS.en.md) · [Architecture decisions](docs/adr/)
 
 [![Next.js](https://img.shields.io/badge/Next.js-16-000000?logo=nextdotjs)](https://nextjs.org)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![Vercel AI SDK](https://img.shields.io/badge/Vercel_AI_SDK-7-000000?logo=vercel)](https://ai-sdk.dev)
-[![OpenRouter](https://img.shields.io/badge/LLM-OpenRouter-6566F1)](https://openrouter.ai)
 [![DuckDB](https://img.shields.io/badge/DuckDB-OLAP-FFF000?logo=duckdb&logoColor=black)](https://duckdb.org)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org)
-[![uv](https://img.shields.io/badge/uv-package_manager-DE5FE9)](https://docs.astral.sh/uv)
-[![Hugging Face](https://img.shields.io/badge/Hugging_Face-Datasets-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co)
-[![Parquet](https://img.shields.io/badge/Apache_Parquet-columnar-50ABF1?logo=apacheparquet&logoColor=white)](https://parquet.apache.org)
 [![H3](https://img.shields.io/badge/H3-res._9-1F6FEB)](https://h3geo.org)
 [![MapLibre](https://img.shields.io/badge/MapLibre_GL-6-396CB2?logo=maplibre&logoColor=white)](https://maplibre.org)
-[![Recharts](https://img.shields.io/badge/Recharts-3-22B5BF)](https://recharts.org)
-[![Zod](https://img.shields.io/badge/Zod-4-3E67B1?logo=zod&logoColor=white)](https://zod.dev)
-[![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-CI%2FELT-2088FF?logo=githubactions&logoColor=white)](https://github.com/features/actions)
-[![Vercel](https://img.shields.io/badge/Deploy-Vercel-000000?logo=vercel)](https://vercel.com)
+[![Hugging Face](https://img.shields.io/badge/Hugging_Face-Datasets-FFD21E?logo=huggingface&logoColor=black)](https://huggingface.co)
+[![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-ELT-2088FF?logo=githubactions&logoColor=white)](https://github.com/features/actions)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-![Data Engineering](https://img.shields.io/badge/-Data_Engineering-555)
-![ELT](https://img.shields.io/badge/-ELT-555)
-![Lakehouse](https://img.shields.io/badge/-Lakehouse_(Medallion)-555)
-![Data Contracts](https://img.shields.io/badge/-Data_Contracts_(manifests)-555)
-![Data Quality](https://img.shields.io/badge/-Data_Quality_Tests-555)
-![Geospatial](https://img.shields.io/badge/-Geospatial_Analytics-555)
-![Statistics](https://img.shields.io/badge/-Permutation_Tests-555)
-![FDR](https://img.shields.io/badge/-Benjamini--Hochberg-555)
-![LLM Agents](https://img.shields.io/badge/-LLM_Tool_Calling-555)
-![Generative UI](https://img.shields.io/badge/-Generative_UI-555)
-![Guardrails](https://img.shields.io/badge/-LLM_Guardrails-555)
-![LLM Evals](https://img.shields.io/badge/-LLM_Evals_(pass^k)-555)
-![i18n](https://img.shields.io/badge/-i18n_pt%2Fen%2Ffr-555)
-![ADR](https://img.shields.io/badge/-ADRs-555)
+---
+
+## The problem
+
+The [City of Toronto open data portal](https://open.toronto.ca/catalogue/) publishes more than 550 datasets: traffic collisions, police incidents, transit delays, health inspections, building permits, zoning, water and sewer networks, street trees. Each one has its own format, keys and granularity. Answering something as simple as *"where do serious collisions cluster relative to school zones?"* means downloading, cleaning, geocoding and writing a JOIN for every pair of sources.
+
+## The solution
+
+1. **A data core built on common axes.** Every dataset is linked once to space (H3 res. 9 cell, ward, road segment `centreline_id`) and time (month). From then on, any source crosses with any other with no new code. A new source comes in through a YAML manifest validated by JSON Schema.
+2. **An AI analyst bound by rules of rigour.** Questions arrive in Portuguese, English or French. Descriptive queries are answered immediately with maps, time series and rankings. Association questions go through triage, an editable plan, a preview on a sample and user approval; the result then goes through a deterministic critical review (permutation tests, Benjamini-Hochberg correction, exposure normalization) and receives a confidence level. The platform never claims causation.
+
+The principle behind the whole design: **the database and the code enforce the limits, not the prompt.**
 
 ---
 
-## Overview
+## The data
 
-The City of Toronto publishes hundreds of datasets: building permits, utility cut permits, road resurfacing, bridges, capital projects. Each comes in its own format with its own keys, and combining them usually means a hand-written JOIN for every pair of sources.
+Primary source: the [City of Toronto open data catalogue](https://open.toronto.ca/catalogue/) (Open Government Licence – Toronto), mirrored as Parquet in the lakehouse [`belarminodrive/toronto-infrastructure-lakehouse`](https://huggingface.co/datasets/belarminodrive/toronto-infrastructure-lakehouse).
 
-This project solves that in two layers:
+**557** portal datasets catalogued and searchable in the app; **71** of them, in **125 tables** and **26.5 million rows**, already linked to the common axes and ready to cross.
 
-1. **A data core built on common axes.** Every dataset is linked, once, to space (H3 res. 9 cell, ward, road segment `centreline_id`) and time (month). From then on, any source can be crossed with any other through the shared axis, with no new code. Adding a source means writing a YAML manifest validated by JSON Schema.
-2. **An AI analyst bound by rules of rigour.** Users ask in natural language (Portuguese, English or French). Descriptive questions are answered immediately with visual components. Questions that ask for an association go through triage, a plan, a preview on a sample and explicit approval before running; the result then goes through a deterministic critical review (permutation tests, multiple-comparison correction, exposure normalization) and receives a confidence level. The platform never claims causation.
+| Theme | Highlights | Volume |
+| :--- | :--- | ---: |
+| **Mobility and road safety** | Collisions involving killed or seriously injured persons (KSI), police-reported collisions, midblock and intersection traffic counts since 1984, Watch Your Speed sign readings, traffic calming, cycling network | 18 million |
+| **Public transit** | TTC bus, streetcar and subway delays, with cause and duration | 189 thousand |
+| **Public safety** | Major crime indicators, shootings and firearm discharges, thefts from vehicles and bicycle thefts | 609 thousand |
+| **Emergencies** | Incidents and fires attended by Toronto Fire Services since 2011 | 2 million |
+| **Housing and urban development** | Active and cleared building permits, development applications, Committee of Adjustment, zoning reviews and zoning (By-law 569-2013), short-term rentals, apartment building evaluations | 1.5 million |
+| **Enforcement and health** | DineSafe health inspections, municipal licensing investigations, construction violations, beach water quality | 630 thousand |
+| **Urban infrastructure** | Utility cut permits, road resurfacing and reconstruction, sidewalks, bridges, water, sewer and drainage networks | 900 thousand |
+| **Environment and amenities** | Street trees, rooftop solar potential (SolarTO), green spaces, parks, schools, child care centres, street furniture, neighbourhood profiles (2001 to 2016 censuses) | 1.4 million |
 
-The principle behind the whole design: **the database and the code enforce the limits, not the prompt.** SQL generated by the AI runs in a read-only DuckDB session with external access disabled and configuration locked; numbers quoted in an answer are checked against the tool results; context between questions is HMAC-signed.
-
----
-
-## Features
-
-| Area | What it delivers |
-| :--- | :--- |
-| **Analytical chat** | Questions in pt/en/fr; answers as React components (ranking, time series, H3 cell map, point map, KPIs, table), one component per tool |
-| **Analyst module** | Triage with four verdicts (direct, study, reframe, infeasible), editable analysis plan, sample preview, approval, execution and critical review |
-| **Analytical methods** | Spatio-temporal co-occurrence, lead-lag, correlation (Pearson/Spearman) and anomalies, all tested against chance by seeded permutation |
-| **Confidence levels** | Descriptive, Weak association, Consistent association, decided by rules, never by the model |
-| **Data tab** | Paginated grid with advanced filter, column profile (fill rate, distinct values, quartiles, histogram), CSV export and reproducible query |
-| **Saved selections** | Named, immutable filters that can be cited in the prompt with `@`; the `cross_selections` tool crosses up to 4 selections over a common axis |
-| **Map and notebook** | Per-source layers counted by ward within the current scope; a notebook that pins results with their query and data version |
-| **Catalog** | 557 portal datasets with relevance search (pt/en synonyms), facets and thematic lenses; 71 cross-ready datasets join the study in one click |
-| **Continuous refresh** | Daily and event-driven ingestion, idempotent by fingerprint, with data tests; the server switches database versions without a redeploy |
-
----
-
-## Architecture on one page
-
-```
-City of Toronto open data portal (CKAN)
-        │
-        ▼
-Lakehouse on Hugging Face (Parquet: silver, gold and Study layer with common axes)
-        │  repository_dispatch on publish + daily cron
-        ▼
-GitHub Actions: ingestion (Python, uv, DuckDB spatial/h3)
-  YAML manifests ─► SQL ELT ─► cleaning ─► events ─► signals (H3, ward, segment, month)
-  data tests ─► database guardrail tests ─► versioned publication (pointer + file)
-        │
-        ▼
-Public Hugging Face dataset: db/current.json + db/toronto-<date>-<fingerprint>.duckdb
-        │  download on cold start, pointer re-read every 15 min
-        ▼
-Vercel (Next.js 16, Node functions)
-  /api/chat ── agent (AI SDK) ── typed tools (Zod) ── read-only DuckDB
-  /api/tabela, /api/drilldown, /api/query ── prebuilt queries, no LLM
-        │
-        ▼
-Three-column UI: study setup | chat | panel (Map, Data, Artifacts, Notebook)
-```
-
-Every layer, flow and decision is detailed in **[README_HOW_IT_WORKS.en.md](README_HOW_IT_WORKS.en.md)**.
-
----
-
-## Stack
-
-| Layer | Technologies |
-| :--- | :--- |
-| Source | City of Toronto open data portal (CKAN), Parquet lakehouse on Hugging Face |
-| Ingestion | Python 3.12, uv, DuckDB (`spatial`, `h3`, `httpfs` extensions), JSON Schema, pytest |
-| Orchestration | GitHub Actions (cron, `repository_dispatch`, `workflow_dispatch`), automatic issue on failure |
-| Analytical database | Embedded DuckDB, versioned file published to a Hugging Face dataset (ADR-001) |
-| Backend | Next.js 16 (App Router, route handlers), TypeScript, `@duckdb/node-api`, Zod |
-| AI | Vercel AI SDK 7, OpenRouter (model chain with fallback), OpenAI-compatible provider |
-| Frontend | React 19, Tailwind CSS 4 (container queries, light and dark themes), Recharts, MapLibre GL, h3-js |
-| Quality | node:test, pytest, ESLint, `tsc --noEmit`, evaluations for triage, accuracy (pass^k) and studies |
-| Hosting | Vercel (Hobby), zero infrastructure cost |
-
----
-
-## Data
-
-Source: public dataset [`belarminodrive/toronto-infrastructure-lakehouse`](https://huggingface.co/datasets/belarminodrive/toronto-infrastructure-lakehouse).
-
-| Curated source | Rows (Dec 2026) | Main use |
-| :--- | ---: | :--- |
-| `building_permits_active` | 185,222 | Permits, work type, declared cost |
-| `utility_cut_permits` | 88,927 | Road cuts by utility company |
-| `bridge_structures` | 1,829 | Bridges and structural condition |
-| `road_resurfacing` | 1,588 | Planned resurfacing, with geometry |
-| `capital_projects` | 46 | Major projects |
-| `address_points`, `intersection_file`, `toronto_centreline` | reference | Georeferencing, wards and road segments |
-
-Beyond the curated sources, the lakehouse Study layer provides dozens of datasets already enriched with the common axes, loaded on demand (ADR-002). Full data dictionary (in Portuguese): [docs/dicionario-de-dados.md](docs/dicionario-de-dados.md).
+The reference axes (address points, intersections and road centrelines) geocode everything. Full column and concept dictionary: [docs/dicionario-de-dados.md](docs/dicionario-de-dados.md).
 
 ---
 
 ## Example questions
 
-Direct query:
-- *"Which utilities have the most road cuts in Ward 10?"*
-- *"How did building permits issued per month evolve in 2026?"*
+**Direct query**, answered in seconds:
+- *"Which wards have the most serious collisions involving pedestrians in 2025?"*
+- *"How have TTC subway delays changed month by month, and what are the most frequent causes?"*
+- *"Where are the establishments with the most DineSafe infractions?"*
 
-Study (triage, plan, preview and approval):
-- *"Do road cuts happen on recently resurfaced roads more than chance explains?"*
-- *"Do building permits precede road cuts? With how many months of lag?"*
-- *"Which wards deviated from their usual road-cut pattern this month?"*
+**Study**, with triage, plan, preview and approval:
+- *"Do bicycle thefts track the supply of bike parking by ward?"*
+- *"Are there more serious collisions near school zones with speed signs than chance explains?"*
+- *"Do building permits precede utility cuts on the same road segment? With how many months of lag?"*
 
-Reframed or declined, with an explanation:
-- *"Do bridges cause road cuts?"* (causal question without a mechanism)
-- *"What is the cost per m² of the permits?"* (the data has no floor area)
+**Reframed or declined**, with an explanation:
+- *"Do speed cameras cause fewer crashes?"* (causal question; the platform offers the associative version)
+- *"What is the cost per m² of building permits?"* (the data has no floor area)
+
+---
+
+## Engineering highlights
+
+| Area | What was built |
+| :--- | :--- |
+| **Guardrails in the database** | AI-generated SQL runs in a read-only DuckDB session with external access disabled, configuration locked, and time and row limits. Numbers quoted in an answer are checked against tool outputs; context between questions is HMAC-signed |
+| **Defensible statistics** | Space-time co-occurrence, lead-lag, correlation and anomalies, all tested against chance by permutation with a fixed seed. Multiple-comparison correction accumulates across the session, so testing hypotheses until one "works" does not |
+| **Generative UI** | Each agent tool has a React component: H3 cell map, point map, time series, ranking, KPIs, table. A data grid with advanced filtering, column profiling and reproducible queries |
+| **Data engineering** | Ingestion in Python, uv and DuckDB (`spatial`, `h3`) orchestrated by GitHub Actions, daily and event-driven, idempotent by fingerprint, with data tests. The database is published versioned and the server switches versions without a redeploy |
+| **LLM resilience** | Model chain through OpenRouter with automatic fallback across groups (model removed from the catalogue, quota, credits), context-window filtering and a daily budget for paid models |
+| **Quality** | Unit tests and database-limit tests (node:test, pytest), triage evaluation on 34 questions, including bad ones, in three languages, and numerical accuracy against golden answers (pass^k) |
+| **Zero cost** | Vercel Hobby, a public Hugging Face dataset and free models by default (ADR-001) |
+
+---
+
+## Architecture
+
+```
+open.toronto.ca (CKAN) ──► Hugging Face lakehouse (Parquet: silver, gold, Study layer)
+                                   │  repository_dispatch on publish + daily cron
+                                   ▼
+             GitHub Actions: YAML manifests ─► SQL ELT ─► H3 / ward / segment / month axes
+                             data tests ─► versioned publication of the DuckDB file
+                                   │
+                                   ▼
+             Vercel (Next.js 16): /api/chat ── agent (AI SDK) ── typed tools (Zod)
+                                   │                       └──► read-only DuckDB
+                                   ▼
+             Interface: study | chat | panel (Map, Data, Artifacts, Notebook)
+```
+
+Every layer, flow and decision is detailed in [README_HOW_IT_WORKS.en.md](README_HOW_IT_WORKS.en.md).
+
+| Layer | Technologies |
+| :--- | :--- |
+| Ingestion | Python 3.12, uv, DuckDB (`spatial`, `h3`, `httpfs`), JSON Schema, pytest, GitHub Actions |
+| Backend | Next.js 16 (App Router), strict TypeScript, `@duckdb/node-api`, Zod |
+| AI | Vercel AI SDK 7, OpenRouter, OpenAI-compatible provider (NVIDIA) as a fallback |
+| Frontend | React 19, Tailwind CSS 4, Recharts, MapLibre GL, h3-js; interface in pt, en and fr |
 
 ---
 
 ## Running locally
 
-Prerequisites: Node.js 24, Python 3.12 with [uv](https://docs.astral.sh/uv).
+Prerequisites: Node.js 24 and Python 3.12 with [uv](https://docs.astral.sh/uv).
 
 ```bash
 npm ci
-cp .env.example .env.local     # fill in OPENROUTER_APIKEY and OPENROUTER_LLM_MODEL_001..004
+cp .env.example .env.local     # OPENROUTER_APIKEY and OPENROUTER_LLM_MODEL_001..004
 uv sync
 npm run ingest:build           # builds data/toronto.duckdb from the lakehouse
 npm run dev                    # http://localhost:3000
@@ -162,28 +127,25 @@ npm run dev                    # http://localhost:3000
 
 | Command | Purpose |
 | :--- | :--- |
-| `npm run test:unit` | Analyst rules, statistics, routing, i18n, selections, database versioning |
-| `npm run test:db` | Database guardrails and agent tools against the real DuckDB |
-| `npm run ingest:test` | Ingestion tests (manifests, core, data tests, golden answers) |
-| `npm run eval` | Triage verdicts on 34 questions, including bad ones, in pt/en/fr |
-| `npm run eval:golden -- URL --runs 3` | Numeric accuracy against answers computed in the database, with pass^k |
-| `node scripts/eval-study.mjs URL` | End-to-end studies: triage, plan, preview and execution |
+| `npm run test:unit` | Analyst rules, statistics, routing, model fallback, i18n |
+| `npm run test:db` | Database limits and agent tools against the real DuckDB |
+| `npm run ingest:test` | Ingestion tests: manifests, core, data tests |
+| `npm run eval` | Triage verdicts on 34 questions, in pt, en and fr |
+| `npm run eval:golden -- URL --runs 3` | Numerical accuracy against golden answers computed in the database |
 
 ---
 
 ## Documentation
 
-| Document | Content |
+| Document | Contents |
 | :--- | :--- |
-| [README_HOW_IT_WORKS.en.md](README_HOW_IT_WORKS.en.md) | Detailed walkthrough: layers, flows, sub-flows, security, statistics, tests |
-| [PRD](PRD_Toronto-Generative-UI.en.md) | Requirements, data core, Analyst module, security, acceptance criteria |
-| [Roadmap](Roadmap_Toronto-Generative-UI.en.md) | Phases, deliverables and next steps |
-| [ADR-001](docs/adr/001-banco-analitico.md) (pt) | Analytical database: measurements, alternatives and the move from Blob to a public dataset |
-| [ADR-002](docs/adr/002-fontes-study-sob-demanda.md) (pt) | Study layer sources loaded on demand |
-| [Data dictionary](docs/dicionario-de-dados.md) (pt) | Columns, types, descriptions and concepts, generated from the manifests |
+| [How it works](README_HOW_IT_WORKS.en.md) | Layers, flows, security, statistics and tests in detail |
+| [PRD](PRD_Toronto-Generative-UI.en.md) and [Roadmap](Roadmap_Toronto-Generative-UI.en.md) | Requirements, acceptance criteria, phases and next steps |
+| [ADR-001](docs/adr/001-banco-analitico.md) and [ADR-002](docs/adr/002-fontes-study-sob-demanda.md) | Analytical database and on-demand sources |
+| [Data dictionary](docs/dicionario-de-dados.md) | Columns, types and concepts, generated from the manifests |
 
 ---
 
 ## License
 
-[MIT](LICENSE). Data: Open Government Licence – Toronto.
+Code: [MIT](LICENSE). Data: [Open Government Licence – Toronto](https://open.toronto.ca/open-data-licence/), via [open.toronto.ca/catalogue](https://open.toronto.ca/catalogue/).

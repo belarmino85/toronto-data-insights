@@ -228,10 +228,11 @@ O próximo passo é decidido pelo resultado da última ferramenta, não pelo tex
 
 ### 6.3 Modelos e fallback (`lib/llm.ts`, `lib/llm_groups.ts`, `lib/llm_retry.ts`)
 
-- **Ordem dos modelos:** `OPENROUTER_LLM_MODEL_001` a `004`, opcionalmente seguidos de modelos de um provedor OpenAI-compatível. A OpenRouter recebe grupos de até 3 modelos no parâmetro `models`; gratuitos e pagos nunca dividem um grupo, para que um 429 da cota gratuita não esconda o erro real do pago.
+- **Ordem dos modelos:** `OPENROUTER_LLM_MODEL_001` a `004`, opcionalmente seguidos de modelos de um provedor OpenAI-compatível. A OpenRouter recebe grupos de até 3 modelos no parâmetro `models`; gratuitos (sufixo `:free` e o roteador `openrouter/free`) e pagos nunca dividem um grupo, para que um 429 da cota gratuita não esconda o erro real do pago.
 - **Perfis:** "principal" (triagem, plano, consultas) e "rápido" (classificação de escopo, redação final).
-- **Falha antes do streaming:** passa ao próximo grupo.
-- **Ferramenta obrigatória:** nos passos com escolha de ferramenta obrigatória, a resposta é conferida inteira antes de seguir; sem a chamada exigida, há nova tentativa no mesmo grupo e depois no próximo (até 3), com o evento `tool_choice_retry` registrado. Isso absorve modelos gratuitos que respondem em texto quando deveriam chamar a ferramenta.
+- **Falha antes do streaming:** passa ao próximo grupo (modelo que saiu do catálogo, cota, crédito insuficiente).
+- **Janela de contexto:** a cada chamada, modelos de janela menor (`CONTEXT_LIMITS`, ex.: `openrouter/free` com 200K) saem do grupo se o pedido estimado não couber neles, com 10% de folga.
+- **Ferramenta obrigatória:** nos passos com escolha de ferramenta obrigatória, a resposta é conferida inteira antes de seguir; sem a chamada exigida, há nova tentativa no mesmo grupo e depois nos seguintes, até 3 respostas recebidas; erros de grupo voltam em milissegundos e não gastam tentativa, então a cadeia inteira é percorrida. O evento `tool_choice_retry` fica registrado. Isso absorve modelos gratuitos que respondem em texto quando deveriam chamar a ferramenta.
 
 ### 6.4 Contexto sem confiança no cliente (`lib/chat/context.ts`, `lib/chat/history.ts`)
 

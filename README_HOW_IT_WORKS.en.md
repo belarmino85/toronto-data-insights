@@ -228,10 +228,11 @@ The next step is decided by the result of the last tool, not by the model's text
 
 ### 6.3 Models and fallback (`lib/llm.ts`, `lib/llm_groups.ts`, `lib/llm_retry.ts`)
 
-- **Model order:** `OPENROUTER_LLM_MODEL_001` to `004`, optionally followed by models from an OpenAI-compatible provider. OpenRouter receives groups of up to 3 models in the `models` parameter; free and paid models never share a group, so that a 429 from the free quota does not hide the real error from the paid one.
+- **Model order:** `OPENROUTER_LLM_MODEL_001` to `004`, optionally followed by models from an OpenAI-compatible provider. OpenRouter receives groups of up to 3 models in the `models` parameter; free models (`:free` suffix and the `openrouter/free` router) and paid models never share a group, so that a 429 from the free quota does not hide the real error from the paid one.
 - **Profiles:** "main" (triage, plan, queries) and "fast" (scope classification, final wording).
-- **Failure before streaming:** moves to the next group.
-- **Mandatory tool:** in steps where a tool call is required, the response is checked in full before proceeding; without the required call, it retries in the same group and then the next one (up to 3), logging a `tool_choice_retry` event. This absorbs free models that answer in text when they should call the tool.
+- **Failure before streaming:** moves to the next group (model removed from the catalogue, quota, insufficient credits).
+- **Context window:** on every call, models with a smaller window (`CONTEXT_LIMITS`, e.g. `openrouter/free` at 200K) leave the group if the estimated request does not fit them, with a 10% margin.
+- **Mandatory tool:** in steps where a tool call is required, the response is checked in full before proceeding; without the required call, it retries in the same group and then the following ones, up to 3 received responses; group errors return in milliseconds and do not use up an attempt, so the whole chain is tried. A `tool_choice_retry` event is logged. This absorbs free models that answer in text when they should call the tool.
 
 ### 6.4 Context without trusting the client (`lib/chat/context.ts`, `lib/chat/history.ts`)
 

@@ -228,10 +228,11 @@ L'étape suivante est décidée par le résultat du dernier outil, pas par le te
 
 ### 6.3 Modèles et repli (`lib/llm.ts`, `lib/llm_groups.ts`, `lib/llm_retry.ts`)
 
-- **Ordre des modèles :** `OPENROUTER_LLM_MODEL_001` à `004`, éventuellement suivis de modèles d'un fournisseur compatible OpenAI. OpenRouter reçoit des groupes d'au plus 3 modèles dans le paramètre `models` ; modèles gratuits et payants ne partagent jamais un groupe, pour qu'un 429 du quota gratuit ne masque pas l'erreur réelle du modèle payant.
+- **Ordre des modèles :** `OPENROUTER_LLM_MODEL_001` à `004`, éventuellement suivis de modèles d'un fournisseur compatible OpenAI. OpenRouter reçoit des groupes d'au plus 3 modèles dans le paramètre `models` ; modèles gratuits (suffixe `:free` et routeur `openrouter/free`) et payants ne partagent jamais un groupe, pour qu'un 429 du quota gratuit ne masque pas l'erreur réelle du modèle payant.
 - **Profils :** « principal » (triage, plan, requêtes) et « rapide » (classification du périmètre, rédaction finale).
-- **Échec avant le streaming :** passage au groupe suivant.
-- **Outil obligatoire :** aux étapes où un appel d'outil est exigé, la réponse est vérifiée en entier avant de poursuivre ; sans l'appel exigé, nouvel essai dans le même groupe puis dans le suivant (jusqu'à 3), avec l'événement `tool_choice_retry` journalisé. Cela absorbe les modèles gratuits qui répondent en texte au lieu d'appeler l'outil.
+- **Échec avant le streaming :** passage au groupe suivant (modèle retiré du catalogue, quota, crédit insuffisant).
+- **Fenêtre de contexte :** à chaque appel, les modèles à fenêtre plus petite (`CONTEXT_LIMITS`, p. ex. `openrouter/free` à 200K) sortent du groupe si la requête estimée n'y tient pas, avec 10 % de marge.
+- **Outil obligatoire :** aux étapes où un appel d'outil est exigé, la réponse est vérifiée en entier avant de poursuivre ; sans l'appel exigé, nouvel essai dans le même groupe puis dans les suivants, jusqu'à 3 réponses reçues ; les erreurs de groupe reviennent en quelques millisecondes et ne consomment pas d'essai, si bien que toute la chaîne est parcourue. L'événement `tool_choice_retry` est journalisé. Cela absorbe les modèles gratuits qui répondent en texte au lieu d'appeler l'outil.
 
 ### 6.4 Un contexte qui ne fait pas confiance au client (`lib/chat/context.ts`, `lib/chat/history.ts`)
 

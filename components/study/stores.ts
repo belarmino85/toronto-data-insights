@@ -354,6 +354,20 @@ export function saveSelecoes(list: Selecao[]): boolean {
   return ok;
 }
 
+// ---------- nova conversa ----------
+/**
+ * Estado do estudo que pertence à conversa: fontes e recorte (URL), artefatos gerados pelas
+ * respostas e painel lateral. Ficam o caderno e as seleções salvas (guardados de propósito pelo
+ * usuário, com botão próprio para remover) e a sessão do Analista ("study-session"): ela soma os
+ * testes das últimas 24 h para a correção de Benjamini-Hochberg, e zerá-la a cada conversa nova
+ * deixaria testar hipóteses até uma dar "significativa" (lib/analyst/session.ts).
+ */
+export function resetStudy() {
+  setParams([["fontes", undefined], ["regiao", undefined], ["de", undefined], ["ate", undefined]]);
+  saveArtifacts([]);
+  setPanel(CLOSED);
+}
+
 // ---------- texto para o campo de pergunta (ex.: citar uma seleção salva) ----------
 const PROMPT_EVENT = "tdi-prompt";
 

@@ -12,7 +12,11 @@ import type { LanguageModelV4, LanguageModelV4StreamPart, LanguageModelV4ToolCho
 type StreamResult = Awaited<ReturnType<LanguageModelV4["doStream"]>>;
 type GenerateResult = Awaited<ReturnType<LanguageModelV4["doGenerate"]>>;
 
-/** Tentativas no total por passo: cada uma custa uma chamada inteira, e o turno tem 60 s. */
+/**
+ * Respostas completas aceitas por passo: cada uma custa uma chamada inteira, e o turno tem 60 s.
+ * Um erro de grupo (modelo fora do catálogo, cota, crédito) volta em milissegundos e não conta:
+ * conta só a resposta que chegou sem a ferramenta exigida.
+ */
 export const MAX_TOOL_ATTEMPTS = 3;
 
 export type Attempt<T> = {
@@ -33,11 +37,13 @@ export function meetsToolChoice(choice: LanguageModelV4ToolChoice | undefined, c
 }
 
 /**
- * Ordem das tentativas: o primeiro grupo duas vezes (a falha costuma ser ocasional) e depois os
- * seguintes, até o limite.
+ * Ordem das tentativas: o primeiro grupo duas vezes (a falha sem ferramenta costuma ser ocasional)
+ * e depois todos os seguintes. O teto vale para respostas recebidas (MAX_TOOL_ATTEMPTS), não para
+ * grupos: antes, um primeiro modelo fora do ar gastava duas das três vagas e os gratuitos do fim da
+ * lista nunca eram tentados.
  */
-export function attemptOrder<G>(groups: G[], max = MAX_TOOL_ATTEMPTS): G[] {
-  return (groups.length ? [groups[0], ...groups] : []).slice(0, max);
+export function attemptOrder<G>(groups: G[]): G[] {
+  return groups.length ? [groups[0], ...groups] : [];
 }
 
 async function drain(stream: ReadableStream<LanguageModelV4StreamPart>): Promise<LanguageModelV4StreamPart[]> {
@@ -71,13 +77,14 @@ type Log = (attempt: number, reason: string) => void;
 export async function streamWithToolCheck(
   attempts: Attempt<StreamResult>[],
   choice: LanguageModelV4ToolChoice | undefined,
-  { signal, log }: { signal?: AbortSignal; log?: Log } = {},
+  { signal, log, max = MAX_TOOL_ATTEMPTS }: { signal?: AbortSignal; log?: Log; max?: number } = {},
 ): Promise<StreamResult> {
   let last: { result: StreamResult; parts: LanguageModelV4StreamPart[] } | null = null;
   let lastError: unknown;
+  let answered = 0;
   const failed = new Set<string>();
   for (const [i, a] of attempts.entries()) {
-    if (signal?.aborted) break;
+    if (signal?.aborted || answered >= max) break;
     if (failed.has(a.key)) continue;
     let result: StreamResult;
     let parts: LanguageModelV4StreamPart[];
@@ -93,6 +100,7 @@ export async function streamWithToolCheck(
     if (!parts.some((p) => p.type === "error") && meetsToolChoice(choice, toolNames(parts))) {
       return { ...result, stream: replay(parts) };
     }
+    answered++;
     last = { result, parts };
     log?.(i + 1, parts.some((p) => p.type === "error") ? "erro no stream" : "sem a ferramenta exigida");
   }
@@ -104,17 +112,19 @@ export async function streamWithToolCheck(
 export async function generateWithToolCheck(
   attempts: Attempt<GenerateResult>[],
   choice: LanguageModelV4ToolChoice | undefined,
-  { signal, log }: { signal?: AbortSignal; log?: Log } = {},
+  { signal, log, max = MAX_TOOL_ATTEMPTS }: { signal?: AbortSignal; log?: Log; max?: number } = {},
 ): Promise<GenerateResult> {
   let last: GenerateResult | null = null;
   let lastError: unknown;
+  let answered = 0;
   const failed = new Set<string>();
   for (const [i, a] of attempts.entries()) {
-    if (signal?.aborted) break;
+    if (signal?.aborted || answered >= max) break;
     if (failed.has(a.key)) continue;
     try {
       const result = await a.run();
       if (meetsToolChoice(choice, toolNames(result.content as { type: string; toolName?: string }[]))) return result;
+      answered++;
       last = result;
       log?.(i + 1, "sem a ferramenta exigida");
     } catch (error) {
