@@ -104,6 +104,12 @@ describe("filtro de escopo", () => {
       "Quais pontes estão em estado ruim?",
       "Que dados vocês têm sobre recapeamento?",
       "Ranking de wards por obras",
+      "Onde se concentram as colisões graves perto de escolas?",
+      "Quais linhas de ônibus têm mais atrasos?",
+      "Os incêndios aumentaram nos últimos anos?",
+      "Quais restaurantes foram reprovados no DineSafe?",
+      "Where do shootings cluster?",
+      "Quels parcs ont le plus d'arbres?",
     ]) assert.equal(scopeByRules(q, false), "dentro", q);
   });
   it("bloqueia pedidos alheios e tentativas de mudar as regras", () => {

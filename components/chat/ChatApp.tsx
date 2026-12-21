@@ -538,7 +538,7 @@ export function ChatApp({ models }: { models: string[] }) {
               <div className="mt-6 space-y-6 sm:mt-12">
                 <div>
                   <h1 className="text-xl font-semibold">{t("O que você quer investigar?")}</h1>
-                  <p className="mt-1 text-muted">{t("Pergunte sobre alvarás, cortes de vala, recapeamento, pontes ou projetos de capital.")}</p>
+                  <p className="mt-1 text-muted">{t("Pergunte sobre colisões e tráfego, atrasos da TTC, crimes, incêndios, alvarás e zoneamento, inspeções sanitárias, obras viárias ou árvores de rua.")}</p>
                 </div>
                 <ol className="grid gap-2 text-xs @2xl:grid-cols-3">
                   {[
